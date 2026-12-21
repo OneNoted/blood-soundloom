@@ -227,3 +227,29 @@ test "sample bank numbering sorts lexically" {
     assert take_name("drums/", 194) == "drums/0194.wav"
     assert take_name("a", 4096) == "a4096.wav"
 }
+
+test "real impulse FFT has expected phase at quarter rate and round-trips" {
+    let x: Vec<f64> = [0.0,1.0,0.0,0.0,0.0,0.0,0.0,0.0]
+    let y = Vec.filled(x.len(), 0.0)
+    fft(mut x, mut y, false)?
+    assert x[2].abs() < 0.000001 && (y[2] + 1.0).abs() < 0.000001
+    fft(mut x, mut y, true)?
+    for i in 0..8 {
+        let expected = if i == 1 { 1.0 } else { 0.0 }
+        assert (x[i] - expected).abs() < 0.000001 && y[i].abs() < 0.000001
+    }
+    x.push(0.0)
+    y.push(0.0)
+    let bad = try { fft(mut x, mut y, false)?; false } catch { Invalid { .. } => true }
+    assert bad
+}
+
+test "FFT autocorrelation matches a direct sum without wrapping" {
+    let samples: Vec<f64> = [1.0,0.5,-1.0,0.25,2.0]
+    let result = autocorrelation(samples)?
+    for lag in 0..samples.len() {
+        let direct = 0.0
+        for i in lag..samples.len() { direct += samples[i] * samples[i - lag] }
+        assert (result[lag] - direct).abs() < 0.000001
+    }
+}
