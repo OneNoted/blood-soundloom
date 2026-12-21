@@ -15,3 +15,19 @@ test "reject ambiguous set lists, paths, and bad controls" {
         assert rejected
     }
 }
+
+test "set schedule overlaps adjacent takes and offsets later cues" {
+    let items = parse_set("A 80 2 0 a\nB 90 1 -500 b\nC 75 1 200 c", "show.set")?
+    let plan = schedule(items, [24000, 48000, 9600])?
+    assert plan.cues.len() == 4 && plan.cues[1].label == "A.2"
+    assert plan.cues[2].frame == 36000 && plan.cues[3].frame == 88800
+    assert plan.frames == 98400
+}
+
+test "prevent three-way overlaps and timelines past one hour" {
+    let items = parse_set("A 80 1 0 a\nB 80 1 -750 b\nC 90 1 -500 c", "show.set")?
+    for lengths in [[24000u64,24000u64,24000u64], [25000u64,25000u64,200u64], [86400000u64,48000u64,48000u64]] {
+        let rejected = try { schedule(items, lengths)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}
