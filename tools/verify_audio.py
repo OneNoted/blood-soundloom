@@ -1,3 +1,4 @@
+import wave
 import math
 import struct
 import subprocess
@@ -136,6 +137,30 @@ def tones(folder):
     assert "A4" in result and abs(float(result.split()[0]) - tone) < 0.02, result
     assert abs(float(result.split()[3])) < 0.05, result
     run("spectrum", path, "100ms", "101ms", expected=2)
+
+
+def conversion(folder):
+    path = folder / "rates.wav"
+    dest = folder / "converted.wav"
+    rate = 48000
+    count = 11003
+    def tone(n, hz, sr):
+        return round(20000 * math.sin(math.tau * n * hz / sr))
+    samples = b"".join(struct.pack("<hh", tone(i, 440, rate), tone(i, 15500, rate)) for i in range(count))
+    path.write_bytes(wave_file(fmt(16, 2, rate), chunk(b"data", samples)))
+    run("resample", path, 22050, dest)
+    with wave.open(str(dest), "rb") as f:
+        n = f.getnframes()
+        assert n == round(count * 22050 / rate) and f.getframerate() == 22050
+        out = list(struct.iter_unpack("<hh", f.readframes(n)))
+    err = max(abs(out[i][0] - tone(i, 440, 22050)) for i in range(32, n - 32))
+    alias = max(abs(y) for x, y in out[32:-32])
+    assert err <= 3 and alias <= 3, (err, alias)
+    path = folder / "moved.wav"
+    dest = folder / "slow.wav"
+    run("resample", path, 96000, dest)
+    text = run("info", dest)
+    assert "cue 40 Hook" in text and "loop 6..42 type 2" in text and "48 frames" in text
 
 
 with tempfile.TemporaryDirectory() as temp:

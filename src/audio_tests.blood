@@ -401,3 +401,13 @@ test "equal-rate blocks preserve the original frame and sample order" {
     let samples = rate_block([0,2,128,255,1,1], stereo, bank, 5, 5, 2)
     assert samples.len() == 4 && samples[0] == -2147483648i64 && samples[3] == 2130706432i64
 }
+
+test "converted headers scale audio frames and marker positions together" {
+    let source: Vec<u8> = [1,0,1,0,64,31,0,0,64,31,0,0,1,0,8,0]
+    let marks = Markers { points: [Position { id: 12, frame: 17 }] }
+    let h = converted_header(source, 80, sample_clock(8000, 12000)?, marks)?
+    assert little_read(h, 24) == 12000 && little_read(h, 68) == 26
+    assert little_read(h, h.len() - 4) == 120
+    let bad = try { converted_header(source, 3000000000, sample_clock(8000, 16000)?, marks)?; false } catch { Invalid { .. } => true }
+    assert bad
+}

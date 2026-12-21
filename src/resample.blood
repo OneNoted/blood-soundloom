@@ -39,3 +39,44 @@ fn read_converted(fd: std.os.Fd, rec: Recording, bank: FilterBank, start: u64, c
     let bytes = read_exact(fd, rec.offset + span.start * stride, (span.end - span.start) * stride)?
     rate_block(bytes, rec.pcm, bank, span.start, start, count)
 }
+
+fn converted_header(fmt: Vec<u8>, frames: u64, clock: SampleClock, marks: Markers) -> Vec<u8> fails { Invalid } {
+    let size = target_frame(clock, frames)
+    if size == 0 { fail Invalid { why: "no frames at target rate" } }
+    let format = retime_format(fmt, clock.output)?
+    let cues = map_points(clock, named_cues(marks), size)
+    let loops = map_loops(clock, marks.loops)
+    audio_header(format, size, cues, loops, marks.root, marks.fraction, marks.sampler)?
+}
+
+pub fn resample(rec: Recording, rate: u64, path: str) needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let clock = sample_clock(rec.pcm.rate, rate)?
+    let frames = target_frame(clock, rec.frames)
+    let header = converted_header(rec.format, rec.frames, clock, load_markers(rec)?)?
+    if rate == rec.pcm.rate {
+        write_cut(rec, path, Edit { end: frames }, frames, header)?
+        return
+    }
+    let bank = filter_bank(clock)
+    let input = std.sys.Fs.open(rec.path, .Read)?
+    defer { let _ = try std.sys.Fs.close(move input) }
+    let output = std.sys.Fs.open(path, .CreateNew)?
+    try {
+        std.sys.Fs.write_all(output, header.view_of())?
+        let at = 0u64
+        while at < frames {
+            let count = if frames - at > 4096 { 4096u64 } else { frames - at }
+            let samples = read_converted(input, rec, bank, at, count)?
+            let bytes = encode_pcm(samples, rec.pcm)
+            std.sys.Fs.write_all(output, bytes.view_of())?
+            at += count
+        }
+        if frames * rec.pcm.stride % 2 == 1 {
+            let pad: Vec<u8> = [0]
+            std.sys.Fs.write_all(output, pad.view_of())?
+        }
+    } catch {
+        e => { let _ = try std.sys.Fs.close(move output); fail e },
+    }
+    std.sys.Fs.close(move output)?
+}
