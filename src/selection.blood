@@ -1,0 +1,42 @@
+namespace soundloom
+
+fn select_audio(selector: str, rate: u64, frames: u64, marks: Markers) -> Edit fails { Invalid } {
+    let cut = Edit { end: frames }
+    if selector.starts_with("cue:") {
+        let label = selector[4..selector.len()]
+        let found = false
+        for cue in named_cues(marks) {
+            if cue.label == label {
+                if found { fail Invalid { why: "ambiguous cue $label" } }
+                cut.start = cue.frame
+                found = true
+            }
+        }
+        if !found { fail Invalid { why: "missing cue $label" } }
+        for point in marks.points {
+            if point.frame > cut.start && point.frame < cut.end { cut.end = point.frame }
+        }
+    } else if selector.starts_with("loop:") {
+        if marks.loops.len() == 0 { fail Invalid { why: "recording has no sampler loops" } }
+        let index = number(selector[5..selector.len()], 1, marks.loops.len())?
+        cut.start = marks.loops[index - 1].start
+        cut.end = marks.loops[index - 1].end
+    } else {
+        let bounds = selector.split_once("..") ?? fail Invalid { why: "expected @START..END, @cue:LABEL or @loop:INDEX" }
+        cut.start = time_value(bounds.before, rate)?
+        cut.end = time_value(bounds.after, rate)?
+    }
+    edit_length(cut, frames, 1)?
+    cut
+}
+
+fn selected_recording(path: str, selector: str) -> Recording needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let rec = recording(path)?
+    if selector == "" { return rec }
+    let marks = if selector.starts_with("cue:") || selector.starts_with("loop:") { load_markers(rec)? } else { Markers {} }
+    let cut = select_audio(selector, rec.pcm.rate, rec.frames, marks)?
+    rec.offset += cut.start * rec.pcm.stride
+    rec.frames = cut.end - cut.start
+    rec.metadata = []
+    rec
+}

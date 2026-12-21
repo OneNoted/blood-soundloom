@@ -181,6 +181,21 @@ def arranger(folder):
         assert all(abs(a - b) < 1.01 for a, b in zip(expected, frame)), (i, frame, expected)
 
 
+def selection(folder):
+    path = folder / "slices.set"
+    dest = folder / "slices.wav"
+    src = folder / "numbered.wav"
+    raw = struct.pack("<240h", *range(240))
+    src.write_bytes(wave_file(fmt(16, 1, 24000), chunk(b"data", raw)))
+    run("edit", src, folder / "points.wav", "cue", 42, "Break", "cue", 98, "End", "loop", 197, 200, 0)
+    path.write_text("A 100 1 0 @cue:Break points.wav\nB 100 3 0 @loop:1 points.wav\nC 100 1 0 @1ms..2ms points.wav\n")
+    run("concert", path, dest)
+    with wave.open(str(dest), "rb") as f:
+        samples = list(struct.iter_unpack("<hh", f.readframes(f.getnframes())))
+    expected = list(range(42, 98)) + list(range(197, 200)) * 3 + list(range(24, 48))
+    assert samples == [(x, x) for x in expected]
+
+
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)
     containers(root)

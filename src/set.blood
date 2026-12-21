@@ -5,6 +5,7 @@ struct Section {
     path: str,
     gain: u64,
     plays: u64,
+    selector: str = "",
     gap: u64 = 0,
     overlap: u64 = 0,
 }
@@ -27,12 +28,20 @@ fn section(line: str, prefix: str) -> Section fails { Invalid } {
     }
     let name = fields[0]
     if !identifier(name) || name.len() > 64 { fail Invalid { why: "invalid cue name $name" } }
+    let selector = ""
+    if rest.starts_with("@") && rest.contains(" ") {
+        let parts = rest.split_once(" ") ?? fail Invalid { why: "missing selector path" }
+        selector = parts.before[1..parts.before.len()]
+        rest = parts.after.trim()
+        if selector == "" || !rest.ends_with(".wav") { fail Invalid { why: "expected a selector followed by a WAV path" } }
+    }
     if rest == "" || rest.starts_with("/") || rest.split("/").contains("..") {
         fail Invalid { why: "expected a relative source path" }
     }
     let item = Section {
         name: name,
         path: "$prefix$rest",
+        selector: selector,
         gain: number(fields[1], 0, 100)?,
         plays: number(fields[2], 1, 32)?,
     }

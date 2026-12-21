@@ -34,8 +34,8 @@ fn from_recording(rec: Recording) -> Clip fails { Invalid } {
     Clip { source: Source.Audio { rec: rec }, frames: length }
 }
 
-fn load_clip(path: str) -> Clip needs { std.sys.Fs } fails { Invalid, std.sys.IoError, std.Malformed } {
-    if path.ends_with(".wav") { return from_recording(recording(path)?)? }
+fn load_clip(path: str, selector: str) -> Clip needs { std.sys.Fs } fails { Invalid, std.sys.IoError, std.Malformed } {
+    if path.ends_with(".wav") { return from_recording(selected_recording(path, selector)?)? }
     if path.ends_with(".loom") { return from_score(std.sys.Fs.read_text(path)?)? }
     let bytes = std.sys.Fs.read(path)?
     if path.ends_with(".slt") { return from_grid(decode_project(bytes.view_of())?)? }
@@ -53,7 +53,7 @@ pub fn load_set(path: str) -> SetList needs { std.sys.Fs } fails { Invalid, std.
     for item in items {
         if !item.path.ends_with(".wav") { total += std.sys.Fs.stat(item.path)?.len }
         if total > 4194304 { fail Invalid { why: "set sources exceed 4 MiB" } }
-        let clip = try { load_clip(item.path)? } catch {
+        let clip = try { load_clip(item.path, item.selector)? } catch {
             Invalid { why } => fail Invalid { why: "${item.name}: $why" },
             e => fail e,
         }

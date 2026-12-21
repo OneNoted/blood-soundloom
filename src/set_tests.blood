@@ -87,3 +87,33 @@ test "WAV sources share the set time base and amplify both sides of mono" {
     let stereo = set_pcm([2147483648i64,-131072i64], 2, 100)
     assert stereo.len() == 2 && stereo[0] == 32767 && stereo[1] == -2
 }
+
+test "set selectors address WAV sources without losing path spaces" {
+    let sections = parse_set("Beat 80 4 0 @loop:2 Kit/room mic.wav\nBreak 90 1 -40 @cue:turn room.wav", "demo/tape.set")?
+    assert sections[0].selector == "loop:2" && sections[0].path == "demo/Kit/room mic.wav"
+    assert sections[1].selector == "cue:turn"
+    for line in ["A 90 1 0 @1..5 song.loom", "A 80 1 0 @loop:1 ../source.wav"] {
+        let rejected = try { parse_set(line, "live.set")?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}
+
+test "cue cuts stop at the next distinct position in time order" {
+    let marks = Markers {
+        points: [Position { id: 1, frame: 5000 },Position { id: 2, frame: 0 },Position { id: 3, frame: 4000 }],
+        labels: [Label { id: 2, name: "First" }],
+        loops: [SampleLoop { start: 12, end: 100, plays: 0, kind: 2 }],
+    }
+    let cut = select_audio("cue:First", 8000, 8000, marks)?
+    assert cut.start == 0 && cut.end == 4000
+    assert select_audio("loop:1", 8000, 8000, marks)?.end == 100
+    let range = select_audio("500ms..1s", 8000, 8000, marks)?
+    assert range.start == 4000 && range.end == 8000
+    for bad in ["cue:Missing","loop:0","loop:2","2..2","1..2s","20"] {
+        let rejected = try { select_audio(bad, 8000, 8000, marks)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+    marks.labels.push(Label { id: 3, name: "First" })
+    let ambiguous = try { select_audio("cue:First", 8000, 8000, marks)?; false } catch { Invalid { .. } => true }
+    assert ambiguous
+}
