@@ -225,3 +225,20 @@ test "memory sample rendering agrees with native block conversion" {
     plane.clear()
     assert !memory_pcm(source.view_of(), pcm, 48, mut taps, mut plane, mut work, mut out)
 }
+
+test "memory WAV import builds a complete bank and rejects truncation" {
+    let source = header(8, 24000)
+    for i in 0..8 { little(mut source, i * 8192, 2) }
+    let empty: Vec<u8> = []
+    let taps = Vec.filled(1, 0.0)
+    let plane = Vec.filled(10, 0.0)
+    let work = Vec.filled(8, 0i64)
+    let pcm = Vec.filled(16, 0u8)
+    let kit = Vec.filled(212, 0u8)
+    assert import_sample(source.view_of(), empty.view_of(), 7, 42, mut taps, mut plane, mut work, mut pcm, mut kit) == 212
+    assert valid_kit(kit.view_of()) && kit[172] == 42
+    for i in 0..16 { assert kit[196 + i] == source[44 + i] }
+    let before = kit
+    assert import_sample(source[0..59], empty.view_of(), 7, 42, mut taps, mut plane, mut work, mut pcm, mut kit) == 1
+    assert before == kit
+}
