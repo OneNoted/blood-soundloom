@@ -56,8 +56,33 @@ def markers(folder):
     assert "cue 6 Hook" in text and "loop 6..24 type 0 plays 3" in text
 
 
+    out = folder / "moved.wav"
+    run("edit", file, out, "trim", 3, 26, "reverse", "pad", 1, 0,
+        "cue", 0, "Start", "loop", 3, 15, 0)
+    text = run("info", out)
+    assert "cue 20 Hook" in text and "cue 0 Start" in text, text
+    assert "loop 3..21 type 2 plays 3" in text and "loop 3..15 type 0 plays 0" in text
+    run("edit", file, out, "reverse", expected=1)
+    run("edit", file, folder / "bad.wav", "cue", 32, "End", expected=2)
+    assert not (folder / "bad.wav").exists()
+
+
+def cuts(folder):
+    for bits, channels in [(24, 2), (8, 1), (32, 1), (16, 2)]:
+        stride = bits // 8 * channels
+        audio = [n.to_bytes(stride, "little") if stride > 1 else bytes([n % 256]) for n in range(16500)]
+        source = folder / f"{bits}.wav"
+        out = folder / f"{bits}-reverse.wav"
+        source.write_bytes(wave_file(fmt(bits, channels), chunk(b"data", b"".join(audio))))
+        run("edit", source, out, "trim", "1ms", 16499, "reverse", "pad", 3, 1)
+        zero = bytes([128]) if bits == 8 else bytes(stride)
+        result = zero * 3 + b"".join(reversed(audio[48:16499])) + zero
+        assert out.read_bytes() == wave_file(fmt(bits, channels), chunk(b"data", result))
+
+
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)
     containers(root)
     markers(root)
+    cuts(root)
 print("PCM widths, stereo layout and malformed RIFF checks passed")

@@ -110,3 +110,21 @@ test "edited headers count trailing padding outside the data chunk" {
     assert h.len() == 44 && little_read(h, 4) == 40
     assert little_read(h, 40) == 3
 }
+
+test "reverse interleaved frames without swapping channels" {
+    let a: Vec<u8> = [1,2,3,4,5,6,7,8,9,10,11,12]
+    reverse_frames(mut a, 4)
+    assert a[0] == 9 && a[3] == 12 && a[4] == 5 && a[11] == 4
+    reverse_frames(mut a, 6)
+    assert a[0] == 7 && a[6] == 9
+}
+
+test "edit options validate final coordinates" {
+    let job = parse_edit(["trim","1s","2s","reverse","pad","5","10","cue","0","Intro","loop","5","8005","0"], 16000, 8000)?
+    assert job.range.start == 8000 && job.range.backward && job.range.before == 5
+    assert job.cues[0].label == "Intro" && job.loops[0].end == 8005
+    for bad in ["trim", "pad", "loop", "rev", "cue"] {
+        let rejected = try { parse_edit([bad], 10, 8000)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}
