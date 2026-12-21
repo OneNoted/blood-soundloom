@@ -45,3 +45,14 @@ test "seeking into a sustained chord is sample exact" {
     let silence = block(song, 8000, 4000, 64)
     for value in silence { assert value == 0 }
 }
+
+test "panning routes voices before saturation" {
+    let s = parse("tempo 120\nsquare 50@0 A4:2\nsquare 20@100 A4:2")?
+    assert s.stereo
+    let pair = mix_block(s, 8000, 40, 1, true)
+    assert pair.len() == 2 && pair[0] == 16383 && pair[1] == 6553
+    let h = wave_header(50, 16000, 2)
+    assert h[22] == 2 && h[32] == 4 && h[40] == 200
+    let rejected = try { parse("tempo 100\nsaw 50@101 G3")?; false } catch { Invalid { .. } => true }
+    assert rejected
+}

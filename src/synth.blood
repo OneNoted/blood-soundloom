@@ -35,9 +35,16 @@ fn first_active(voice: Voice, bpm: u64, rate: u64, offset: u64) -> u64 {
 }
 
 pub fn block(song: Song, rate: u64, offset: u64, count: u64) -> Vec<i64> {
-    let mix = Vec.filled(count, 0i64)
+    mix_block(song, rate, offset, count, false)
+}
+
+fn mix_block(song: Song, rate: u64, offset: u64, count: u64, stereo: bool) -> Vec<i64> {
+    let channels = if stereo { 2u64 } else { 1u64 }
+    let mix = Vec.filled(count * channels, 0i64)
     for track in song.tracks {
         if track.gain == 0 { continue }
+        let l = if track.pan > 50 { 100 - track.pan } else { 50u64 }
+        let r = if track.pan < 50 { track.pan } else { 50u64 }
         let first = first_active(track.voice, song.bpm, rate, offset)
         for index in first..track.voice.notes.len() {
             let note = track.voice.notes[index]
@@ -54,11 +61,17 @@ pub fn block(song: Song, rate: u64, offset: u64, count: u64) -> Vec<i64> {
                 if track.instrument == "pluck" {
                     sample = sample * rate.to_i64() / (rate + 16 * (i - start)).to_i64()
                 }
-                mix[i - offset] += sample * level * envelope(i - start, end - start, rate) / 10000000
+                let value = sample * level * envelope(i - start, end - start, rate) / 10000000
+                if stereo {
+                    mix[(i - offset) * 2] += value * l.to_i64() / 50
+                    mix[(i - offset) * 2 + 1] += value * r.to_i64() / 50
+                } else {
+                    mix[i - offset] += value
+                }
             }
         }
     }
-    for i in 0..count {
+    for i in 0..mix.len() {
         if mix[i] > 32767 { mix[i] = 32767 }
         if mix[i] < -32768 { mix[i] = -32768 }
     }

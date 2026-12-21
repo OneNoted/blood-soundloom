@@ -43,6 +43,13 @@ with tempfile.TemporaryDirectory() as directory:
     with wave.open(str(cd)) as stream:
         assert stream.getframerate() == 44100
         assert stream.getnframes() == 44100 * 60 // 137
+    score.write_text("tempo 120\nsquare 50@0 A4\nsquare 20@100 A4\n")
+    stereo = score.with_name("stereo.wav")
+    run("render", score, stereo)
+    with wave.open(str(stereo)) as stream:
+        assert stream.getparams()[:4] == (2, 2, 16000, 8000)
+        frames = struct.unpack("<16000h", stream.readframes(8000))
+        assert max(frames[::2]) == 16383 and max(frames[1::2]) == 6553
     for example in sorted(Path("examples").glob("*.loom")):
         path = Path(directory) / example.with_suffix(".wav").name
         run("render", example, path)

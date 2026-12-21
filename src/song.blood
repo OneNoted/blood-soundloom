@@ -3,12 +3,14 @@ namespace soundloom
 struct Track {
     instrument: str,
     gain: u64,
+    pan: u64 = 50,
     voice: Voice,
 }
 
 struct Song {
     bpm: u64 = 0,
     rate: u64 = 0,
+    stereo: bool = false,
     tracks: Vec<Track> = [],
     ticks: u64 = 0,
     notes: u64 = 0,
@@ -59,12 +61,19 @@ fn parse_line(mut song: Song, mut patterns: Vec<Pattern>, line: str) fails { Inv
     let kind = head.before
     if kind != "triangle" && kind != "square" && kind != "pulse" && kind != "saw" && kind != "pluck" { fail Invalid { why: "unknown instrument $kind" } }
     let body = head.after.trim().split_once(" ") ?? fail Invalid { why: "expected volume and notes" }
-    let gain = number(body.before, 0, 100)?
+    let mix = body.before.split("@")
+    if mix.len() > 2 { fail Invalid { why: "expected gain@pan" } }
+    let gain = number(mix[0], 0, 100)?
+    let pan = 50u64
+    if mix.len() == 2 {
+        pan = number(mix[1], 0, 100)?
+        song.stereo = true
+    }
     let voice = expand(body.after, patterns)?
     if voice.ticks == 0 { fail Invalid { why: "empty track" } }
     if voice.ticks > song.ticks { song.ticks = voice.ticks }
     song.notes += voice.notes.len()
     budget(song.notes, song.ticks)?
     if song.tracks.len() >= 64 { fail Invalid { why: "more than 64 tracks" } }
-    song.tracks.push(Track { instrument: kind, gain: gain, voice: voice })
+    song.tracks.push(Track { instrument: kind, gain: gain, pan: pan, voice: voice })
 }

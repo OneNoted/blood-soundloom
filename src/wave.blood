@@ -13,16 +13,20 @@ pub fn wav(samples: Vec<i64>, rate: u64) -> Vec<u8> {
 }
 
 fn header(count: u64, rate: u64) -> Vec<u8> {
-    let size = count * 2
+    wave_header(count, rate, 1)
+}
+
+fn wave_header(count: u64, rate: u64, channels: u64) -> Vec<u8> {
+    let size = count * 2 * channels
     let out = std.text.to_bytes("RIFF")
     little(mut out, 36 + size, 4)
     out.push_str("WAVEfmt ")
     little(mut out, 16, 4)
     little(mut out, 1, 2)
-    little(mut out, 1, 2)
+    little(mut out, channels, 2)
     little(mut out, rate, 4)
-    little(mut out, rate * 2, 4)
-    little(mut out, 2, 2)
+    little(mut out, rate * 2 * channels, 4)
+    little(mut out, 2 * channels, 2)
     little(mut out, 16, 2)
     out.push_str("data")
     little(mut out, size, 4)
@@ -40,7 +44,8 @@ fn append_pcm(mut out: Vec<u8>, samples: Vec<i64>) {
 pub fn stream(song: Song, rate: u64, path: str) needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     let count = frame(song.ticks, song.bpm, rate)
     if count > rate * 1800 { fail Invalid { why: "render exceeds 30 minutes" } }
-    let head = header(count, rate)
+    let channels = if song.stereo { 2u64 } else { 1u64 }
+    let head = wave_header(count, rate, channels)
     let fd = std.sys.Fs.open(path, .CreateNew)?
     try {
         std.sys.Fs.write_all(fd, head.view_of())?
@@ -49,7 +54,7 @@ pub fn stream(song: Song, rate: u64, path: str) needs { std.sys.Fs } fails { Inv
             let left = count - offset
             let length = if left > 8192 { 8192u64 } else { left }
             let bytes: Vec<u8> = []
-            append_pcm(mut bytes, block(song, rate, offset, length))
+            append_pcm(mut bytes, mix_block(song, rate, offset, length, song.stereo))
             std.sys.Fs.write_all(fd, bytes.view_of())?
             offset += length
         }

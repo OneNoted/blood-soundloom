@@ -65,3 +65,7 @@ Transpose a pattern by appending a semitone interval. For example, `@call^7` mov
 Event velocity scales the track volume. Use `A4:12!40` for a half-beat at 40% of the current level. The range is 1 to 100. Omit it for full volume.
 
 Set the output sample rate on a separate line after the tempo, for example `rate 44100`. The default is 16000 and the supported range is 8000 through 48000 Hz.
+
+## Stereo
+
+Append a pan position to any volume to switch the whole WAV to stereo. `pluck 32@0` sends the track left, `32@100` right and `32@50` equally to both channels. The mixer attenuates only the far channel, linearly. Unmarked tracks stay centered.
