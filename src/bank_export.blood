@@ -47,7 +47,7 @@ fn bank_commands(cmd: str, name: str, arg: str, next: str) -> bool needs { std.s
         return true
     }
     if next == "" || !(std.sys.Env.arg(4) is std.Option.None) { return false }
-    if cmd == "extract" || cmd == "regrid" || cmd == "unbind" {
+    if cmd == "bake" || cmd == "extract" || cmd == "regrid" || cmd == "unbind" {
         let project = read_session(name)?
         let bank = session_bank(project)?
         if cmd == "regrid" {
@@ -56,9 +56,52 @@ fn bank_commands(cmd: str, name: str, arg: str, next: str) -> bool needs { std.s
         } else {
             let row = number(arg, 1, 8)? - 1
             if cmd == "extract" { save(next, extract_sample(bank, row)?)? }
+            else if cmd == "bake" { save(next, bake(bank, row)?)? }
             else { save(next, join_session(session_grid(project)?, remove_sample(bank, row)?)?)? }
         }
         return true
     }
     false
+}
+
+@export("bakeSample")
+pub fn bake_sample(kit: [u8], row: u64, mut out: [u8]) -> u64 {
+    let pos = sample_slot(kit, row)
+    if pos == 0 { return 0 }
+    let voice = sample_voice(kit, pos, kit[pos].to_u64(), 24000)
+    let n = voice.end - voice.first
+    let extra = if voice.mode == 0 { 44u64 } else { 68u64 }
+    let start = 44 + extra
+    if out.len() < start + n * 2 { return 0 }
+    pcm_prefix(mut out, 24000, 1, n * 2, extra)
+    for i in 36..(36 + extra) { out[i] = 0 }
+    out[36] = 's'
+    out[37] = 'm'
+    out[38] = 'p'
+    out[39] = 'l'
+    put_word(mut out, 40, extra - 8)
+    put_word(mut out, 52, 41667)
+    put_word(mut out, 56, kit[pos].to_u64())
+    if voice.mode != 0 {
+        put_word(mut out, 72, 1)
+        put_word(mut out, 84, voice.mode.to_u64() - 1)
+        put_word(mut out, 88, voice.lead)
+        put_word(mut out, 92, voice.lead + voice.cycle - 1)
+    }
+    for i in 0..n {
+        let frame = if voice.reverse { voice.end - 1 - i } else { voice.first + i }
+        let offset = voice.offset + frame * 2
+        out[start + 2 * i] = kit[offset]
+        out[start + 2 * i + 1] = kit[offset + 1]
+    }
+    start + n * 2
+}
+
+fn bake(kit: Vec<u8>, row: u64) -> Vec<u8> fails { Invalid } {
+    let out = Vec.filled(240112, 0u8)
+    let size = bake_sample(kit.view_of(), row, mut out)
+    if size == 0 { fail Invalid { why: "lane has no sample" } }
+    let bytes: Vec<u8> = []
+    bytes.push_bytes(out[0..size])
+    bytes
 }

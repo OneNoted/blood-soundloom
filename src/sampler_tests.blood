@@ -275,3 +275,24 @@ test "drags clamp paired loop points and preserve a playable region" {
     assert little_read(source, 24) == 2 && valid_kit(source.view_of())
     assert !move_boundary(mut source, 0, 4, 1, true)
 }
+
+test "baked reverse samples mirror PCM and sustain coordinates" {
+    let source = staircase(1, 1)
+    assert sample_edit(mut source, 0, 61, 1, 1, 0, 6, 2, 5)
+    let out = Vec.filled(124, 255u8)
+    assert bake_sample(source.view_of(), 0, mut out) == 124
+    let info = SampleFile {}
+    assert scan_sample(out.view_of(), 12, mut info) == 0
+    assert info.root == 61 && info.frames == 6 && info.loop_start == 1 && info.loop_end == 4
+    assert info.reverse == 0 && info.mode == 1
+    for i in 0..6 { assert little16(out, 112 + i * 2) == (5 - i) * 10 }
+}
+
+test "baked one-shots keep tuning without sampler regions" {
+    let source = staircase(0, 0)
+    let out = Vec.filled(98, 0u8)
+    assert bake_sample(source.view_of(), 0, mut out) == 98
+    let info = SampleFile {}
+    assert scan_sample(out.view_of(), 48, mut info) == 0 && info.mode == 0 && info.root == 60
+    assert little16(out, 88) == 10 && little16(out, 96) == 50
+}
