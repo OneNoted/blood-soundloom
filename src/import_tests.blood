@@ -102,3 +102,27 @@ test "repeat bars share a single pattern" {
     assert a[4] == 12 && a[27] == 0
     assert a[cell(0,0,0)] == 60 && a[cell(1,0,0)] == 0
 }
+
+test "tracker cells preserve pitch and expression on notes and rests" {
+    let a: [u8; 4192] = [0; 4192]
+    assert reset(mut a)
+    assert note_edit(mut a, 0, 3, 0, 61, 72, 50, 3)
+    assert note_edit(mut a, 0, 3, 1, 0, 75, 100, 1)
+    assert note_edit(mut a, 0, 3, 2, 107, 90, 100, 1)
+    let out: [u8; 512] = [0; 512]
+    let n = write_row(a, 0, 3, mut out, 0)
+    let expected = "A4 C#4!72:50*3 .!75 B7 . . . . . . . . . . . . .\n"
+    assert n == expected.len()
+    for i in 0..n { assert out[i] == expected.byte(i) }
+}
+
+test "tracker rows parse notes flats and reject invalid gates" {
+    let a: [u8; 4192] = [0; 4192]
+    assert reset(mut a)
+    let line = std.text.to_bytes("A4 Db4!72:50*3 .!75 B7 . . . . . . . . . . . . .")
+    assert read_row(line.view_of(), mut a)
+    let i = cell(0, 3, 0)
+    assert a[i] == 61 && a[i + 3] == 3 && a[i + 5] == 75
+    line[10] = '0'
+    assert !read_row(line.view_of(), mut a)
+}
