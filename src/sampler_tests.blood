@@ -63,3 +63,36 @@ test "trim and loop edits are atomic and retain the original audio" {
     assert little_read(kit, 32) == 200 && little_read(kit, 44) == 30
     assert valid_kit(kit.view_of())
 }
+
+fn staircase(mode: u8, reverse: u8) -> Vec<u8> {
+    let kit = example_kit(0, 7)
+    for i in 0..7 { kit[28 + 2 * i] = (10 * i).to_u8() }
+    assert sample_edit(mut kit, 0, 60, mode, reverse, 1, 6, 2, 5)
+    kit
+}
+
+test "sample loop boundaries have no duplicate turnaround" {
+    let expected: Vec<i64> = [10,20,30,40,30,20,30,40,30,20]
+    let kit = staircase(2, 0)
+    let voice = sample_voice(kit.view_of(), 4, 60, 24000)
+    for i in 0..expected.len() { assert voice_value(kit.view_of(), voice, i) == expected[i] }
+    let source = staircase(1, 1)
+    let backward = sample_voice(source.view_of(), 4, 60, 24000)
+    let wanted: Vec<i64> = [50,40,30,20,40,30,20,40]
+    for i in 0..wanted.len() { assert voice_value(source.view_of(), backward, i) == wanted[i] }
+}
+
+test "sample interpolation uses the next playable frame at boundaries" {
+    let kit = staircase(0, 0)
+    let slow = sample_voice(kit.view_of(), 4, 60, 48000)
+    assert voice_length(slow, 100) == 10
+    assert voice_value(kit.view_of(), slow, 3) == 25
+    assert voice_value(kit.view_of(), slow, 9) == 25
+    assert voice_value(kit.view_of(), slow, 10) == 0
+    let looping = staircase(1, 0)
+    let held = sample_voice(looping.view_of(), 4, 60, 48000)
+    assert voice_length(held, 100) == 100
+    assert voice_value(looping.view_of(), held, 7) == 30
+    let up = sample_voice(kit.view_of(), 4, 72, 24000)
+    assert voice_length(up, 100) == 3 && voice_value(kit.view_of(), up, 1) == 30
+}

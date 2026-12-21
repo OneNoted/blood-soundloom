@@ -1,0 +1,65 @@
+namespace soundloom
+
+copy struct SampleVoice {
+    offset: u64,
+    first: u64,
+    end: u64,
+    lead: u64,
+    cycle: u64,
+    mode: u8,
+    reverse: bool,
+    stride: u64,
+}
+
+fn sample_voice(kit: [u8], pos: u64, key: u64, rate: u64) -> SampleVoice {
+    let first = little_read(kit, pos + 8)
+    let end = little_read(kit, pos + 12)
+    let a = little_read(kit, pos + 16)
+    let b = little_read(kit, pos + 20)
+    let reverse = kit[pos + 2] == 1
+    let lead = if reverse { end - b } else { a - first }
+    let numerator = microhertz(key) * 24000 * 16384
+    let denominator = microhertz(kit[pos].to_u64()) * rate
+    let coarse = (numerator / denominator) * 64
+    let stride = coarse + ((numerator % denominator) * 64 + denominator / 2) / denominator
+    SampleVoice {
+        offset: pos + 24, first: first, end: end, lead: lead, cycle: b - a,
+        mode: kit[pos + 1], reverse: reverse, stride: stride,
+    }
+}
+
+fn voice_length(voice: SampleVoice, gate: u64) -> u64 {
+    if voice.mode != 0 { return gate }
+    let available = ((voice.end - voice.first) * 1048576 + voice.stride - 1) / voice.stride
+    if available < gate { available } else { gate }
+}
+
+fn source_value(kit: [u8], voice: SampleVoice, index: u64) -> i64 {
+    let frame = index
+    if voice.mode == 0 {
+        if frame >= voice.end - voice.first { return 0 }
+    } else if frame >= voice.lead {
+        let age = frame - voice.lead
+        if voice.mode == 1 {
+            frame = voice.lead + age % voice.cycle
+        } else {
+            let period = 2 * (voice.cycle - 1)
+            let phase = age % period
+            frame = voice.lead + (if phase < voice.cycle { phase } else { period - phase })
+        }
+    }
+    let position = if voice.reverse { voice.end - 1 - frame } else { voice.first + frame }
+    let p = voice.offset + 2 * position
+    let sample = kit[p].to_i64() + kit[p + 1].to_i64() * 256
+    if sample >= 32768 { sample - 65536 } else { sample }
+}
+
+fn voice_value(kit: [u8], voice: SampleVoice, age: u64) -> i64 {
+    let phase = age * voice.stride
+    let index = phase / 1048576
+    let fraction = (phase % 1048576).to_i64()
+    let a = source_value(kit, voice, index)
+    if fraction == 0 { return a }
+    let b = source_value(kit, voice, index + 1)
+    (a * (1048576 - fraction) + b * fraction) / 1048576
+}
