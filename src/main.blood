@@ -3,6 +3,10 @@ namespace soundloom
 fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Invalid, std.sys.IoError, std.Malformed } {
     let cmd = std.sys.Env.arg(0) ?? ""
     let name = std.sys.Env.arg(1) ?? ""
+    if (cmd == "spectrum" || cmd == "tune") && name != "" && std.sys.Env.arg(6) is std.Option.None {
+        listen(recording(name)?, cmd)?
+        return 0u8
+    }
     if cmd == "info" && name != "" && std.sys.Env.arg(2) is std.Option.None {
         describe_wav(recording(name)?)?
         return 0u8
@@ -124,6 +128,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
     }
     std.sys.Stdio.eprintln("usage: soundloom COMMAND ...")
     std.sys.Stdio.eprintln("  takes INPUT.wav (cues | loops | quiet DB GAP MARGIN) [PREFIX]")
+    std.sys.Stdio.eprintln("  (tune | spectrum) INPUT.wav [START [LENGTH [CHANNEL [A4]]]]")
     std.sys.Stdio.eprintln("  analyze INPUT.wav [START END]")
     std.sys.Stdio.eprintln("  edit INPUT.wav OUTPUT.wav [trim A B] [reverse] [pad A B] [clear] [root NOTE] [cue AT NAME] [loop A B PLAYS]")
     std.sys.Stdio.eprintln("  info INPUT.wav | setlist SET | concert SET OUTPUT.wav")

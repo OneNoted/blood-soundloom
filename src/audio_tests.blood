@@ -290,3 +290,13 @@ test "silence and an isolated tick lack a stable pitch" {
     assert fundamental(x, 8000)?.hz == 0.0
     assert tuning(0.0, 440) == "unpitched"
 }
+
+test "phase-sensitive routing preserves stereo difference samples" {
+    let pcm = Pcm { channels: 2, rate: 48000, precision: 8, bits: 8, stride: 2 }
+    let bytes: Vec<u8> = [192,64,128,128]
+    assert window_samples(bytes, pcm, "mid")?[0] == 0.0
+    assert window_samples(bytes, pcm, "side")?[0] == 0.5
+    assert window_samples(bytes, pcm, "right")?[0] == -0.5
+    let bad = try { window_samples(bytes, pcm, "center")?; false } catch { Invalid { .. } => true }
+    assert bad
+}

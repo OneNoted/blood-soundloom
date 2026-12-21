@@ -120,6 +120,24 @@ def split(folder):
     assert "loop 0..18 type 2" in run("info", folder / "loops0001.wav")
 
 
+def tones(folder):
+    path = folder / "test-tone.wav"
+    rate = 44100
+    tone = 442.0
+    signal = [round(2 ** 22 * math.sin(math.tau * tone * n / rate)) for n in range(rate // 5)]
+    samples = b"".join(x.to_bytes(3, "little", signed=True) + (-x).to_bytes(3, "little", signed=True) for x in signal)
+    path.write_bytes(wave_file(fmt(24, 2, rate), chunk(b"data", samples)))
+    harmonics = run("spectrum", path, "50ms", "100ms", "side").splitlines()
+    hz, level, tuning = harmonics[1].split(",")
+    assert abs(float(hz) - tone) < 0.05 and abs(float(level) + 6.02) < 0.02, harmonics
+    assert tuning.startswith("A4 ")
+    assert run("tune", path).strip() == "unpitched"
+    result = run("tune", path, "10ms", "120ms", "right", 442)
+    assert "A4" in result and abs(float(result.split()[0]) - tone) < 0.02, result
+    assert abs(float(result.split()[3])) < 0.05, result
+    run("spectrum", path, "100ms", "101ms", expected=2)
+
+
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)
     containers(root)
@@ -127,4 +145,5 @@ with tempfile.TemporaryDirectory() as temp:
     cuts(root)
     levels(root)
     split(root)
-print("PCM widths, stereo layout and malformed RIFF checks passed")
+    tones(root)
+print("PCM containers, edits, splits, levels and spectral analysis passed")
