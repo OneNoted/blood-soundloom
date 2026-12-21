@@ -22,3 +22,11 @@ run = "python3 tools/verify.py"
 
 [tasks.wasm]
 run = "mkdir -p build && transfusion build soundloom.main --target wasm32-unknown-unknown -o build/studio.wasm"
+
+[tasks.studio]
+depends = ["wasm"]
+run = "python3 tools/build_studio.py"
+
+[tasks."test-studio"]
+depends = ["studio"]
+run = "python3 tools/verify_studio.py"

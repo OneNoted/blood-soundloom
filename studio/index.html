@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soundloom Studio</title>
+<style>STUDIO_CSS</style>
+<body>
+<main>
+<header>
+  <h1><svg viewBox="0 0 42 36" aria-hidden="true"><path stroke="#f6ad75" d="M3 7q9 0 12 11t12 11h12"/><path stroke="#80d4c2" d="M3 29q9 0 12-11T27 7h12"/><path stroke="#f0d471" d="M3 18h36"/></svg>Soundloom</h1>
+  <span id="notice" role="status">Opening Studio…</span>
+  <nav aria-label="Project">
+    <button id="empty">New</button><button id="demo">Demo</button>
+    <button id="open">Open</button><input id="file" type="file" accept=".slp" hidden>
+    <button id="save">Save project</button><button id="wav">Export WAV ↓</button>
+  </nav>
+</header>
+<section class="deck">
+  <button id="play" aria-keyshortcuts="Space">▶ Play</button>
+  <div class="position" id="position">01.01</div>
+  <select id="mode" aria-label="Loop mode"><option>Playlist</option><option>Pattern</option></select>
+  <div id="clock"></div>
+  <canvas id="scope" width="600" height="96" aria-label="Stereo waveform"></canvas>
+  <button id="undo" aria-keyshortcuts="Control+z">Undo</button><button id="redo">Redo</button>
+</section>
+<section class="arranger">
+  <div class="strip"><h2>Patterns</h2><div id="patterns"></div>
+    <button id="copy">Copy</button><button id="paste" disabled>Paste</button>
+  </div>
+  <div class="strip"><h2>Playlist</h2><div id="bars"></div>
+    <button id="append" title="Append selected pattern">+ A</button>
+    <button id="remove" title="Remove selected bar">−</button>
+  </div>
+</section>
+<section class="grid" tabindex="0" aria-label="Step sequencer">
+  <div id="grid"></div>
+</section>
+<section class="controls">
+  <div id="channel"><h2>Lane</h2><div class="fields"></div><div class="group" id="moves">
+    <button id="back" title="Rotate one step left">←</button><button id="forward" title="Rotate one step right">→</button>
+    <button id="down">−12</button><button id="up">+12</button>
+  </div></div>
+  <div id="detail"><h2>Step</h2><div class="fields"></div><div class="group"><button id="toggle">Add</button><button id="listen">Listen</button></div></div>
+  <div id="generator"><h2>Rhythm</h2><div class="fields"></div><div class="group"><button id="fill">Fill lane</button><button id="clear">Clear lane</button></div></div>
+  <div id="effects"><h2>Mix</h2><div class="fields"></div></div>
+</section>
+<footer>Click to toggle a step. Shift-click to inspect. Use arrows to move, Enter to toggle and Space to play. <button id="help">Guide</button></footer>
+</main>
+<dialog>
+  <h2>Playing Soundloom</h2>
+  <p>Each row plays an instrument. The sixteen steps run left to right in groups of four. Click a colored pad to remove a note, or shift-click it to adjust its pitch, strength, length or number of hits. On touchscreens, tap the lane name and use the step selector.</p>
+  <p>Choose A through H to edit a pattern. Copy a pattern, select a destination and paste to create a variation. The plus button appends the current pattern to the playlist. Click a playlist bar to select it for removal or editing. Pattern mode loops only the selected pattern.</p>
+  <p>Fill lane replaces a row with evenly spaced notes. Start controls rotation and Key sets the first note. Switching a melodic lane to drums remaps that lane throughout the project to the kick. Undo restores changes, including opening a different project.</p>
+  <p>Playback follows your edits. Export WAV renders the current loop mode. Save project downloads all eight patterns as a .slp file. Save before closing this page.</p>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+<script>const moduleBytes="STUDIO_WASM"</script>
+<script>STUDIO_JS</script>
+</body>
+</html>

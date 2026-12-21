@@ -1,0 +1,55 @@
+async function checkStudio() {
+  const expect = (test, message) => {
+    if (!test) throw Error(message)
+  }
+  const click = id => document.getElementById(id).click()
+  const change = (id, value) => {
+    const field = document.getElementById(id)
+    field.value = value
+    field.dispatchEvent(new Event("change"))
+  }
+  const enabled = id => document.getElementById(id).getAttribute("aria-pressed") === "true"
+  expect(document.querySelectorAll(".pad").length === 128, "Missing pads")
+  expect(getComputedStyle(document.getElementById("file")).display === "none", "Unexpected input")
+  expect(document.documentElement.scrollWidth <= window.innerWidth, "Page overflow")
+  window.onerror = (message, url, line) => { window.lastError = message + " at " + line }
+  click("play")
+  expect(source?.loop && source.buffer.numberOfChannels === 2, "Audio transport " + window.lastError)
+  const playing = source
+  click("pad3-0")
+  expect(!enabled("pad3-0") && source !== playing, "Live edit")
+  click("undo")
+  expect(enabled("pad3-0"), "Undo failed")
+  click("redo")
+  expect(!enabled("pad3-0"), "Redo failed")
+  click("play")
+  expect(!source, "Stop failed")
+  click("empty")
+  change("bpm", 137)
+  change("swing", 23)
+  change("delay", 25)
+  change("drive", 30)
+  change("pan", 18)
+  change("root", 60)
+  change("pulses", 5)
+  change("scale", 2)
+  click("fill")
+  expect(enabled("pad3-0") && enabled("pad3-4"), "Rhythm fill")
+  click("copy")
+  document.querySelectorAll("#patterns button")[1].click()
+  click("paste")
+  click("up")
+  expect(document.getElementById("pad3-0").textContent === "C5", "Transpose")
+  click("append")
+  expect(document.querySelectorAll("#bars button").length === 2, "Playlist")
+  change("hits", 3)
+  change("velocity", 70)
+  expect(!window.lastError, window.lastError)
+  const projectBytes = data.slice()
+  const bytes = wavBytes()
+  expect(bytes.length === 44 + 4 * Math.floor(24000 * 480 / 137), "Duration")
+  const hash = await crypto.subtle.digest("SHA-256", bytes)
+  const digest = Array.from(new Uint8Array(hash), x=>x.toString(16).padStart(2,"0")).join("")
+  document.body.textContent = "PASS " + digest + " " + btoa(String.fromCharCode(...projectBytes))
+}
+checkStudio().catch(error=>{document.body.textContent = "FAIL " + error.stack})
