@@ -15,9 +15,9 @@ def run(*args, expected=0):
     return result.stdout
 
 
-def audio(path, channels=1):
+def audio(path, channels=1, rate=16000):
     with wave.open(str(path)) as stream:
-        assert stream.getparams()[:3] == (channels, 2, 16000)
+        assert stream.getparams()[:3] == (channels, 2, rate)
         n = stream.getnframes()
         return struct.unpack(f"<{n * channels}h", stream.readframes(n))
 
@@ -57,8 +57,8 @@ with tempfile.TemporaryDirectory() as directory:
     for example in sorted(Path("examples").glob("*.loom")):
         path = Path(directory) / example.with_suffix(".wav").name
         run("render", example, path)
-        channels = 2 if example.stem in ("afterglow", "estuary", "icehouse") else 1
-        data = audio(path, channels)
+        channels = 2 if example.stem in ("afterglow", "estuary", "icehouse", "jetty") else 1
+        data = audio(path, channels, 24000 if example.stem == "jetty" else 16000)
         assert 0 < max(data) < 32767 and -32768 < min(data) < 0
         print(example.name, len(data) // channels, "frames", max(map(abs, data)), "peak")
     events = score.with_suffix(".csv")
@@ -112,3 +112,8 @@ with tempfile.TemporaryDirectory() as directory:
     run("normalize", score, 90, normalized)
     signal = audio(normalized, 2)
     assert min(signal[::2]) == -29490 and min(signal[1::2]) == -14745
+    project = score.with_suffix(".slp")
+    studio = score.with_name("studio.wav")
+    run("grid", "examples/jetty.loom", project)
+    run("mix", project, studio)
+    assert studio.read_bytes() == (Path(directory) / "jetty.wav").read_bytes()

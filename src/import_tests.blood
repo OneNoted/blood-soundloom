@@ -158,3 +158,21 @@ test "MIDI overlapping notes preserve legato on distinct lanes" {
     assert a[cell(0,1,1)+2] == 88
     assert stats[1] == 0
 }
+
+test "compile a score directly into the sequencer without MIDI approximations" {
+    let source = "tempo 120\npatch silk sine 20 24 68 36\npattern p D3+A3:48 -:24 B3!60\nsilk 21@15 @p x4\nsaw 30 G4:12"
+    let bytes = to_studio(parse(source)?)?
+    assert valid(bytes.view_of()) && bytes[4] == 4 && bytes[5] == 100
+    assert bytes[16] == 0 && bytes[17] == 1 && bytes[18] == 1
+    assert bytes[lane(1)] == 7 && bytes[lane(1)+2] == 15
+    assert bytes[cell(0,0,0)] == 50 && bytes[cell(0,1,0)] == 57
+    assert bytes[cell(0,0,0)+3] == 11 && bytes[cell(0,0,12)+1] == 60
+    assert bytes[cell(0,2,0)] == 67 && lane_shape(bytes.view_of(), 1).sustain == 68
+}
+
+test "Studio rejects timing and controls it cannot retain" {
+    for s in ["saw 17 C4:7", "saw 10 C4\nat 6 80", "saw 55 C4\nvolume 1 0=75", "patch fast pad 2 0 100 2\nfast 25 A3"] {
+        let rejected = try { to_studio(parse("tempo 120\n$s")?)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}

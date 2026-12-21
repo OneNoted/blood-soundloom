@@ -200,3 +200,11 @@ Choose a lane and open **Piano roll**. The keys on the left preview the lane voi
 ## Keyboard input
 
 Play the selected lane with **A W S E D F T G Y H U J K**. The first key uses the lane root. Drum lanes use **A S D F G H** for the six kit voices. Record loops the selected pattern. Each release snaps the note to nearby swung steps and replaces any attacks it covers. Starting a new note ends the previous one. Finish leaves playback running. Recording stops when the window loses focus.
+
+## From score to grid
+
+```sh
+mise run run -- grid examples/jetty.loom jetty.slp
+```
+
+[Jetty](examples/jetty.loom) renders identically as a text score and a Studio project. Open the project in Studio to edit the arrangement. Each chord tone occupies a lane. The converter keeps built-in voices, level, pan, velocity and compatible envelopes. It requires one tempo, no automation, sixteenth-note boundaries and the Studio limits on lanes, notes and bars. It pads the final bar with silence and always plays in 24 kHz stereo. MIDI program numbers and the original source expressions stay in the score.

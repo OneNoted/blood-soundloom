@@ -28,6 +28,11 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         return 0u8
     }
     let output = arg
+    if cmd == "grid" && output != "" && std.sys.Env.arg(3) is std.Option.None {
+        let song = parse(std.sys.Fs.read_text(name)?)?
+        save(output, to_studio(song)?)?
+        return 0u8
+    }
     if (cmd == "pack" || cmd == "unpack") && output != "" && std.sys.Env.arg(3) is std.Option.None {
         if std.sys.Fs.stat(name)?.len > 65536 { fail Invalid { why: "project exceeds 64 KiB" } }
         let source = std.sys.Fs.read(name)?
@@ -87,7 +92,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
     std.sys.Stdio.eprintln("  normalize SCORE PEAK_PERCENT OUTPUT.wav")
     std.sys.Stdio.eprintln("  stem SCORE TRACK OUTPUT.wav | slice SCORE START END OUTPUT.wav")
     std.sys.Stdio.eprintln("  pack TEXT.slt PROJECT.slp | unpack PROJECT.slp TEXT.slt")
-    std.sys.Stdio.eprintln("  import INPUT.mid PROJECT.slp")
+    std.sys.Stdio.eprintln("  import INPUT.mid PROJECT.slp | grid SCORE PROJECT.slp")
     std.sys.Stdio.eprintln("  mix PROJECT.slp OUTPUT.wav | perform PROJECT.slp OUTPUT.mid")
     if cmd == "--help" { 0u8 } else { 2u8 }
 }
