@@ -1,0 +1,66 @@
+namespace soundloom
+
+fn delta_bytes(mut out: [u8], offset: u64, ticks: u64) -> u64 {
+    let i = offset
+    if ticks >= 16384 {
+        out[i] = (128 + ticks / 16384).to_u8()
+        i += 1
+    }
+    if ticks >= 128 {
+        out[i] = (128 + ticks / 128 % 128).to_u8()
+        i += 1
+    }
+    out[i] = (ticks % 128).to_u8()
+    i + 1
+}
+
+fn message(mut out: [u8], i: u64, status: u8, a: u8, b: u8) -> u64 {
+    out[i] = status
+    out[i + 1] = a
+    out[i + 2] = b
+    i + 3
+}
+
+fn lane_events(data: [u8], selection: u64, row: u64, mut out: [u8], offset: u64) -> u64 {
+    let bars = if selection == 8 { data[4].to_u64() } else { 1u64 }
+    let base = lane(row)
+    let kind = data[base]
+    let channel = if kind == 6 { 9u8 } else { row.to_u8() }
+    let gain = data[base + 1].to_u64()
+    let swing = data[6].to_u64() * 3
+    let i = offset
+    let cursor = 0u64
+    if kind != 6 {
+        let programs: [u8; 6] = [0, 80, 80, 80, 81, 24]
+        i = message(mut out, i, 0, 192u8 + channel, programs[kind.to_u64()])
+        out[i] = 0
+        let pan = (data[base + 2].to_u64() * 127 + 50) / 100
+        i = message(mut out, i + 1, 176u8 + channel, 10, pan.to_u8())
+    }
+    for bar in 0..bars {
+        if data[base + 4] != 0 || gain == 0 { break }
+        let pattern = if selection == 8 { data[16 + bar].to_u64() } else { selection }
+        for step in 0..16 {
+            let at = cell(pattern, row, step)
+            let key = data[at]
+            if key == 0 { continue }
+            let velocity = gain * data[at + 1].to_u64() * 127 / 10000
+            if velocity == 0 { velocity = 1 }
+            let start = bar * 4800 + step * 300 + step % 2 * swing
+            let span = if step % 2 == 0 { 300 + swing } else { 300 - swing }
+            let repeat = data[at + 3].to_u64()
+            for n in 0..repeat {
+                let on = start + span * n / repeat
+                let length = (start + span * (n + 1) / repeat - on) * data[at + 2].to_u64() / 100
+                if length == 0 { length = 1 }
+                i = delta_bytes(mut out, i, on - cursor)
+                i = message(mut out, i, 144u8 + channel, key, velocity.to_u8())
+                i = delta_bytes(mut out, i, length)
+                i = message(mut out, i, 128u8 + channel, key, 0)
+                cursor = on + length
+            }
+        }
+    }
+    i = delta_bytes(mut out, i, bars * 4800 - cursor)
+    message(mut out, i, 255, 47, 0)
+}

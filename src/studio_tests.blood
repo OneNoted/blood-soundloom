@@ -154,3 +154,21 @@ test "playlist edits insert and remove without disturbing later bars" {
     assert set_lane(mut a, 3, 6, 40, 50, 36, 0)
     assert a[cell(0, 3, 0)] == 36 && valid(a)
 }
+
+test "MIDI lane durations, dynamics and swing" {
+    let a: [u8; 4192] = [0; 4192]
+    assert reset(mut a)
+    a[6] = 20
+    a[lane(0)+1] = 100
+    assert note_edit(mut a, 0, 0, 1, 36, 100, 50, 2)
+    let out: [u8; 256] = [0; 256]
+    let end = lane_events(a, 0, 0, mut out, 0)
+    assert end == 22
+    assert out[0] == 130 && out[1] == 104
+    assert out[2] == 153 && out[3] == 36 && out[4] == 127
+    assert out[5] == 60 && out[6] == 137 && out[9] == 60
+    assert out[13] == 60 && out[19] == 255
+    a[lane(0)+4] = 1
+    assert lane_events(a, 0, 0, mut out, 0) == 5
+    assert out[0] == 165 && out[1] == 64 && out[2] == 255
+}
