@@ -21,3 +21,13 @@ test "score errors point to physical lines" {
     }
     assert why == "line 5: unknown pitch in H6"
 }
+
+test "named patterns expand nested phrases" {
+    let song = parse("tempo 120\npattern call A4:3 -:3\npattern answer @call C4+E4:6\nsaw 30 @answer @call x2\npluck 10 @call")?
+    assert song.ticks == 36 && song.notes == 9
+    assert song.tracks[0].voice.notes[3].start == 12
+    for s in ["pattern a @a", "pattern a C4\npattern a D4", "pattern a -:960 x32\npattern b @a x32\npattern c @b x32", "pattern a C4 x32\npattern b @a x32\npattern c @b x32\npattern d @c x32"] {
+        let rejected = try { parse("tempo 90\n$s\nsaw 1 A2")?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}

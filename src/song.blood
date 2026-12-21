@@ -15,12 +15,13 @@ struct Song {
 
 pub fn parse(text: str) -> Song fails { Invalid } {
     let song = Song {}
+    let patterns: Vec<Pattern> = []
     let index = 0u64
     for raw in text.split("\n") {
         index += 1
         let line = raw.trim()
         if line == "" || line.starts_with(";") { continue }
-        try { parse_line(mut song, line)? } catch {
+        try { parse_line(mut song, mut patterns, line)? } catch {
             Invalid { why } => fail Invalid { why: "line $index: $why" }
         }
     }
@@ -28,20 +29,35 @@ pub fn parse(text: str) -> Song fails { Invalid } {
     song
 }
 
-fn parse_line(mut song: Song, line: str) fails { Invalid } {
+fn parse_line(mut song: Song, mut patterns: Vec<Pattern>, line: str) fails { Invalid } {
     let head = line.split_once(" ") ?? fail Invalid { why: "incomplete line: $line" }
     if song.bpm == 0 {
         if head.before != "tempo" { fail Invalid { why: "expected tempo first" } }
         song.bpm = number(head.after.trim(), 30, 300)?
         return
     }
+    if head.before == "pattern" {
+        let pair = head.after.trim().split_once(" ") ?? fail Invalid { why: "expected pattern name and music" }
+        for item in patterns {
+            if item.name == pair.before { fail Invalid { why: "duplicate pattern ${pair.before}" } }
+        }
+        let phrase = expand(pair.after, patterns)?
+        if phrase.ticks == 0 { fail Invalid { why: "empty pattern" } }
+        let total = phrase.notes.len()
+        for item in patterns { total += item.voice.notes.len() }
+        budget(total, phrase.ticks)?
+        patterns.push(Pattern { name: pair.before, voice: phrase })
+        return
+    }
     let kind = head.before
     if kind != "triangle" && kind != "square" && kind != "pulse" && kind != "saw" && kind != "pluck" { fail Invalid { why: "unknown instrument $kind" } }
     let body = head.after.trim().split_once(" ") ?? fail Invalid { why: "expected volume and notes" }
     let gain = number(body.before, 0, 100)?
-    let voice = sequence(body.after)?
+    let voice = expand(body.after, patterns)?
     if voice.ticks == 0 { fail Invalid { why: "empty track" } }
     if voice.ticks > song.ticks { song.ticks = voice.ticks }
     song.notes += voice.notes.len()
+    budget(song.notes, song.ticks)?
+    if song.tracks.len() >= 64 { fail Invalid { why: "more than 64 tracks" } }
     song.tracks.push(Track { instrument: kind, gain: gain, voice: voice })
 }

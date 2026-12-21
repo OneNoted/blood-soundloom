@@ -45,3 +45,17 @@ The longest track sets the duration, including trailing rests. The mixer sums vo
 MIDI export writes format 1 with a tempo track and up to 15 melodic channels. Track volume controls note velocity. Assign instruments in your sequencer.
 
 A marker such as `x3` plays the preceding phrase three times total. It starts at the beginning of the track or just after the previous repeat marker. Counts run from 2 through 32.
+
+## Patterns
+
+Define a phrase once and place it with `@name`. Patterns may use earlier definitions. Expansion happens before rendering and MIDI export.
+
+```text
+tempo 120
+pattern call E4:6 -:6 G4:12
+pattern turn @call A4:12 G4:12
+pluck 40 @turn x2
+triangle 24 E2:48 A2:48
+```
+
+A score can have 64 tracks, 65,536 notes and 1,000,000 ticks. Stored patterns share another 65,536 notes.

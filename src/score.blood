@@ -24,16 +24,51 @@ fn number(text: str, low: u64, high: u64) -> u64 fails { Invalid } {
 }
 
 pub fn sequence(line: str) -> Voice fails { Invalid } {
+    expand(line, [])?
+}
+
+struct Pattern {
+    name: str,
+    voice: Voice,
+}
+
+fn budget(notes: u64, ticks: u64) fails { Invalid } {
+    if notes > 65536 || ticks > 1000000 {
+        fail Invalid { why: "expansion exceeds 65536 notes or 1000000 ticks" }
+    }
+}
+
+fn expand(line: str, patterns: Vec<Pattern>) -> Voice fails { Invalid } {
     let v = Voice {}
     let first = 0u64
     let origin = 0u64
     for token in line.split(" ") {
         if token == "" || token == "|" { continue }
+        if token.starts_with("@") {
+            let name = token[1..token.len()]
+            let found = false
+            for pattern in patterns {
+                if pattern.name != name { continue }
+                budget(v.notes.len() + pattern.voice.notes.len(), v.ticks + pattern.voice.ticks)?
+                for source in pattern.voice.notes {
+                    let note = source
+                    note.start += v.ticks
+                    note.end += v.ticks
+                    v.notes.push(note)
+                }
+                v.ticks += pattern.voice.ticks
+                found = true
+                break
+            }
+            if !found { fail Invalid { why: "undefined pattern $name" } }
+            continue
+        }
         if token.starts_with("x") {
             let count = number(token[1..token.len()], 2, 32)?
             let span = v.ticks - origin
             if span == 0 { fail Invalid { why: "empty phrase before $token" } }
             let limit = v.notes.len()
+            budget(limit + (limit - first) * (count - 1), origin + span * count)?
             for pass in 1..count {
                 for i in first..limit {
                     let note = v.notes[i]
@@ -63,6 +98,7 @@ pub fn sequence(line: str) -> Voice fails { Invalid } {
                 v.notes.push(Note { key: key, start: v.ticks, end: end })
             }
         }
+        budget(v.notes.len(), end)?
         v.ticks = end
     }
     v
