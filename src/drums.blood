@@ -1,0 +1,43 @@
+namespace soundloom
+
+fn validate_kit(song: Song, voice: Voice) fails { Invalid } {
+    for track in song.tracks {
+        if track.instrument == "drums" { fail Invalid { why: "one drum kit per song" } }
+    }
+    let kit: Vec<u64> = [36, 38, 39, 42, 45, 46]
+    for note in voice.notes {
+        if !kit.contains(note.key) { fail Invalid { why: "kit uses C2 D2 D#2 F#2 A2 A#2" } }
+    }
+}
+
+fn noise(seed: u64) -> i64 {
+    let x = (seed * 1664525 + 1013904223) % 4294967296
+    x = ((x ^ (x >> 13)) * 2246822519) % 4294967296
+    ((x ^ (x >> 16)) & 65535).to_i64() - 32768
+}
+
+fn drum(key: u64, age: u64, rate: u64) -> i64 {
+    let ms = age * 1000 / rate
+    let length = 180u64
+    if key == 42 { length = 65 }
+    if key == 46 { length = 360 }
+    if ms >= length { return 0 }
+    let hit = 0i64
+    if key == 36 || key == 45 {
+        let root = if key == 36 { 52u64 } else { 107u64 }
+        let cycles = age * 65536 * root / rate + age * 65536 * 145 / (rate + age * 50)
+        hit = oscillator("triangle", cycles % 65536)
+    } else {
+        hit = noise(age + key * 997)
+        if key == 38 {
+            let tone = oscillator("triangle", age * 190 * 65536 / rate % 65536)
+            hit = (hit + tone) / 2
+        }
+        if key == 39 && ms < 45 && ms % 15 > 7 { hit = 0 }
+        if key == 42 || key == 46 {
+            hit = (hit - noise(age + key * 997 + 1)) / 2
+        }
+    }
+    let gain = (length - ms).to_i64()
+    hit * gain * gain / (length * length).to_i64()
+}

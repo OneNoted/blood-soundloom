@@ -73,3 +73,7 @@ Append a pan position to any volume to switch the whole WAV to stereo. `pluck 32
 ## Tempo changes
 
 Write `at 96 88` on a separate line to change to 88 BPM at tick 96. Enter changes in increasing order and before the end of the music. All tracks follow the same clock, including notes held over the boundary. The WAV renderer accumulates tempo segments to nanosecond precision. MIDI stores the changes in the conductor track with microseconds per beat.
+
+## Drum kit
+
+Use a single `drums` track for percussion. It exports on MIDI channel 10. C2 is kick, D2 snare, D#2 clap, F#2 closed hat, A2 low tom and A#2 open hat. Duration gates the sound and velocity sets its level. Combine hits like `C2+F#2:12`. See [Afterglow](examples/afterglow.loom) for a stereo arrangement with a drum fill, transposed patterns and tempo changes.

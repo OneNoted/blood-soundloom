@@ -1,0 +1,12 @@
+tempo 128
+at 192 112
+at 288 132
+
+pattern rhythm C2+F#2:12 F#2:12!40 D2+F#2:12 F#2:6!50 C2:6 C2+F#2:12 F#2:12!40 D#2+F#2:12 A#2:12!55
+pattern bass D2:18 -:6 D3:12 D2:12!70 -:6 A2:18 C3:12 A2:12
+pattern turn F4+A4:18 -:6 E4+G4:12 -:12 D4+F4:18 -:6 A3+C4:24
+pattern answer A5:6 -:6 F5:12 E5:18 D5:6 -:12 A4:12 C5:12 D5:12
+drums 19 @rhythm x3 C2+F#2:12 A2:6 A2:6!60 D2:12 C2:12 C2+A#2:48
+triangle:34 20 @bass @bass^-2 @bass^-5 D2:48 D3:48
+pluck:26 12@24 @turn @turn^-2 @turn^-5 F4+A4:24 E4+G4:24 D4+F4:48
+pulse:81 7@79 -:96 @answer^-2 @answer^-5 F5:24 E5:18 C5:6 D5:48

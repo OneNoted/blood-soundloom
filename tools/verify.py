@@ -11,11 +11,11 @@ def run(*args, expected=0):
     return result.stdout
 
 
-def audio(path):
+def audio(path, channels=1):
     with wave.open(str(path)) as stream:
-        assert stream.getparams()[:3] == (1, 2, 16000)
+        assert stream.getparams()[:3] == (channels, 2, 16000)
         n = stream.getnframes()
-        return struct.unpack(f"<{n}h", stream.readframes(n))
+        return struct.unpack(f"<{n * channels}h", stream.readframes(n))
 
 
 with tempfile.TemporaryDirectory() as directory:
@@ -53,6 +53,7 @@ with tempfile.TemporaryDirectory() as directory:
     for example in sorted(Path("examples").glob("*.loom")):
         path = Path(directory) / example.with_suffix(".wav").name
         run("render", example, path)
-        data = audio(path)
+        channels = 2 if example.stem == "afterglow" else 1
+        data = audio(path, channels)
         assert 0 < max(data) < 32767 and -32768 < min(data) < 0
-        print(example.name, len(data), "frames", max(map(abs, data)), "peak")
+        print(example.name, len(data) // channels, "frames", max(map(abs, data)), "peak")

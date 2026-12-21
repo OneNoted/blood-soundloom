@@ -56,3 +56,18 @@ test "panning routes voices before saturation" {
     let rejected = try { parse("tempo 100\nsaw 50@101 G3")?; false } catch { Invalid { .. } => true }
     assert rejected
 }
+
+test "drum hits decay and survive seeking" {
+    let song = parse("tempo 120\ndrums 65 C2+D2+F#2:12 A#2+D#2+A2:12")?
+    let all = render(song, 8000)?
+    let sub = block(song, 8000, 1700, 700)
+    for i in 0..700 { assert sub[i] == all[i + 1700] }
+    assert all[1899] == 0
+    assert all[100] != 0 && all[2100] != 0
+    let bytes = midi(song)?
+    assert bytes[42] == 153
+    for bad in ["drums 50 E4", "drums:1 80 C2", "drums 30 D2\ndrums 25 A2"] {
+        let rejected = try { parse("tempo 120\n$bad")?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}

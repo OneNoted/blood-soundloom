@@ -58,6 +58,7 @@ fn mix_block(song: Song, rate: u64, offset: u64, count: u64, stereo: bool) -> Ve
             for i in left..right {
                 let phase = (i - start) * hz * 65536 / (rate * 1000) % 65536
                 let sample = oscillator(track.instrument, phase)
+                if track.instrument == "drums" { sample = drum(note.key, i - start, rate) }
                 if track.instrument == "pluck" {
                     sample = sample * rate.to_i64() / (rate + 16 * (i - start)).to_i64()
                 }
