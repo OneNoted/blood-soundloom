@@ -300,3 +300,29 @@ test "phase-sensitive routing preserves stereo difference samples" {
     let bad = try { window_samples(bytes, pcm, "center")?; false } catch { Invalid { .. } => true }
     assert bad
 }
+
+test "fractional-rate mapping has no accumulated drift" {
+    let clock = sample_clock(44100, 48000)?
+    assert clock.phases == 160
+    assert target_frame(clock, 44100 * 3600) == 48000 * 3600
+    assert target_frame(clock, 22050) == 24000
+    let cut = source_window(clock, 44100, 24000, 1)?
+    assert cut.start == 22050 - clock.radius + 1
+    assert cut.end == 22050 + clock.radius + 1
+    let first = source_window(clock, 44100, 0, 100)?
+    let last = source_window(clock, 44100, 47900, 100)?
+    assert first.start == 0 && last.end == 44100
+}
+
+test "downsampling retains valid marker positions" {
+    let clock = sample_clock(96000, 24000)?
+    let cues = map_points(clock, [Cue { label: "Tail", frame: 39 }], 10)
+    assert cues[0].frame == 9
+    let loops = map_loops(clock, [
+        SampleLoop { kind: 2, start: 4, end: 5, plays: 1 },
+        SampleLoop { kind: 1, start: 8, end: 40, plays: 0 },
+    ])
+    assert loops.len() == 1 && loops[0].start == 2 && loops[0].end == 10 && loops[0].kind == 1
+    let bad = try { source_window(clock, 40, 0, 11)?; false } catch { Invalid { .. } => true }
+    assert bad
+}

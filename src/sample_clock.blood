@@ -1,0 +1,64 @@
+namespace soundloom
+
+copy struct SampleClock {
+    input: u64,
+    output: u64,
+    radius: u64,
+    phases: u64,
+}
+
+fn sample_clock(input: u64, output: u64) -> SampleClock fails { Invalid } {
+    if input < 8000 || input > 192000 || output < 8000 || output > 192000 {
+        fail Invalid { why: "expected a rate of 8000..192000 Hz" }
+    }
+    let a = input
+    let b = output
+    while b != 0 {
+        let next = a % b
+        a = b
+        b = next
+    }
+    let radius = if input == output { 1u64 } else { 24u64 }
+    if input > output { radius = (24 * input + output - 1) / output }
+    let phases = output / a
+    if phases > 256 { phases = 256 }
+    if phases * radius > 32768 { phases = 32768 / radius }
+    SampleClock { input: input, output: output, radius: radius, phases: phases }
+}
+
+fn target_frame(clock: SampleClock, source: u64) -> u64 {
+    (source * clock.output + clock.input / 2) / clock.input
+}
+
+fn source_window(clock: SampleClock, frames: u64, at: u64, count: u64) -> Edit fails { Invalid } {
+    let total = target_frame(clock, frames)
+    if count == 0 || at >= total || count > total - at { fail Invalid { why: "conversion outside input" } }
+    let first = at * clock.input / clock.output
+    let last = (at + count - 1) * clock.input / clock.output
+    let start = if first + 1 > clock.radius { first + 1 - clock.radius } else { 0u64 }
+    let end = last + clock.radius + 1
+    if end > frames { end = frames }
+    Edit { start: start, end: end }
+}
+
+fn map_points(clock: SampleClock, cues: Vec<Cue>, frames: u64) -> Vec<Cue> {
+    let result: Vec<Cue> = []
+    if frames == 0 { return result }
+    for cue in cues {
+        let frame = target_frame(clock, cue.frame)
+        if frame >= frames { frame = frames - 1 }
+        result.push(Cue { label: cue.label, frame: frame })
+    }
+    result
+}
+
+fn map_loops(clock: SampleClock, loops: Vec<SampleLoop>) -> Vec<SampleLoop> {
+    let result: Vec<SampleLoop> = []
+    for item in loops {
+        let region = item
+        region.start = target_frame(clock, item.start)
+        region.end = target_frame(clock, item.end)
+        if region.end > region.start { result.push(region) }
+    }
+    result
+}
