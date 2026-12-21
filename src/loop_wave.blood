@@ -1,0 +1,32 @@
+namespace soundloom
+
+fn put_word(mut out: [u8], offset: u64, value: u64) {
+    for i in 0..4 {
+        out[offset + i] = ((value >> (i * 8)) & 255).to_u8()
+    }
+}
+
+@export("wave")
+pub fn loop_wave(pcm: [i32], rate: u64, mut out: [u8]) -> bool {
+    if rate < 8000 || rate > 48000 || pcm.len() % 2 != 0 { return false }
+    let bytes = 2 * pcm.len()
+    if bytes > 4294967259 || out.len() != bytes + 44 { return false }
+    let riff: [u8; 44] = [
+        82, 73, 70, 70, 0, 0, 0, 0, 87, 65, 86, 69,
+        102, 109, 116, 32, 16, 0, 0, 0, 1, 0, 2, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 16, 0,
+        100, 97, 116, 97, 0, 0, 0, 0
+    ]
+    for i in 0..44 { out[i] = riff[i] }
+    put_word(mut out, 4, bytes + 36)
+    put_word(mut out, 24, rate)
+    put_word(mut out, 28, rate * 4)
+    put_word(mut out, 40, bytes)
+    for i in 0..pcm.len() {
+        if pcm[i] < -32768 || pcm[i] > 32767 { return false }
+        let value = (pcm[i] + 65536).to_u64()
+        out[44 + i * 2] = (value & 255).to_u8()
+        out[45 + i * 2] = ((value >> 8) & 255).to_u8()
+    }
+    true
+}
