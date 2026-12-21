@@ -261,3 +261,17 @@ test "sample waveform bins include both polarities and short views" {
     assert snap_point(source.view_of(), 0, 1, 0, 1) == 1
     assert !sample_columns(source.view_of(), 0, 4, 7, mut columns)
 }
+
+test "drags clamp paired loop points and preserve a playable region" {
+    let source = staircase(2, 0)
+    assert move_boundary(mut source, 0, 0, 99, false)
+    assert little_read(source, 12) == 4 && little_read(source, 20) == 4
+    assert little_read(source, 24) == 6
+    assert move_boundary(mut source, 0, 1, 0, false)
+    assert little_read(source, 16) == 6
+    assert move_boundary(mut source, 0, 0, 0, false)
+    assert move_boundary(mut source, 0, 2, 0, false)
+    assert move_boundary(mut source, 0, 3, 0, false)
+    assert little_read(source, 24) == 2 && valid_kit(source.view_of())
+    assert !move_boundary(mut source, 0, 4, 1, true)
+}

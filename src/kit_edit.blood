@@ -52,3 +52,36 @@ pub fn replace_sample(kit: [u8], row: u64, pcm: [u8], root: u8, mut out: [u8]) -
     for i in 0..pcm.len() { out[pos + 24 + i] = pcm[i] }
     size
 }
+
+fn bounded(frame: u64, low: u64, high: u64) -> u64 {
+    if frame < low { return low }
+    if frame > high { return high }
+    frame
+}
+
+@export("moveBoundary")
+pub fn move_boundary(mut kit: [u8], row: u64, field: u64, frame: u64, snap: bool) -> bool {
+    let pos = sample_slot(kit, row)
+    if pos == 0 || field >= 4 { return false }
+    let count = little_read(kit, pos + 4)
+    let first = little_read(kit, pos + 8)
+    let end = little_read(kit, pos + 12)
+    let a = little_read(kit, pos + 16)
+    let b = little_read(kit, pos + 20)
+    let minimum = if kit[pos + 1] == 2 { 2u64 } else { 1u64 }
+    let low = 0u64
+    let high = count
+    if field == 0 { high = end - minimum }
+    if field == 1 { low = first + minimum }
+    if field == 2 { low = first; high = b - minimum }
+    if field == 3 { low = a + minimum; high = end }
+    let value = bounded(frame, low, high)
+    if snap { value = snap_point(kit, row, value, low, high) }
+    if field == 0 { first = value }
+    if field == 1 { end = value }
+    if field == 2 { a = value }
+    if field == 3 { b = value }
+    a = bounded(a, first, end - minimum)
+    b = bounded(b, a + minimum, end)
+    sample_edit(mut kit, row, kit[pos], kit[pos + 1], kit[pos + 2], first, end, a, b)
+}
