@@ -18,7 +18,7 @@ run = "transfusion test"
 run = "transfusion run --"
 
 [tasks.oracle]
-run = ["python3 tools/verify.py", "python3 tools/verify_exchange.py"]
+run = ["python3 tools/verify.py", "python3 tools/verify_exchange.py", "python3 tools/verify_set.py"]
 
 [tasks.wasm]
 run = "mkdir -p build && transfusion build soundloom.main --target wasm32-unknown-unknown -o build/studio.wasm"

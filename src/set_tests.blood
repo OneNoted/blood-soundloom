@@ -55,3 +55,25 @@ test "score and grid sources share the arrangement time base" {
     let bad = try { from_grid([1u8, 2u8])?; false } catch { Invalid { .. } => true }
     assert bad
 }
+
+test "a stereo fade includes both endpoints and survives block cuts" {
+    let tail: Vec<i64> = [1000,-1000,1000,-1000,1000,-1000,1000,-1000,1000,-1000]
+    let head: Vec<i64> = [-1000,1000,-1000,1000,-1000,1000,-1000,1000,-1000,1000,333,444]
+    blend(mut head, tail, 0)
+    assert head[0] == 1000 && head[1] == -1000
+    assert head[4] == 0 && head[5] == 0
+    assert head[8] == -1000 && head[9] == 1000
+    assert head[10] == 333 && head[11] == 444
+    let chunk: Vec<i64> = [-1000,1000,-1000,1000]
+    blend(mut chunk, tail, 3)
+    assert chunk[0] == head[6] && chunk[3] == head[9]
+}
+
+test "set blocks scale cached Studio frames and native scores identically" {
+    let clip = from_score("tempo 120\nsquare 50@25 A4:24")?
+    let samples = section_pcm(clip, [], 960, 1, 50)
+    assert samples[0] == -8192 && samples[1] == -4096
+    let cache: Vec<i32> = [-16384, -8192]
+    let direct = section_pcm(Clip { frames: 1 }, cache, 0, 1, 50)
+    assert direct[0] == -8192 && direct[1] == -4096
+}

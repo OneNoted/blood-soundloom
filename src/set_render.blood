@@ -1,0 +1,82 @@
+namespace soundloom
+
+fn blend(mut current: Vec<i64>, tail: Vec<i64>, offset: u64) {
+    let count = tail.len() / 2
+    if offset >= count || count < 2 { return }
+    let denominator = (count - 1).to_i64()
+    for frame in 0..(current.len() / 2) {
+        let age = frame + offset
+        if age >= count { break }
+        let incoming = age.to_i64()
+        for channel in 0..2 {
+            let at = frame * 2 + channel
+            let previous = tail[age * 2 + channel]
+            current[at] = (previous * (denominator - incoming) + current[at] * incoming) / denominator
+        }
+    }
+}
+
+fn section_pcm(clip: Clip, cache: Vec<i32>, offset: u64, count: u64, gain: u64) -> Vec<i64> {
+    let block: Vec<i64> = []
+    if cache.len() > 0 {
+        for i in 0..(count * 2) { block.push(cache[offset * 2 + i].to_i64()) }
+    } else {
+        block = sum_block(clip.song, 24000, offset, count, true)
+    }
+    for i in 0..block.len() { block[i] = limit_sample(block[i] * gain.to_i64() / 100) }
+    block
+}
+
+fn cache_studio(clip: Clip) -> Vec<i32> fails { Invalid } {
+    if clip.grid.len() == 0 { return [] }
+    let pcm = Vec.filled(clip.frames * 2, 0i32)
+    let dry = Vec.filled(clip.frames * 2, 0i32)
+    if !arrange(clip.grid.view_of(), 8, 24000, mut pcm, mut dry) {
+        fail Invalid { why: "failed to render Studio clip" }
+    }
+    pcm
+}
+
+pub fn write_set(set: SetList, output: str) needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let head = marked_header(set.timing.frames, 24000, 2, set.timing.cues)
+    let fd = std.sys.Fs.open(output, .CreateNew)?
+    try {
+        std.sys.Fs.write_all(fd, head.view_of())?
+        let tail: Vec<i64> = []
+        for i in 0..set.sections.len() {
+            let section = set.sections[i]
+            let clip = set.sources[i]
+            let cache = cache_studio(clip)?
+            let silence = section.gap
+            while silence > 0 {
+                let n = if silence > 8192 { 8192u64 } else { silence }
+                let zeros = Vec.filled(n * 4, 0u8)
+                std.sys.Fs.write_all(fd, zeros.view_of())?
+                silence -= n
+            }
+            for pass in 0..section.plays {
+                let reserve = 0u64
+                if pass + 1 == section.plays && i + 1 < set.sections.len() {
+                    reserve = set.sections[i + 1].overlap
+                }
+                let length = clip.frames - reserve
+                let offset = 0u64
+                while offset < length {
+                    let left = length - offset
+                    let count = if left > 8192 { 8192u64 } else { left }
+                    let samples = section_pcm(clip, cache, offset, count, section.gain)
+                    blend(mut samples, tail, offset)
+                    let bytes: Vec<u8> = []
+                    append_pcm(mut bytes, samples)
+                    std.sys.Fs.write_all(fd, bytes.view_of())?
+                    offset += count
+                }
+                tail = []
+                if reserve > 0 { tail = section_pcm(clip, cache, length, reserve, section.gain) }
+            }
+        }
+    } catch {
+        e => { let _ = try std.sys.Fs.close(move fd); fail e },
+    }
+    std.sys.Fs.close(move fd)?
+}
