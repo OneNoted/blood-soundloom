@@ -19,3 +19,12 @@ test "long files only need a header up front" {
     append_pcm(mut out, [500i64])
     assert out == wav([500i64], 16000)
 }
+
+test "a stem keeps the song clock and stereo padding" {
+    let song = parse("tempo 120\nat 24 60\nsquare 50 C4\npluck 30@80 D3:96")?
+    let solo = isolate(song, 1)?
+    assert solo.tracks.len() == 1 && solo.stereo
+    assert solo.ticks == 96 && position(solo, 96, 16000) == 56000
+    let bad = try { isolate(song, 3)?; false } catch { Invalid { .. } => true }
+    assert bad
+}

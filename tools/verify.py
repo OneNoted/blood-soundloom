@@ -8,7 +8,7 @@ from pathlib import Path
 
 
 def run(*args, expected=0):
-    result = subprocess.run(["transfusion", "run", "--", *args], capture_output=True)
+    result = subprocess.run(["transfusion", "run", "--", *map(str, args)], capture_output=True)
     assert result.returncode == expected, result
     return result.stdout
 
@@ -69,3 +69,13 @@ with tempfile.TemporaryDirectory() as directory:
             tick = int(row[edge + "_tick"])
             duration = Fraction(min(192, tick), 132) + Fraction(max(0, tick - 192), 112)
             assert int(row[edge + "_frame"]) == int(duration * 16000 * 60 / 24)
+    chime = audio(Path(directory) / "chime.wav")
+    excerpt = Path(directory) / "excerpt.wav"
+    run("slice", "examples/chime.loom", 6, 36, excerpt)
+    assert audio(excerpt) == chime[6 * 40000 // 144:36 * 40000 // 144]
+    stems = []
+    for track in (1, 2):
+        stem = Path(directory) / f"stem-{track}.wav"
+        run("stem", "examples/chime.loom", track, stem)
+        stems.append(audio(stem))
+    assert tuple(map(sum, zip(*stems, strict=True))) == chime

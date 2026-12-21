@@ -41,8 +41,11 @@ fn append_pcm(mut out: Vec<u8>, samples: Vec<i64>) {
     }
 }
 
-pub fn stream(song: Song, rate: u64, path: str) needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
-    let count = position(song, song.ticks, rate)
+pub fn stream(song: Song, path: str, begin: u64, end: u64) needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    if begin >= end || end > song.ticks { fail Invalid { why: "invalid tick range" } }
+    let rate = song.rate
+    let first = position(song, begin, rate)
+    let count = position(song, end, rate) - first
     if count > rate * 1800 { fail Invalid { why: "render exceeds 30 minutes" } }
     let channels = if song.stereo { 2u64 } else { 1u64 }
     let head = wave_header(count, rate, channels)
@@ -54,7 +57,7 @@ pub fn stream(song: Song, rate: u64, path: str) needs { std.sys.Fs } fails { Inv
             let left = count - offset
             let length = if left > 8192 { 8192u64 } else { left }
             let bytes: Vec<u8> = []
-            append_pcm(mut bytes, mix_block(song, rate, offset, length, song.stereo))
+            append_pcm(mut bytes, mix_block(song, rate, first + offset, length, song.stereo))
             std.sys.Fs.write_all(fd, bytes.view_of())?
             offset += length
         }
@@ -62,4 +65,12 @@ pub fn stream(song: Song, rate: u64, path: str) needs { std.sys.Fs } fails { Inv
         e => { let _ = try std.sys.Fs.close(move fd); fail e },
     }
     std.sys.Fs.close(move fd)?
+}
+
+pub fn isolate(song: Song, track: u64) -> Song fails { Invalid } {
+    if track == 0 || track > song.tracks.len() { fail Invalid { why: "unknown track $track" } }
+    let solo = song
+    solo.tracks = [song.tracks[track - 1]]
+    solo.notes = solo.tracks[0].voice.notes.len()
+    solo
 }

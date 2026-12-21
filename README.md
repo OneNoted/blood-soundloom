@@ -124,3 +124,12 @@ pluck 20 -:24 @tune^-12 x3
 Arguments can be integers or phrases. Function definitions can reference earlier patterns and functions. Parameters are local to the function. Each expression permits up to 24 nested function calls and a work budget of one million units. Each instruction costs 100 units and each note produced by a primitive costs one more.
 
 See [Estuary](examples/estuary.loom) for a transformation-based arrangement. Run `mise run run -- events examples/estuary.loom take.csv` to see its fully expanded notes grouped by track. Start frames are inclusive and end frames exclusive. Track numbering starts at one, and timing starts at zero.
+
+## Export stems and excerpts
+
+```sh
+mise run run -- stem examples/chime.loom 1 harmony.wav
+mise run run -- slice examples/chime.loom 6 36 middle.wav
+```
+
+Stems keep the full duration and channel layout so all tracks align on import. The slice command extracts a half-open tick range from the full mix. Crossing notes retain their oscillator phase and envelope, so an excerpt can begin or end above zero.
