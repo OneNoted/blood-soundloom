@@ -82,18 +82,45 @@ fn builtin(name: str, args: Vec<Value>) -> Voice fails { Invalid } {
     fail Invalid { why: "unknown function or wrong argument count for $name" }
 }
 
-fn evaluate(text: str, patterns: Vec<Pattern>) -> Voice fails { Invalid } {
+fn evaluate(text: str, patterns: Vec<Pattern>, defs: Vec<Definition>) -> Voice fails { Invalid } {
     let code = compile_expression(text)?
+    let fuel = 1000000u64
+    let result = execute(code, patterns, defs, [], [], 0, mut fuel)?
+    music(result)?
+}
+
+fn execute(code: Vec<Op>, patterns: Vec<Pattern>, defs: Vec<Definition>, names: Vec<str>, values: Vec<Value>, depth: u64, mut fuel: u64) -> Value fails { Invalid } {
+    if depth > 24 { fail Invalid { why: "function depth exceeds 24" } }
     let stack: Vec<Value> = []
     for op in code {
+        if fuel < 100 { fail Invalid { why: "phrase evaluation budget exhausted" } }
+        fuel -= 100
         if !op.call {
-            stack.push(resolve(op.word, patterns)?)
+            let local = false
+            for i in 0..names.len() {
+                if names[i] == op.word {
+                    stack.push(values[i])
+                    local = true
+                    break
+                }
+            }
+            if !local { stack.push(resolve(op.word, patterns)?) }
             continue
         }
         let args: Vec<Value> = []
         for i in (stack.len() - op.args)..stack.len() { args.push(stack[i]) }
         for i in 0..op.args { stack.pop() }
-        stack.push(Value.Music { voice: builtin(op.word, args)? })
+        let index = function_index(defs, op.word)
+        if index < defs.len() {
+            let f = defs[index]
+            if f.params.len() != args.len() { fail Invalid { why: "wrong argument count for ${op.word}" } }
+            stack.push(execute(f.code, patterns, defs, f.params, args, depth + 1, mut fuel)?)
+        } else {
+            let result = builtin(op.word, args)?
+            if result.notes.len() > fuel { fail Invalid { why: "phrase evaluation budget exhausted" } }
+            fuel -= result.notes.len()
+            stack.push(Value.Music { voice: result })
+        }
     }
-    music(stack[0])?
+    stack[0]
 }

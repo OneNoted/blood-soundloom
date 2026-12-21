@@ -1,0 +1,54 @@
+namespace soundloom
+
+struct Definition {
+    name: str,
+    params: Vec<str>,
+    code: Vec<Op>,
+}
+
+fn function_index(defs: Vec<Definition>, name: str) -> u64 {
+    for i in 0..defs.len() {
+        if defs[i].name == name { return i }
+    }
+    defs.len()
+}
+
+fn primitive(name: str) -> bool {
+    let names: Vec<str> = ["chain", "rest", "shift", "repeat", "crop", "reverse", "stretch", "gate", "level"]
+    names.contains(name)
+}
+
+fn define(mut defs: Vec<Definition>, text: str, patterns: Vec<Pattern>) fails { Invalid } {
+    if defs.len() >= 128 { fail Invalid { why: "too many function definitions" } }
+    let parts = text.split_once("=") ?? fail Invalid { why: "expected def name(parameters) = expression" }
+    let signature = compile_expression(parts.before)?
+    let fn_name = signature[signature.len() - 1]
+    if !fn_name.call || !identifier(fn_name.word) || fn_name.args + 1 != signature.len() {
+        fail Invalid { why: "invalid signature" }
+    }
+    if primitive(fn_name.word) || function_index(defs, fn_name.word) != defs.len() {
+        fail Invalid { why: "function ${fn_name.word} already defined" }
+    }
+    let params: Vec<str> = []
+    for i in 0..fn_name.args {
+        let token = signature[i]
+        if token.call || !identifier(token.word) || params.contains(token.word) {
+            fail Invalid { why: "invalid parameter ${token.word}" }
+        }
+        params.push(token.word)
+    }
+    let code = compile_expression(parts.after)?
+    for op in code {
+        if op.call {
+            let at = function_index(defs, op.word)
+            if at == defs.len() {
+                if !primitive(op.word) { fail Invalid { why: "undefined function ${op.word}" } }
+            } else if defs[at].params.len() != op.args {
+                fail Invalid { why: "wrong argument count for ${op.word}" }
+            }
+        } else if !params.contains(op.word) {
+            resolve(op.word, patterns)?
+        }
+    }
+    defs.push(Definition { name: fn_name.word, params: params, code: code })
+}

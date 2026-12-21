@@ -109,3 +109,16 @@ A `let` binding computes a pattern from earlier names. Use letters, digits and u
 | `stretch(p, 3, 2)` | Multiply absolute boundaries by 3/2 and round down. The ratio uses integers 1 through 128. Zero-length results are rejected. |
 | `gate(p, 75)` | Shorten each note to 75% of its duration, keeping at least one tick. Leave the phrase length intact. |
 | `level(p, 70)` | Multiply every velocity by 70%, keeping at least 1. Both gate and level accept 1 through 100. |
+
+Define functions to share a transformation between parts.
+
+```text
+tempo 120
+pattern cell D4:8 F4:8 A4:8
+def answer(x, interval) = chain(x, level(shift(x, interval), 70))
+let tune = answer(cell, 7)
+triangle 25 @tune x4
+pluck 20 -:24 @tune^-12 x3
+```
+
+Arguments can be integers or phrases. Function definitions can reference earlier patterns and functions. Parameters are local to the function. Each expression permits up to 24 nested function calls and a work budget of one million units. Each instruction costs 100 units and each note produced by a primitive costs one more.

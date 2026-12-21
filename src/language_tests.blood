@@ -58,3 +58,30 @@ test "stretch works from absolute boundaries and gate retains the final tail" {
         assert rejected
     }
 }
+
+test "functions take phrases and numeric parameters without leaking locals" {
+    let source = "tempo 120\npattern p A3:8\ndef answer(p,n) = chain(p, shift(p,n))\ndef turn(x) = reverse(answer(x,7))\nlet tune = chain(turn(shift(p, 2)), p)\ntriangle 30 @tune"
+    let s = parse(source)?
+    assert s.notes == 3 && s.ticks == 24
+    assert s.tracks[0].voice.notes[0].key == 66
+    assert s.tracks[0].voice.notes[2].key == 57
+}
+
+test "definition errors are caught before rendering" {
+    for bad in ["def f(x) = f(x)", "def f(x) = later(x)", "def f(x,x) = x", "def f(x) = typo", "def f(x) = x\nlet r = f(a,a)", "def f(x) = x\ndef f(y) = y"] {
+        let rejected = try { parse("tempo 120\npattern a D2\n$bad\nsaw 30 @a")?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}
+
+test "call chains respect a bounded stack" {
+    let source = "tempo 120\npattern p A4\ndef f0(x) = x\n"
+    for i in 1..26 {
+        let prev = i - 1
+        source = "${source}def f${i}(x) = f${prev}(x)\n"
+    }
+    let failure = try { parse("${source}let q = f25(p)\nsaw 44 @q")?; "" } catch {
+        Invalid { why } => why
+    }
+    assert failure == "line 29: function depth exceeds 24"
+}
