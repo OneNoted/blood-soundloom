@@ -9,9 +9,13 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         return 0u8
     }
     let output = std.sys.Env.arg(2) ?? ""
-    if cmd == "render" && output != "" && std.sys.Env.arg(3) is std.Option.None {
+    if (cmd == "render" || cmd == "midi") && output != "" && std.sys.Env.arg(3) is std.Option.None {
         if std.sys.Fs.exists(output)? { fail Invalid { why: "choose a new output file" } }
         let song = parse(std.sys.Fs.read_text(name)?)?
+        if cmd == "midi" {
+            std.sys.Fs.write(output, midi(song)?)?
+            return 0u8
+        }
         let samples = render(song, 16000)?
         std.sys.Fs.write(output, wav(samples, 16000))?
         return 0u8
@@ -21,7 +25,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         std.sys.Stdio.println("${song.bpm} bpm, ${song.tracks.len()} tracks, ${song.notes} notes, ${frame(song.ticks, song.bpm, 1000)} ms")
         return 0u8
     }
-    std.sys.Stdio.eprintln("usage: soundloom pitch NOTE | inspect SCORE | render SCORE OUTPUT.wav")
+    std.sys.Stdio.eprintln("usage: soundloom pitch NOTE | inspect SCORE | render SCORE OUTPUT.wav | midi SCORE OUTPUT.mid")
     if cmd == "--help" { 0u8 } else { 2u8 }
 }
 

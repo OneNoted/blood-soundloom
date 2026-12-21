@@ -44,3 +44,28 @@ fn midi_events(track: Track, channel: u8) -> Vec<u8> {
     finish_track(mut out, track.voice.ticks - cursor)
     out
 }
+
+fn chunk(mut out: Vec<u8>, bytes: Vec<u8>) {
+    out.push_str("MTrk")
+    for shift in [24u64, 16u64, 8u64, 0u64] {
+        out.push(((bytes.len() >> shift) & 255).to_u8())
+    }
+    for b in bytes { out.push(b) }
+}
+
+pub fn midi(song: Song) -> Vec<u8> fails { Invalid } {
+    if song.tracks.len() > 15 { fail Invalid { why: "MIDI supports 15 melodic tracks" } }
+    if song.ticks > 268435455 { fail Invalid { why: "score exceeds MIDI tick range" } }
+    let out = std.text.to_bytes("MThd")
+    let header: Vec<u8> = [0, 0, 0, 6, 0, 1, 0, (song.tracks.len() + 1).to_u8(), 0, 24]
+    for b in header { out.push(b) }
+    let us = (60000000 + song.bpm / 2) / song.bpm
+    let tempo: Vec<u8> = [0, 255, 81, 3, (us >> 16).to_u8(), ((us >> 8) & 255).to_u8(), (us & 255).to_u8()]
+    finish_track(mut tempo, song.ticks)
+    chunk(mut out, tempo)
+    for i in 0..song.tracks.len() {
+        let channel = if i < 9 { i } else { i + 1 }
+        chunk(mut out, midi_events(song.tracks[i], channel.to_u8()))
+    }
+    out
+}
