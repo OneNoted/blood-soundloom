@@ -140,3 +140,40 @@ test "one-shot samples retain tuning without a loop" {
     let bad = try { parse_edit(["root","Cb0"], 20, 8000)?; false } catch { Invalid { .. } => true }
     assert bad
 }
+
+test "sample meters carry rail runs and absolute positions across blocks" {
+    let report = Analysis {}
+    let mono = Pcm { channels: 1, rate: 48000, precision: 8, bits: 8, stride: 1 }
+    analyze_block(mut report, mono, [128,192,255,255])
+    analyze_block(mut report, mono, [255,128,0])
+    assert report.frames == 7 && report.left.peak_at == 6
+    assert report.left.rail == 4 && report.left.longest == 3
+    assert db_text(report.left.peak) == "0.00"
+    assert db_text(0.5) == "-6.02" && db_text(0.0) == "-inf"
+}
+
+test "stereo correlation subtracts DC, guarding zero variance" {
+    let report = Analysis {}
+    let stereo = Pcm { channels: 2, rate: 24000, precision: 8, bits: 8, stride: 2 }
+    analyze_block(mut report, stereo, [192,128,192,128])
+    assert correlation(report) == "undefined"
+    analyze_block(mut report, stereo, [64,192,64,192])
+    assert correlation(report) == "-1.00"
+    assert db_text(signal_rms(report.left, 4)) == "-6.02"
+    assert db_text(signal_rms(report.right, 4)) == "-9.03"
+}
+
+test "32-bit rails exclude adjacent full-scale values" {
+    let report = Analysis {}
+    let pcm = Pcm { channels: 1, rate: 48000, precision: 32, bits: 32, stride: 4 }
+    analyze_block(mut report, pcm, [254,255,255,127,255,255,255,127,1,0,0,128])
+    assert report.left.rail == 1
+    assert report.left.peak_at == 1
+}
+
+test "full resolution correlation survives a large common DC offset" {
+    let report = Analysis {}
+    let pcm = Pcm { channels: 2, rate: 48000, precision: 32, bits: 32, stride: 8 }
+    analyze_block(mut report, pcm, [0,0,0,127,1,0,0,127,1,0,0,127,0,0,0,127])
+    assert correlation(report) == "-1.00"
+}
