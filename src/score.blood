@@ -1,0 +1,42 @@
+namespace soundloom
+
+struct Invalid { why: str }
+
+copy struct Note {
+    key: u64,
+    start: u64,
+    end: u64,
+}
+
+struct Voice {
+    notes: Vec<Note> = [],
+    ticks: u64 = 0,
+}
+
+pub fn frame(tick: u64, bpm: u64, rate: u64) -> u64 {
+    tick * 60 * rate / (24 * bpm)
+}
+
+fn number(text: str, low: u64, high: u64) -> u64 fails { Invalid } {
+    let n = std.text.parse_u64(text) ?? fail Invalid { why: "expected a number, got '$text'" }
+    if n < low || n > high { fail Invalid { why: "$text outside $low..$high" } }
+    n
+}
+
+pub fn sequence(line: str) -> Voice fails { Invalid } {
+    let v = Voice {}
+    for token in line.split(" ") {
+        if token == "" || token == "|" { continue }
+        let parts = token.split(":")
+        if parts.len() > 2 { fail Invalid { why: "bad duration in $token" } }
+        let length = if parts.len() == 2 { number(parts[1], 1, 960)? } else { 24u64 }
+        let end = v.ticks + length
+        if parts[0] != "-" {
+            let key = pitch(parts[0])
+            if key == 0 { fail Invalid { why: "unknown pitch in $token" } }
+            v.notes.push(Note { key: key, start: v.ticks, end: end })
+        }
+        v.ticks = end
+    }
+    v
+}

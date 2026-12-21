@@ -1,0 +1,17 @@
+namespace soundloom
+
+test "events follow rests and bars cost no ticks" {
+    let v = sequence("D3:8  -:16 | A3 -:4")?
+    assert v.notes.len() == 2
+    assert v.notes[1].start == 24
+    assert v.notes[1].end == 48
+    assert v.ticks == 52
+    assert frame(24 * 137, 137, 8000) == 480000
+}
+
+test "reject bad durations and pitches" {
+    for s in ["A4:0", "A4:1:2", "G3:x", "X5", "A3:999999"] {
+        let rejected = try { sequence(s)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}
