@@ -51,7 +51,7 @@ pub fn copy_pattern(mut data: [u8], source: u64, target: u64) -> bool {
 
 @export("setLane")
 pub fn set_lane(mut data: [u8], row: u64, kind: u8, gain: u8, pan: u8, key: u8, mute: u8) -> bool {
-    if !valid(data) || row >= 8 || kind == 0 || kind > 6 { return false }
+    if !valid(data) || row >= 8 || kind == 0 || kind > 10 { return false }
     if gain > 100 || pan > 100 || mute > 1 || !valid_key(kind, key) { return false }
     let base = lane(row)
     if kind == 6 && data[base] != 6 {

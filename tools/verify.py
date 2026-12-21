@@ -1,3 +1,5 @@
+import cmath
+import math
 import csv
 from fractions import Fraction
 import struct
@@ -79,3 +81,25 @@ with tempfile.TemporaryDirectory() as directory:
         run("stem", "examples/chime.loom", track, stem)
         stems.append(audio(stem))
     assert tuple(map(sum, zip(*stems, strict=True))) == chime
+    def magnitude(samples, hz):
+        phase = -2j * math.pi * hz / 16000
+        return abs(sum(x * cmath.exp(phase * i) for i, x in enumerate(samples))) * 2 / len(samples)
+
+    for voice in ["sine", "organ", "bell", "pad"]:
+        score.write_text(f"tempo 120\n{voice} 60 A4:72\n")
+        take = Path(directory) / f"{voice}.wav"
+        run("render", score, take)
+        signal = audio(take)
+        middle = signal[4000:20000]
+        fundamental = magnitude(middle, 440)
+        assert fundamental > 1000
+        if voice == "sine":
+            assert 19500 < fundamental < 19800
+            assert magnitude(middle, 1320) < fundamental * 0.003
+        elif voice == "organ":
+            assert 0.49 < magnitude(middle, 880) / fundamental < 0.51
+        elif voice == "bell":
+            assert magnitude(signal[:4000], 440) > 3 * magnitude(signal[-4000:], 440)
+        else:
+            assert magnitude(middle, 438) > fundamental * 0.3
+            assert magnitude(middle, 442) > fundamental * 0.3

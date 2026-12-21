@@ -7,6 +7,10 @@ fn instrument_id(name: str) -> u64 {
     if name == "saw" { return 4 }
     if name == "pluck" { return 5 }
     if name == "drums" { return 6 }
+    if name == "sine" { return 7 }
+    if name == "organ" { return 8 }
+    if name == "bell" { return 9 }
+    if name == "pad" { return 10 }
     0
 }
 
@@ -99,6 +103,7 @@ fn voice_sample(kind: u64, key: u64, hz: u64, age: u64, length: u64, rate: u64) 
     if kind == 6 { return drum(key, age, rate) * gain }
     let period = rate * 1000
     let phase = (age * hz % period) * 65536 / period
+    if kind >= 7 { return harmonic(kind, phase, hz, age, rate) * gain }
     let sample = oscillator(kind, phase)
     if kind == 5 {
         sample = sample * rate.to_i64() / (rate + 16 * age).to_i64()
@@ -108,7 +113,7 @@ fn voice_sample(kind: u64, key: u64, hz: u64, age: u64, length: u64, rate: u64) 
 
 @export("audition")
 pub fn audition(mut out: [i32], kind: u64, key: u64, rate: u64) -> bool {
-    if kind == 0 || kind > 6 || rate < 8000 || rate > 48000 { return false }
+    if kind == 0 || kind > 10 || rate < 8000 || rate > 48000 { return false }
     if key < 12 || key > 107 || out.len() > rate * 4 { return false }
     let hz = frequency(key)
     for i in 0..out.len() {

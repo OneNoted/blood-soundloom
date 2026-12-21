@@ -83,3 +83,14 @@ test "phase wraps at the highest supported register after thirty minutes" {
     let equivalent = voice_sample(4, 107, hz, 38399000, 86400000, 48000)
     assert last == equivalent
 }
+
+test "sine quadrants, organ harmonics and falling bell amplitude" {
+    assert sine(0) == 0 && sine(16384) == 32767
+    assert sine(32768) == 0 && sine(49152) == -32767
+    assert sine(8192) > 23000 && sine(8192) < 23300
+    let song = parse("tempo 120\nbell 20 A4\norgan 20 D3\nsine 20 A2\npad 30 F4")?
+    assert song.tracks.len() == 4
+    let a = voice_sample(9, 69, 440000, 100, 8000, 16000)
+    let b = voice_sample(9, 69, 440000, 6100, 8000, 16000)
+    assert a < b && b < 0
+}

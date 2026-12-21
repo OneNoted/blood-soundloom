@@ -31,7 +31,7 @@ fn lane_events(data: [u8], selection: u64, row: u64, mut out: [u8], offset: u64)
     let i = offset
     let cursor = 0u64
     if kind != 6 {
-        let programs: [u8; 6] = [0, 80, 80, 80, 81, 24]
+        let programs: [u8; 11] = [0, 80, 80, 80, 81, 24, 0, 79, 16, 14, 89]
         i = message(mut out, i, 0, 192u8 + channel, programs[kind.to_u64()])
         out[i] = 0
         let pan = (data[base + 2].to_u64() * 127 + 50) / 100

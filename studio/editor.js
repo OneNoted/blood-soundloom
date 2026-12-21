@@ -2,7 +2,7 @@ const $ = id => document.getElementById(id)
 const say = text => $("notice").textContent = text
 const two = n => String(n).padStart(2, "0")
 const letter = index => "ABCDEFGH"[index]
-const instruments = ["", "Triangle", "Square", "Pulse", "Saw", "Pluck", "Drums"]
+const instruments = ["", "Triangle", "Square", "Pulse", "Saw", "Pluck", "Drums", "Sine", "Organ", "Bell", "Pad"]
 const drums = {36:"Kick",38:"Snare",39:"Clap",42:"Hat",45:"Tom",46:"Open"}
 const pitches = Object.fromEntries(Array.from({length:96}, (_, i) =>
   [i + 12, "C C♯ D D♯ E F F♯ G G♯ A A♯ B".split(" ")[i % 12] + Math.floor(i / 12)]))

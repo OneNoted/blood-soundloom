@@ -43,11 +43,12 @@ square 12 -:6 G5:6 Eb5:12 -:6 Bb4:6 D5:12
 Each line after the tempo starts a parallel track at beat zero. Use spaces as separators. Empty lines and lines beginning with a semicolon are ignored.
 
 - Set tempo in quarter notes per minute from 30 to 300.
-- Start a track with `triangle`, `pluck`, `square`, `pulse` or `saw`, then volume from 0 to 100. Start low. Each chord tone gets the full track volume.
+- Start a track with `triangle`, `pluck`, `square`, `pulse`, `saw`, `sine`, `organ`, `bell`, `pad` or `drums`, then volume from 0 to 100. Start low. Each chord tone gets the full track volume.
 - Write notes from C0 through B7 with uppercase letters. Sharps and flats use `#` and `b`. A4 is 440 Hz.
 - Join up to eight simultaneous pitches with `+`. A dash is a rest. A standalone `|` helps group phrases and takes no time.
 - Each event lasts 24 ticks by default, one beat. Append `:1` through `:960` to change it. Eighth notes take 12 ticks, triplet eighths 8 and dotted eighths 18.
 
+The sine uses a low-distortion integer approximation. Organ combines four harmonics, bell adds a fast-fading fifth harmonic and pad blends three detuned oscillators through a 100 ms fade-in. Studio uses the same voices.
 The longest track sets the duration, including trailing rests. The mixer sums voices with short attack and release ramps and clips at signed 16-bit limits. Output is mono PCM at 16 kHz, streamed in blocks of 8,192 frames for up to 30 minutes. The oscillators can alias at high pitches.
 
 MIDI export writes format 1 with a tempo track and up to 15 melodic channels. Track volume controls note velocity. Optionally append a MIDI program (1 to 128) to the instrument, such as `pluck:25`. Noncenter pan settings become MIDI controller 10 values.
