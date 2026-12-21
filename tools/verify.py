@@ -117,3 +117,8 @@ with tempfile.TemporaryDirectory() as directory:
     run("grid", "examples/jetty.loom", project)
     run("mix", project, studio)
     assert studio.read_bytes() == (Path(directory) / "jetty.wav").read_bytes()
+    restored = score.with_name("restored.loom")
+    transcribed = score.with_name("transcribed.wav")
+    run("transcribe", project, restored)
+    run("render", restored, transcribed)
+    assert studio.read_bytes() == transcribed.read_bytes()

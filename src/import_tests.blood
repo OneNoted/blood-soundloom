@@ -176,3 +176,25 @@ test "Studio rejects timing and controls it cannot retain" {
         assert rejected
     }
 }
+
+test "score to grid to score preserves stereo samples and bar alignment" {
+    let source = "tempo 128\nrate 24000\npatch silk sine 20 24 68 36\nsilk 21@15 D3+A3:48 -:24 B3!60\nsaw 30 G4:12"
+    let original = parse(source)?
+    let grid = to_studio(original)?
+    let text = transcribe(grid.view_of())?
+    let restored = parse(text)?
+    assert restored.notes == original.notes && restored.ticks == original.ticks
+    assert mix_block(restored, 24000, 0, 1000, true) == mix_block(original, 24000, 0, 1000, true)
+    assert mix_block(restored, 24000, 34999, 1000, true) == mix_block(original, 24000, 34999, 1000, true)
+}
+
+test "transcription refuses incompatible processing and sub-tick retriggers" {
+    let a: [u8; 4192] = [0; 4192]
+    assert reset(mut a)
+    assert note_edit(mut a, 0, 4, 3, 73, 100, 100, 4)
+    let wet = try { transcribe(a)?; false } catch { Invalid { .. } => true }
+    assert wet
+    a[5] = 100
+    let fine = try { transcribe(a)?; false } catch { Invalid { .. } => true }
+    assert fine
+}

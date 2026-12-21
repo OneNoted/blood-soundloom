@@ -210,3 +210,5 @@ mise run run -- grid examples/jetty.loom jetty.slp
 ```
 
 [Jetty](examples/jetty.loom) renders identically as a text score and a Studio project. Open the project in Studio to edit the arrangement. Each chord tone occupies a lane. The converter keeps built-in voices, level, pan, velocity and compatible envelopes. It requires one tempo, no automation, sixteenth-note boundaries and the Studio limits on lanes, notes and bars. It pads the final bar with silence and always plays in 24 kHz stereo. MIDI program numbers and the original source expressions stay in the score.
+
+Use `mise run run -- transcribe jetty.slp recovered.loom` to write the audible playlist as a score. The output expands patterns and writes one track per active lane. Muted lanes and unused patterns stay in the project only. This command checks exact sample timing at 24 kHz. Set master to 100 and swing, echo, darken and drive to zero. A score supports one drum lane and up to 960 ticks per note. Timings that cannot be represented exactly produce an error. For unrestricted project editing use tracker text.

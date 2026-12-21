@@ -33,9 +33,13 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         save(output, to_studio(song)?)?
         return 0u8
     }
-    if (cmd == "pack" || cmd == "unpack") && output != "" && std.sys.Env.arg(3) is std.Option.None {
+    if (cmd == "pack" || cmd == "unpack" || cmd == "transcribe") && output != "" && std.sys.Env.arg(3) is std.Option.None {
         if std.sys.Fs.stat(name)?.len > 65536 { fail Invalid { why: "project exceeds 64 KiB" } }
         let source = std.sys.Fs.read(name)?
+        if cmd == "transcribe" {
+            save(output, std.text.to_bytes(transcribe(source.view_of())?))?
+            return 0u8
+        }
         if cmd == "pack" {
             save(output, decode_project(source.view_of())?)?
         } else {
@@ -91,6 +95,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
     std.sys.Stdio.eprintln("  render SCORE OUTPUT.wav | midi SCORE OUTPUT.mid")
     std.sys.Stdio.eprintln("  normalize SCORE PEAK_PERCENT OUTPUT.wav")
     std.sys.Stdio.eprintln("  stem SCORE TRACK OUTPUT.wav | slice SCORE START END OUTPUT.wav")
+    std.sys.Stdio.eprintln("  transcribe PROJECT.slp SCORE")
     std.sys.Stdio.eprintln("  pack TEXT.slt PROJECT.slp | unpack PROJECT.slp TEXT.slt")
     std.sys.Stdio.eprintln("  import INPUT.mid PROJECT.slp | grid SCORE PROJECT.slp")
     std.sys.Stdio.eprintln("  mix PROJECT.slp OUTPUT.wav | perform PROJECT.slp OUTPUT.mid")
