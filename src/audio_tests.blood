@@ -270,3 +270,23 @@ test "constant windows do not produce spectral peaks" {
     let x = Vec.filled(128, 0.3)
     assert spectrum(x, 48000, 4)?.len() == 0
 }
+
+test "infer missing fundamental from the second and third harmonics" {
+    let x: Vec<f64> = []
+    for i in 0..1024 {
+        let phase = i.to_f64() * 6.283185307179586 * 221.0 / 8000.0
+        x.push(0.1 + 0.6 * (2.0 * phase).sin() + 0.3 * (3.0 * phase).sin())
+    }
+    let note = fundamental(x, 8000)?
+    assert note.clarity > 0.99 && (note.hz - 221.0).abs() < 0.1
+    assert tuning(221.0, 442) == "A3 0.00 cents"
+    assert tuning(442.0, 440) == "A4 7.85 cents"
+}
+
+test "silence and an isolated tick lack a stable pitch" {
+    let x = Vec.filled(512, 0.0)
+    assert fundamental(x, 8000)?.hz == 0.0
+    x[255] = 1.0
+    assert fundamental(x, 8000)?.hz == 0.0
+    assert tuning(0.0, 440) == "unpitched"
+}

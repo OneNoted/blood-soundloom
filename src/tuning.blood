@@ -1,0 +1,50 @@
+namespace soundloom
+
+copy struct Fundamental {
+    hz: f64 = 0.0,
+    clarity: f64 = 0.0,
+}
+
+fn tuning(hz: f64, reference: u64) -> str {
+    if hz <= 0.0 || reference == 0 { return "unpitched" }
+    let position = 69.0 + 12.0 * (hz / reference.to_f64()).log2()
+    let nearest = position.round()
+    if nearest < 12.0 || nearest > 107.0 { return "outside C0..B7" }
+    let spelling: [u8; 3] = [0; 3]
+    let count = write_key(mut spelling, 0, nearest.to_u8())
+    let name = std.text.from_utf8_slice(spelling[0..count]) ?? ""
+    "$name ${hundredths((position - nearest) * 100.0)} cents"
+}
+
+pub fn fundamental(samples: Vec<f64>, rate: u64) -> Fundamental fails { Invalid } {
+    if samples.len() < 32 { return Fundamental {} }
+    let x = centered(samples)
+    let ac = autocorrelation(x)?
+    let norm = 2.0 * ac[0]
+    if norm < 1e-16 { return Fundamental {} }
+    let stop = x.len() / 2
+    let best = 0.0
+    let peaks: Vec<Fundamental> = []
+    let crossed = false
+    for lag in 1..(stop + 1) {
+        let front = x[lag - 1]
+        let back = x[x.len() - lag]
+        norm -= front * front + back * back
+        ac[lag] = if norm > 1e-16 { 2.0 * ac[lag] / norm } else { 0.0 }
+        if ac[lag] <= 0.0 { crossed = true }
+        if lag < 4 || !crossed { continue }
+        let a = ac[lag - 2]
+        let b = ac[lag - 1]
+        let c = ac[lag]
+        if b <= a || b < c || b < 0.6 { continue }
+        let shift = peak_shift(a, b, c)
+        let clarity = b - 0.25 * (a - c) * shift
+        if clarity > 1.0 { clarity = 1.0 }
+        if clarity > best { best = clarity }
+        peaks.push(Fundamental { hz: rate.to_f64() / ((lag - 1).to_f64() + shift), clarity: clarity })
+    }
+    for peak in peaks {
+        if peak.clarity >= 0.8 && peak.clarity >= best * 0.92 { return peak }
+    }
+    Fundamental {}
+}
