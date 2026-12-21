@@ -30,3 +30,6 @@ run = "python3 tools/build_studio.py"
 [tasks."test-studio"]
 depends = ["studio"]
 run = "python3 tools/verify_studio.py"
+
+[tasks."test-audio"]
+run = "python3 tools/verify_audio.py"

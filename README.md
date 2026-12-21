@@ -218,3 +218,7 @@ Use `mise run run -- transcribe jetty.slp recovered.loom` to write the audible p
 Run `mise run run -- setlist examples/shore.set` to print cue positions as CSV. The last row gives total length. Times use a common 24 kHz stereo timeline. A line such as `LowTide 80 2 -250 low-tide.slt` plays the named section twice at 80% with a 250 ms crossfade from the previous section. Use a positive number for silence before the section or zero to join directly. File paths are relative to the set list. Use .loom, .slt or .slp sources. Counts run from 1 through 32 and each repeat gets a cue. Sets support 128 sections, 60-second gaps, five-second fades and a total duration up to one hour.
 
 Use `mise run run -- concert examples/shore.set show.wav` to write the set. WAV cue points and labels identify each start, including repeated takes. Transitions interpolate linearly from the outgoing section to the incoming one. The arranger renders scores in blocks and retains one complete Studio loop at a time. The previous section must have enough music left after its own fade-in to cover the next transition.
+
+## Existing recordings
+
+Use `mise run run -- info take.wav` to inspect the sample layout and frame count without reading the whole recording. Soundloom accepts mono or stereo RIFF/WAVE files with 8-, 16-, 24- or 32-bit integer PCM at 8,000 through 192,000 Hz, including PCM in WAVE_FORMAT_EXTENSIBLE. Float WAV, compressed audio and RF64 are unsupported. Run `mise run test-audio` for independent file-format checks.

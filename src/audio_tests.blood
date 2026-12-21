@@ -30,3 +30,17 @@ test "PCM integers decode on a shared signed 32-bit scale" {
     assert down16(2147483647) == 32767 && down16(-2147483648i64) == -32768
     assert down16(-32768) == -1 && down16(32767) == 0
 }
+
+test "chunk bounds skip odd metadata without padding final audio unnecessarily" {
+    let a: Vec<u8> = [74,85,78,75,3,0,0,0]
+    let chunk = parse_chunk(a, 12, 100)?
+    assert chunk.start == 20 && chunk.size == 3 && chunk.next == 24
+    let bad = try { parse_chunk(a, 12, 22)?; false } catch { Invalid { .. } => true }
+    assert bad
+    let data: Vec<u8> = [100,97,116,97,3,0,0,0]
+    assert parse_chunk(data, 36, 47)?.next == 47
+    let head = wave_header(32, 8000, 1)
+    assert riff_end(head, 108)? == 108
+    let truncated = try { riff_end(head, 107)?; false } catch { Invalid { .. } => true }
+    assert truncated
+}
