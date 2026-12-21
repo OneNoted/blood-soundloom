@@ -1,0 +1,45 @@
+import struct
+import subprocess
+import tempfile
+import wave
+from pathlib import Path
+
+
+def run(*args, expected=0):
+    result = subprocess.run([".tools/blood", "run", "--", *args], capture_output=True)
+    assert result.returncode == expected, result
+    return result.stdout
+
+
+def audio(path):
+    with wave.open(str(path)) as stream:
+        assert stream.getparams()[:3] == (1, 2, 16000)
+        n = stream.getnframes()
+        return struct.unpack(f"<{n}h", stream.readframes(n))
+
+
+with tempfile.TemporaryDirectory() as directory:
+    score = Path(directory) / "tuning.loom"
+    wav = score.with_suffix(".wav")
+    midi = score.with_suffix(".mid")
+    score.write_text("tempo 120\nsquare 50 - A4:48 -\n")
+    run("render", score, wav)
+    pcm = audio(wav)
+    assert len(pcm) == 32000
+    assert not any(pcm[:8000]) and not any(pcm[24000:])
+    assert max(pcm) == 16383 and min(pcm) == -16384
+    assert sum(a <= 0 < b for a, b in zip(pcm, pcm[1:])) == 440
+    run("render", score, wav, expected=2)
+    assert audio(wav) == pcm
+    run("midi", score, midi)
+    assert midi.read_bytes() == bytes.fromhex(
+        "4d546864 00000006 0001 0002 0018"
+        "4d54726b 0000000b 00ff510307a120 60ff2f00"
+        "4d54726b 0000000c 1890453f 30804500 18ff2f00"
+    )
+    for example in sorted(Path("examples").glob("*.loom")):
+        path = Path(directory) / example.with_suffix(".wav").name
+        run("render", example, path)
+        data = audio(path)
+        assert 0 < max(data) < 32767 and -32768 < min(data) < 0
+        print(example.name, len(data), "frames", max(map(abs, data)), "peak")
