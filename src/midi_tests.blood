@@ -1,0 +1,13 @@
+namespace soundloom
+
+test "MIDI note timing includes long rests and trailing silence" {
+    let v = parse("tempo 120\nsquare 100 -:128 C4+G4:6 -:9")?
+    let data = midi_events(v.tracks[0], 2)
+    assert data.len() == 21
+    assert data[0] == 129 && data[1] == 0
+    assert data[2] == 146 && data[3] == 60 && data[4] == 127
+    assert data[5] == 0 && data[7] == 67
+    assert data[9] == 6 && data[10] == 130
+    assert data[13] == 0
+    assert data[17] == 9 && data[18] == 255 && data[19] == 47 && data[20] == 0
+}
