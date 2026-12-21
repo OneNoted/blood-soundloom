@@ -43,3 +43,13 @@ test "transpose a call independently in each register" {
         assert rejected
     }
 }
+
+test "choose an audio rate independently of tempo" {
+    let a = parse("tempo 137\nrate 44100\ntriangle 30 C4")?
+    assert a.rate == 44100 && a.bpm == 137
+    assert parse("tempo 137\nsaw 30 C4")?.rate == 16000
+    for directive in ["rate 7999", "rate 48001", "rate 44100\nrate 22050"] {
+        let rejected = try { parse("tempo 120\n$directive\nsaw 1 A2")?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}

@@ -63,3 +63,5 @@ A score can have 64 tracks, 65,536 notes and 1,000,000 ticks. Stored patterns sh
 Transpose a pattern by appending a semitone interval. For example, `@call^7` moves up a perfect fifth and `@call^-12` drops an octave.
 
 Event velocity scales the track volume. Use `A4:12!40` for a half-beat at 40% of the current level. The range is 1 to 100. Omit it for full volume.
+
+Set the output sample rate on a separate line after the tempo, for example `rate 44100`. The default is 16000 and the supported range is 8000 through 48000 Hz.

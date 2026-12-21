@@ -37,6 +37,12 @@ with tempfile.TemporaryDirectory() as directory:
         "4d54726b 0000000b 00ff510307a120 60ff2f00"
         "4d54726b 0000000c 1890453f 30804500 18ff2f00"
     )
+    score.write_text("tempo 137\nrate 44100\ntriangle 20 G4\n")
+    cd = score.with_name("cd.wav")
+    run("render", score, cd)
+    with wave.open(str(cd)) as stream:
+        assert stream.getframerate() == 44100
+        assert stream.getnframes() == 44100 * 60 // 137
     for example in sorted(Path("examples").glob("*.loom")):
         path = Path(directory) / example.with_suffix(".wav").name
         run("render", example, path)
