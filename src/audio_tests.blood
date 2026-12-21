@@ -209,3 +209,21 @@ test "take margins share a small gap and clamp at file ends" {
     let bad = try { take_gate(20, 0, 0)?; false } catch { Invalid { .. } => true }
     assert bad
 }
+
+test "unordered cues yield complete partitions including the intro" {
+    let marks = Markers { points: [
+        Position { id: 2, frame: 9 }, Position { id: 4, frame: 20 },
+        Position { id: 3, frame: 2 }, Position { id: 5, frame: 9 },
+    ] }
+    let regions = cue_regions(marks, 20)
+    assert regions.len() == 3 && regions[0].start == 0 && regions[0].end == 2
+    assert regions[1].start == 2 && regions[1].end == 9
+    assert regions[2].start == 9 && regions[2].end == 20
+    assert cue_regions(Markers {}, 20).len() == 0
+}
+
+test "sample bank numbering sorts lexically" {
+    assert take_name("kit_", 1) == "kit_0001.wav"
+    assert take_name("drums/", 194) == "drums/0194.wav"
+    assert take_name("a", 4096) == "a4096.wav"
+}

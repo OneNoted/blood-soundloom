@@ -49,3 +49,86 @@ fn take_ranges(gate: TakeGate) -> Vec<Edit> {
     }
     ranges
 }
+
+fn quiet_regions(rec: Recording, db: u64, gap: u64, margin: u64) -> Vec<Edit> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let gate = take_gate(db, gap, margin)?
+    let fd = std.sys.Fs.open(rec.path, .Read)?
+    defer { let _ = try std.sys.Fs.close(move fd) }
+    let stride = rec.pcm.stride
+    while gate.frames < rec.frames {
+        let left = rec.frames - gate.frames
+        let n = if left > 8192 { 8192u64 } else { left }
+        let block = read_exact(fd, rec.offset + gate.frames * stride, n * stride)?
+        take_block(mut gate, rec.pcm, block)?
+    }
+    take_ranges(gate)
+}
+
+fn cue_regions(marks: Markers, frames: u64) -> Vec<Edit> {
+    if marks.points.len() == 0 { return [] }
+    let boundaries: Vec<u64> = [0]
+    for point in marks.points {
+        if point.frame < frames { boundaries.push(point.frame) }
+    }
+    boundaries.sort()
+    let regions: Vec<Edit> = []
+    let last = 0u64
+    for b in boundaries {
+        if b > last { regions.push(Edit { start: last, end: b }) }
+        last = b
+    }
+    regions.push(Edit { start: last, end: frames })
+    regions
+}
+
+fn take_name(prefix: str, index: u64) -> str {
+    let digits = "${index + 10000}"
+    "$prefix${digits[1..5]}.wav"
+}
+
+fn emit_takes(rec: Recording, cuts: Vec<Edit>, prefix: str, marks: Markers) needs { std.sys.Stdio, std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    if prefix != "" {
+        if cuts.len() == 0 { fail Invalid { why: "no takes found" } }
+        for i in 0..cuts.len() {
+            let path = take_name(prefix, i + 1)
+            if std.sys.Fs.exists(path)? { fail Invalid { why: "output already exists: $path" } }
+        }
+    }
+    let labels = named_cues(marks)
+    std.sys.Stdio.println("take,start,end,frames")
+    for i in 0..cuts.len() {
+        let cut = cuts[i]
+        if prefix != "" {
+            let frames = cut.end - cut.start
+            let cues = relocate_cues(labels, cut)
+            let loops = relocate_loops(marks.loops, cut)
+            let header = audio_header(rec.format, frames, cues, loops, marks.root, marks.fraction, marks.sampler)?
+            write_cut(rec, take_name(prefix, i + 1), cut, frames, header)?
+        }
+        std.sys.Stdio.println("${i + 1},${cut.start},${cut.end},${cut.end - cut.start}")
+    }
+}
+
+fn takes(rec: Recording, mode: str) needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    if mode == "quiet" && std.sys.Env.arg(7) is std.Option.None {
+        let threshold = number(std.sys.Env.arg(3) ?? "", 1, 144)?
+        let gap = time_value(std.sys.Env.arg(4) ?? "", rec.pcm.rate)?
+        let margin = time_value(std.sys.Env.arg(5) ?? "", rec.pcm.rate)?
+        let cuts = quiet_regions(rec, threshold, gap, margin)?
+        emit_takes(rec, cuts, std.sys.Env.arg(6) ?? "", load_markers(rec)?)?
+        return
+    }
+    if (mode == "cues" || mode == "loops") && std.sys.Env.arg(4) is std.Option.None {
+        let marks = load_markers(rec)?
+        let cuts: Vec<Edit> = []
+        if mode == "cues" { cuts = cue_regions(marks, rec.frames) }
+        else {
+            for item in marks.loops {
+                cuts.push(Edit { start: item.start, end: item.end })
+            }
+        }
+        emit_takes(rec, cuts, std.sys.Env.arg(3) ?? "", marks)?
+        return
+    }
+    fail Invalid { why: "expected cues, loops or quiet DB GAP MARGIN and an optional filename prefix" }
+}

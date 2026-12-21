@@ -101,10 +101,30 @@ def levels(folder):
     assert "rails 7, longest 7" in run("analyze", path)
 
 
+def split(folder):
+    path = folder / "drum.wav"
+    samples = bytes([128]) * 8188 + bytes([255]) * 3 + bytes([128]) * 16 + bytes([4]) * 2
+    path.write_bytes(wave_file(fmt(8, rate=8000), chunk(b"data", samples)))
+    csv = run("takes", path, "quiet", 48, "2ms", 2)
+    assert csv.splitlines() == ["take,start,end,frames", "1,8186,8193,7", "2,8205,8209,4"], csv
+    guard = folder / "cut0002.wav"
+    guard.write_bytes(b"keep")
+    run("takes", path, "quiet", 48, "2ms", 2, folder / "cut", expected=2)
+    assert not (folder / "cut0001.wav").exists() and guard.read_bytes() == b"keep"
+    assert run("takes", path, "quiet", 48, "2ms", 2, folder / "bank") == csv
+    for i, sample in enumerate([samples[8186:8193], samples[8205:]], 1):
+        assert (folder / f"bank{i:04}.wav").read_bytes() == wave_file(fmt(8, rate=8000), chunk(b"data", sample))
+    markers = folder / "moved.wav"
+    assert run("takes", markers, "cues").splitlines()[1:] == ["1,0,20,20","2,20,24,4"]
+    run("takes", markers, "loops", folder / "loops")
+    assert "loop 0..18 type 2" in run("info", folder / "loops0001.wav")
+
+
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)
     containers(root)
     markers(root)
     cuts(root)
     levels(root)
+    split(root)
 print("PCM widths, stereo layout and malformed RIFF checks passed")

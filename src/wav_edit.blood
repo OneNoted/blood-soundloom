@@ -105,6 +105,11 @@ pub fn edit_audio(rec: Recording, path: str, job: Job) needs { std.sys.Fs } fail
     let stride = rec.pcm.stride
     let frames = edit_length(range, rec.frames, stride)?
     let header = edited_header(rec, job, frames)?
+    write_cut(rec, path, range, frames, header)?
+}
+
+fn write_cut(rec: Recording, path: str, range: Edit, frames: u64, header: Vec<u8>) needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let stride = rec.pcm.stride
     let input = std.sys.Fs.open(rec.path, .Read)?
     defer { let _ = try std.sys.Fs.close(move input) }
     let output = std.sys.Fs.open(path, .CreateNew)?
