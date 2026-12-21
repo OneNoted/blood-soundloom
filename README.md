@@ -224,3 +224,12 @@ Use `mise run run -- concert examples/shore.set show.wav` to write the set. WAV 
 Use `mise run run -- info take.wav` to inspect the sample layout and frame count without reading the whole recording. Soundloom accepts mono or stereo RIFF/WAVE files with 8-, 16-, 24- or 32-bit integer PCM at 8,000 through 192,000 Hz, including PCM in WAVE_FORMAT_EXTENSIBLE. Float WAV, compressed audio and RF64 are unsupported. Run `mise run test-audio` for independent file-format checks.
 
 The info command lists named cue positions and sampler loops. Frame numbers are zero-based. Displayed loop ranges exclude the final boundary, even though the WAV sampler chunk stores the last included frame. Loop type 0 plays forward, 1 alternates and 2 plays backward. A count of 0 means continuous repetition.
+
+```sh
+mise run run -- edit show.wav hit.wav trim 1s 2s reverse pad 20ms 0 clear root A3 cue 20ms Attack loop 300ms 900ms 0
+mise run run -- info hit.wav
+```
+
+Use any subset of the options. Positions use whole frames, integer milliseconds (`ms`) or seconds (`s`), rounded down. First trim to [start, end), then reverse the retained frames if requested, then pad with digital silence. Options can appear in any order. Channel order, sample bits and the input format chunk survive unchanged.
+
+Existing cues follow the sample they mark. Only complete loops survive a cut. Reversal flips forward and backward loops. Use `clear` to discard source markers and sampler tuning. Set `root` to a score pitch from C0 through B7 to assign the sampler unity note without changing the sound. New `cue AT NAME` and `loop START END PLAYS` entries use positions in the final output. Add several by repeating either option. Use identifier names up to 64 characters. Soundloom rebuilds cue IDs and writes labels, root tuning and whole-frame loops. It drops unrelated metadata, loop fractions, associations between loop IDs and cues, and sampler-specific data. Keep your original.
