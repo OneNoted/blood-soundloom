@@ -72,3 +72,38 @@ fn correlation(a: Analysis) -> str {
     if a.frames < 2 || a.left.deviation <= 0.0 || a.right.deviation <= 0.0 { return "undefined" }
     hundredths(a.product / (a.left.deviation * a.right.deviation).sqrt())
 }
+
+fn summarize(m: Signal, frames: u64, start: u64) -> str {
+    let rms = signal_rms(m, frames)
+    let crest = if rms > 0.0 { "${db_text(m.peak / rms)} dB" } else { "undefined" }
+    "peak ${db_text(m.peak)} dBFS at ${m.peak_at + start}, RMS ${db_text(rms)} dBFS, crest $crest, DC ${hundredths(m.mean * 100.0)}%, rails ${m.rail}, longest ${m.longest}"
+}
+
+pub fn analyze(rec: Recording, start: u64, end: u64) -> Analysis needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    if start >= end || end > rec.frames { fail Invalid { why: "empty or out-of-range analysis" } }
+    let fd = std.sys.Fs.open(rec.path, .Read)?
+    defer { let _ = try std.sys.Fs.close(move fd) }
+    let report = Analysis {}
+    let stride = rec.pcm.stride
+    let at = start
+    while at < end {
+        let n = if end - at > 8192 { 8192u64 } else { end - at }
+        let block = read_exact(fd, rec.offset + at * stride, n * stride)?
+        analyze_block(mut report, rec.pcm, block)
+        at += n
+    }
+    report
+}
+
+fn describe_signal(rec: Recording, from: str, to: str) needs { std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
+    let first = if from == "" { 0u64 } else { time_value(from, rec.pcm.rate)? }
+    let end = if to == "" { rec.frames } else { time_value(to, rec.pcm.rate)? }
+    let result = analyze(rec, first, end)?
+    let name = if rec.pcm.channels == 1 { "mono" } else { "left" }
+    std.sys.Stdio.println("${result.frames} frames at ${rec.pcm.rate} Hz")
+    std.sys.Stdio.println("$name: ${summarize(result.left, result.frames, first)}")
+    if rec.pcm.channels == 2 {
+        std.sys.Stdio.println("right: ${summarize(result.right, result.frames, first)}")
+        std.sys.Stdio.println("correlation ${correlation(result)}")
+    }
+}

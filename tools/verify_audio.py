@@ -1,3 +1,4 @@
+import math
 import struct
 import subprocess
 import tempfile
@@ -85,9 +86,25 @@ def cuts(folder):
         assert out.read_bytes() == wave_file(fmt(bits, channels), chunk(b"data", result))
 
 
+def levels(folder):
+    path = folder / "signal.wav"
+    values = [round(16384 * math.sin(math.tau * 1500 * i / 48000)) for i in range(9600)]
+    samples = b"".join(struct.pack("<hh", x, -x // 2 + 4096) for x in values)
+    path.write_bytes(wave_file(fmt(16, 2), chunk(b"data", bytes(64) + samples)))
+    text = run("analyze", path, 16, 9616)
+    rms = math.sqrt(sum(x * x for x in values) / len(values)) / 32768
+    assert f"peak -6.02 dBFS at 24, RMS {20 * math.log10(rms):.2f} dBFS" in text, text
+    assert "crest 3.01 dB" in text and "DC 12.50%" in text and "correlation -1.00" in text
+    run("analyze", path, 1, 20000, expected=2)
+    raw = bytes([128]) * 8190 + bytes([255]) * 7
+    path.write_bytes(wave_file(fmt(8), chunk(b"data", raw)))
+    assert "rails 7, longest 7" in run("analyze", path)
+
+
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)
     containers(root)
     markers(root)
     cuts(root)
+    levels(root)
 print("PCM widths, stereo layout and malformed RIFF checks passed")
