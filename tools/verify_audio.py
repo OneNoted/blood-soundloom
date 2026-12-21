@@ -45,7 +45,19 @@ def containers(folder):
         run("info", file, expected=2)
 
 
+def markers(folder):
+    file = folder / "markers.wav"
+    points = struct.pack("<III4sIII", 1, 23, 0, b"data", 0, 0, 6)
+    labels = b"adtl" + chunk(b"labl", struct.pack("<I", 23) + b"Hook\0")
+    loop = struct.pack("<15I", 0,0,0,60,0,0,0,1,0,23,0,6,23,0,3)
+    file.write_bytes(wave_file(fmt(), chunk(b"LIST", labels), chunk(b"data", bytes(64)),
+                               chunk(b"cue ", points), chunk(b"smpl", loop)))
+    text = run("info", file)
+    assert "cue 6 Hook" in text and "loop 6..24 type 0 plays 3" in text
+
+
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)
     containers(root)
+    markers(root)
 print("PCM widths, stereo layout and malformed RIFF checks passed")

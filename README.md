@@ -222,3 +222,5 @@ Use `mise run run -- concert examples/shore.set show.wav` to write the set. WAV 
 ## Existing recordings
 
 Use `mise run run -- info take.wav` to inspect the sample layout and frame count without reading the whole recording. Soundloom accepts mono or stereo RIFF/WAVE files with 8-, 16-, 24- or 32-bit integer PCM at 8,000 through 192,000 Hz, including PCM in WAVE_FORMAT_EXTENSIBLE. Float WAV, compressed audio and RF64 are unsupported. Run `mise run test-audio` for independent file-format checks.
+
+The info command lists named cue positions and sampler loops. Frame numbers are zero-based. Displayed loop ranges exclude the final boundary, even though the WAV sampler chunk stores the last included frame. Loop type 0 plays forward, 1 alternates and 2 plays backward. A count of 0 means continuous repetition.

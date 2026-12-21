@@ -44,3 +44,26 @@ test "chunk bounds skip odd metadata without padding final audio unnecessarily" 
     let truncated = try { riff_end(head, 107)?; false } catch { Invalid { .. } => true }
     assert truncated
 }
+
+test "cue data and LIST labels rejoin by marker ID" {
+    let source: Vec<Cue> = [Cue { label: "AB", frame: 3 }, Cue { label: "C", frame: 9 }]
+    let head = marked_header(20, 8000, 1, source)
+    let marks = Markers {}
+    read_labels(head[104..138], mut marks)?
+    read_cues(head[44..96], 20, mut marks)?
+    let result = named_cues(marks)
+    assert result.len() == 2 && result[0].label == "AB"
+    assert result[1].frame == 9 && result[1].label == "C"
+}
+
+test "sampler loop endpoints become half-open ranges" {
+    let data = Vec.filled(60, 0u8)
+    data[28] = 1
+    data[44] = 8
+    data[48] = 31
+    let marks = Markers {}
+    read_sampler(data.view_of(), 32, mut marks)?
+    assert marks.loops[0].start == 8 && marks.loops[0].end == 32
+    let rejected = try { read_sampler(data.view_of(), 31, mut marks)?; false } catch { Invalid { .. } => true }
+    assert rejected
+}

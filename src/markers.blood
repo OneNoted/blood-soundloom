@@ -1,12 +1,5 @@
 namespace soundloom
 
-fn little_read(bytes: Vec<u8>, offset: u64) -> u64 {
-    let value = 0u64
-    for i in 0..4 {
-        value += bytes[offset + i].to_u64() << (8 * i)
-    }
-    value
-}
 
 fn write_cues(mut out: Vec<u8>, cues: Vec<Cue>) {
     out.push_str("cue ")
