@@ -163,6 +163,24 @@ def conversion(folder):
     assert "cue 40 Hook" in text and "loop 6..42 type 2" in text and "48 frames" in text
 
 
+def arranger(folder):
+    path = folder / "mix.set"
+    dest = folder / "mix.wav"
+    intro, outro = folder / "intro.wav", folder / "outro.wav"
+    intro.write_bytes(wave_file(fmt(8, 1, 12000), chunk(b"data", bytes([192]) * 1200)))
+    outro.write_bytes(wave_file(fmt(16, 2, 48000), chunk(b"data", struct.pack("<hh", -5000, 1000) * 4800)))
+    path.write_text("Intro 50 2 0 intro.wav\nOutro 90 1 -50 outro.wav\n")
+    assert run("setlist", path).splitlines()[1:] == ["0,0,Intro", "2400,100,Intro.2", "3600,150,Outro", "6000,250,"]
+    run("concert", path, dest)
+    with wave.open(str(dest), "rb") as f:
+        assert f.getnframes() == 6000 and f.getframerate() == 24000
+        out = list(struct.iter_unpack("<hh", f.readframes(6000)))
+    for i, frame in enumerate(out):
+        t = min(1.0, max(0.0, (i - 3600) / 1199))
+        expected = [8192 * (1 - t) + v * t for v in (-4500, 900)]
+        assert all(abs(a - b) < 1.01 for a, b in zip(expected, frame)), (i, frame, expected)
+
+
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)
     containers(root)

@@ -50,7 +50,7 @@ test "RIFF cue points and label padding" {
 test "score and grid sources share the arrangement time base" {
     let source = "tempo 120\nrate 44100\nsine 24 A4:96"
     let score = from_score(source)?
-    let grid = from_grid(to_studio(score.song)?)?
+    let grid = from_grid(to_studio(parse(source)?)?)?
     assert score.frames == 48000 && grid.frames == 48000
     let bad = try { from_grid([1u8, 2u8])?; false } catch { Invalid { .. } => true }
     assert bad
@@ -70,10 +70,20 @@ test "a stereo fade includes both endpoints and survives block cuts" {
 }
 
 test "set blocks scale cached Studio frames and native scores identically" {
-    let clip = from_score("tempo 120\nsquare 50@25 A4:24")?
-    let samples = section_pcm(clip, [], 960, 1, 50)
+    let song = parse("tempo 120\nsquare 50@25 A4:24")?
+    let samples = section_pcm(Player.Synth { song: song }, 960, 1, 50)?
     assert samples[0] == -8192 && samples[1] == -4096
     let cache: Vec<i32> = [-16384, -8192]
-    let direct = section_pcm(Clip { frames: 1 }, cache, 0, 1, 50)
+    let direct = section_pcm(Player.Buffer { pcm: cache }, 0, 1, 50)?
     assert direct[0] == -8192 && direct[1] == -4096
+}
+
+test "WAV sources share the set time base and amplify both sides of mono" {
+    let fmt: Vec<u8> = [1,0,1,0,64,31,0,0,64,31,0,0,1,0,8,0]
+    let clip = from_recording(Recording { format: fmt, pcm: pcm_format(fmt)?, frames: 123, path: "", offset: 44 })?
+    assert clip.frames == 369
+    let mono = set_pcm([65536i64,-2147483648i64], 1, 50)
+    assert mono.len() == 4 && mono[0] == 1 && mono[1] == 1 && mono[2] == -16384 && mono[3] == -16384
+    let stereo = set_pcm([2147483648i64,-131072i64], 2, 100)
+    assert stereo.len() == 2 && stereo[0] == 32767 && stereo[1] == -2
 }

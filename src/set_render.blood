@@ -16,25 +16,85 @@ fn blend(mut current: Vec<i64>, tail: Vec<i64>, offset: u64) {
     }
 }
 
-fn section_pcm(clip: Clip, cache: Vec<i32>, offset: u64, count: u64, gain: u64) -> Vec<i64> {
+enum Player {
+    Synth { song: Song },
+    Buffer { pcm: Vec<i32> },
+    Recording { rec: Recording, bank: FilterBank, input: view std.os.Fd },
+}
+
+fn set_pcm(samples: Vec<i64>, channels: u64, gain: u64) -> Vec<i64> {
     let block: Vec<i64> = []
-    if cache.len() > 0 {
-        for i in 0..(count * 2) { block.push(cache[offset * 2 + i].to_i64()) }
-    } else {
-        block = sum_block(clip.song, 24000, offset, count, true)
+    for value in samples {
+        let v = down16(value * gain.to_i64() / 100)
+        block.push(v)
+        if channels == 1 { block.push(v) }
+    }
+    block
+}
+
+fn section_pcm(player: Player, offset: u64, count: u64, gain: u64) -> Vec<i64> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let block: Vec<i64> = []
+    match player {
+        Player.Synth { song } => { block = sum_block(song, 24000, offset, count, true) },
+        Player.Buffer { pcm } => {
+            for i in 0..(count * 2) { block.push(pcm[offset * 2 + i].to_i64()) }
+        },
+        Player.Recording { rec, bank, input } => {
+            let samples = read_converted(input, rec, bank, offset, count)?
+            return set_pcm(samples, rec.pcm.channels, gain)
+        },
     }
     for i in 0..block.len() { block[i] = limit_sample(block[i] * gain.to_i64() / 100) }
     block
 }
 
-fn cache_studio(clip: Clip) -> Vec<i32> fails { Invalid } {
-    if clip.grid.len() == 0 { return [] }
-    let pcm = Vec.filled(clip.frames * 2, 0i32)
-    let dry = Vec.filled(clip.frames * 2, 0i32)
-    if !arrange(clip.grid.view_of(), 8, 24000, mut pcm, mut dry) {
-        fail Invalid { why: "failed to render Studio clip" }
+fn play_section(fd: std.os.Fd, player: Player, section: Section, frames: u64, overlap: u64, mut tail: Vec<i64>) needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    for pass in 0..section.plays {
+        let reserve = if pass + 1 == section.plays { overlap } else { 0u64 }
+        let length = frames - reserve
+        let offset = 0u64
+        while offset < length {
+            let left = length - offset
+            let count = if left > 8192 { 8192u64 } else { left }
+            let samples = section_pcm(player, offset, count, section.gain)?
+            blend(mut samples, tail, offset)
+            let bytes: Vec<u8> = []
+            append_pcm(mut bytes, samples)
+            std.sys.Fs.write_all(fd, bytes.view_of())?
+            offset += count
+        }
+        tail.clear()
+        while offset < frames {
+            let left = frames - offset
+            let count = if left > 8192 { 8192u64 } else { left }
+            let samples = section_pcm(player, offset, count, section.gain)?
+            for sample in samples { tail.push(sample) }
+            offset += count
+        }
     }
-    pcm
+}
+
+fn play_clip(fd: std.os.Fd, clip: Clip, section: Section, overlap: u64, mut tail: Vec<i64>) needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    match clip.source {
+        Source.Score { song } => {
+            play_section(fd, Player.Synth { song: song }, section, clip.frames, overlap, mut tail)?
+        },
+        Source.Studio { data } => {
+            let pcm = Vec.filled(clip.frames * 2, 0i32)
+            let dry = Vec.filled(clip.frames * 2, 0i32)
+            if !arrange(data.view_of(), 8, 24000, mut pcm, mut dry) {
+                fail Invalid { why: "failed to render Studio clip" }
+            }
+            play_section(fd, Player.Buffer { pcm: pcm }, section, clip.frames, overlap, mut tail)?
+        },
+        Source.Audio { rec } => {
+            let input = std.sys.Fs.open(rec.path, .Read)?
+            defer { let _ = try std.sys.Fs.close(move input) }
+            let bank = filter_bank(sample_clock(rec.pcm.rate, 24000)?)
+            let tape = Player.Recording { rec: rec, bank: bank, input: input }
+            play_section(fd, tape, section, clip.frames, overlap, mut tail)?
+        },
+    }
 }
 
 pub fn write_set(set: SetList, output: str) needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
@@ -46,7 +106,6 @@ pub fn write_set(set: SetList, output: str) needs { std.sys.Fs } fails { Invalid
         for i in 0..set.sections.len() {
             let section = set.sections[i]
             let clip = set.sources[i]
-            let cache = cache_studio(clip)?
             let silence = section.gap
             while silence > 0 {
                 let n = if silence > 8192 { 8192u64 } else { silence }
@@ -54,26 +113,8 @@ pub fn write_set(set: SetList, output: str) needs { std.sys.Fs } fails { Invalid
                 std.sys.Fs.write_all(fd, zeros.view_of())?
                 silence -= n
             }
-            for pass in 0..section.plays {
-                let reserve = 0u64
-                if pass + 1 == section.plays && i + 1 < set.sections.len() {
-                    reserve = set.sections[i + 1].overlap
-                }
-                let length = clip.frames - reserve
-                let offset = 0u64
-                while offset < length {
-                    let left = length - offset
-                    let count = if left > 8192 { 8192u64 } else { left }
-                    let samples = section_pcm(clip, cache, offset, count, section.gain)
-                    blend(mut samples, tail, offset)
-                    let bytes: Vec<u8> = []
-                    append_pcm(mut bytes, samples)
-                    std.sys.Fs.write_all(fd, bytes.view_of())?
-                    offset += count
-                }
-                tail = []
-                if reserve > 0 { tail = section_pcm(clip, cache, length, reserve, section.gain) }
-            }
+            let overlap = if i + 1 < set.sections.len() { set.sections[i + 1].overlap } else { 0u64 }
+            play_clip(fd, clip, section, overlap, mut tail)?
         }
     } catch {
         e => { let _ = try std.sys.Fs.close(move fd); fail e },

@@ -1,8 +1,13 @@
 namespace soundloom
 
+enum Source {
+    Score { song: Song },
+    Studio { data: Vec<u8> },
+    Audio { rec: Recording },
+}
+
 struct Clip {
-    song: Song = Song {},
-    grid: Vec<u8> = [],
+    source: Source,
     frames: u64,
 }
 
@@ -15,21 +20,27 @@ struct SetList {
 fn from_score(text: str) -> Clip fails { Invalid } {
     let song = parse(text)?
     let duration = position(song, song.ticks, 24000)
-    Clip { song: song, frames: duration }
+    Clip { source: Source.Score { song: song }, frames: duration }
 }
 
 fn from_grid(data: Vec<u8>) -> Clip fails { Invalid } {
     let duration = loop_frames(data.view_of(), 8, 24000)
     if duration == 0 { fail Invalid { why: "invalid Studio project" } }
-    Clip { grid: data, frames: duration }
+    Clip { source: Source.Studio { data: data }, frames: duration }
+}
+
+fn from_recording(rec: Recording) -> Clip fails { Invalid } {
+    let length = target_frame(sample_clock(rec.pcm.rate, 24000)?, rec.frames)
+    Clip { source: Source.Audio { rec: rec }, frames: length }
 }
 
 fn load_clip(path: str) -> Clip needs { std.sys.Fs } fails { Invalid, std.sys.IoError, std.Malformed } {
+    if path.ends_with(".wav") { return from_recording(recording(path)?)? }
     if path.ends_with(".loom") { return from_score(std.sys.Fs.read_text(path)?)? }
     let bytes = std.sys.Fs.read(path)?
     if path.ends_with(".slt") { return from_grid(decode_project(bytes.view_of())?)? }
     if path.ends_with(".slp") { return from_grid(bytes)? }
-    fail Invalid { why: "expected .loom, .slp or .slt" }
+    fail Invalid { why: "expected .loom, .slp, .slt or .wav" }
 }
 
 pub fn load_set(path: str) -> SetList needs { std.sys.Fs } fails { Invalid, std.sys.IoError, std.Malformed } {
@@ -40,13 +51,13 @@ pub fn load_set(path: str) -> SetList needs { std.sys.Fs } fails { Invalid, std.
     let total = 0u64
     let notes = 0u64
     for item in items {
-        total += std.sys.Fs.stat(item.path)?.len
+        if !item.path.ends_with(".wav") { total += std.sys.Fs.stat(item.path)?.len }
         if total > 4194304 { fail Invalid { why: "set sources exceed 4 MiB" } }
         let clip = try { load_clip(item.path)? } catch {
             Invalid { why } => fail Invalid { why: "${item.name}: $why" },
             e => fail e,
         }
-        notes += clip.song.notes
+        if clip.source is Source.Score { song } { notes += song.notes }
         if notes > 262144 { fail Invalid { why: "set exceeds 262144 notes" } }
         lengths.push(clip.frames)
         clips.push(clip)
