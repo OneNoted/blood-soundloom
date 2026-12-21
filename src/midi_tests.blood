@@ -29,3 +29,17 @@ test "MIDI tempo changes share the audio timeline" {
     assert data[33] == 15 && data[34] == 66 && data[35] == 64
     assert data[36] == 24
 }
+
+test "MIDI instrument and balance precede notes" {
+    let song = parse("tempo 120\npluck:25 50@100 A3\nsaw 30@0 B4")?
+    let a = midi_events(song.tracks[0], 4)
+    assert a[1] == 196 && a[2] == 24
+    assert a[3] == 0 && a[4] == 180 && a[5] == 10 && a[6] == 127
+    assert a[7] == 0 && a[8] == 148
+    let b = midi_events(song.tracks[1], 0)
+    assert b[1] == 176 && b[3] == 0
+    for bad in ["pluck:0", "saw:129", "pulse:4:5"] {
+        let rejected = try { parse("tempo 90\n$bad 33 B3")?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}

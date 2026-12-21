@@ -2,6 +2,7 @@ namespace soundloom
 
 struct Track {
     instrument: str,
+    program: u64 = 0,
     gain: u64,
     pan: u64 = 50,
     voice: Voice,
@@ -65,7 +66,10 @@ fn parse_line(mut song: Song, mut patterns: Vec<Pattern>, line: str) fails { Inv
         patterns.push(Pattern { name: pair.before, voice: phrase })
         return
     }
-    let kind = head.before
+    let spec = head.before.split(":")
+    if spec.len() > 2 { fail Invalid { why: "expected instrument:program" } }
+    let kind = spec[0]
+    let program = if spec.len() == 2 { number(spec[1], 1, 128)? } else { 0u64 }
     if kind != "triangle" && kind != "square" && kind != "pulse" && kind != "saw" && kind != "pluck" { fail Invalid { why: "unknown instrument $kind" } }
     let body = head.after.trim().split_once(" ") ?? fail Invalid { why: "expected volume and notes" }
     let mix = body.before.split("@")
@@ -82,5 +86,5 @@ fn parse_line(mut song: Song, mut patterns: Vec<Pattern>, line: str) fails { Inv
     song.notes += voice.notes.len()
     budget(song.notes, song.ticks)?
     if song.tracks.len() >= 64 { fail Invalid { why: "more than 64 tracks" } }
-    song.tracks.push(Track { instrument: kind, gain: gain, pan: pan, voice: voice })
+    song.tracks.push(Track { instrument: kind, program: program, gain: gain, pan: pan, voice: voice })
 }
