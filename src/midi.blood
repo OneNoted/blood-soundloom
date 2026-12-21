@@ -60,9 +60,20 @@ pub fn midi(song: Song) -> Vec<u8> fails { Invalid } {
     let out = std.text.to_bytes("MThd")
     let header: Vec<u8> = [0, 0, 0, 6, 0, 1, 0, (song.tracks.len() + 1).to_u8(), 0, 24]
     for b in header { out.push(b) }
-    let us = (60000000 + song.bpm / 2) / song.bpm
-    let tempo: Vec<u8> = [0, 255, 81, 3, (us >> 16).to_u8(), ((us >> 8) & 255).to_u8(), (us & 255).to_u8()]
-    finish_track(mut tempo, song.ticks)
+    let tempo: Vec<u8> = []
+    let tick = 0u64
+    for mark in song.tempos {
+        delta(mut tempo, mark.tick - tick)
+        tick = mark.tick
+        let us = (60000000 + mark.bpm / 2) / mark.bpm
+        tempo.push(255u8)
+        tempo.push(81u8)
+        tempo.push(3u8)
+        tempo.push((us >> 16).to_u8())
+        tempo.push(((us >> 8) & 255).to_u8())
+        tempo.push((us & 255).to_u8())
+    }
+    finish_track(mut tempo, song.ticks - tick)
     chunk(mut out, tempo)
     for i in 0..song.tracks.len() {
         let channel = if i < 9 { i } else { i + 1 }

@@ -15,17 +15,17 @@ fn oscillator(kind: str, phase: u64) -> i64 {
 }
 
 pub fn render(song: Song, rate: u64) -> Vec<i64> fails { Invalid } {
-    let count = frame(song.ticks, song.bpm, rate)
+    let count = position(song, song.ticks, rate)
     if count > 1920000 { fail Invalid { why: "render exceeds 1920000 frames" } }
     block(song, rate, 0, count)
 }
 
-fn first_active(voice: Voice, bpm: u64, rate: u64, offset: u64) -> u64 {
+fn first_active(voice: Voice, song: Song, rate: u64, offset: u64) -> u64 {
     let low = 0u64
     let high = voice.notes.len()
     while low < high {
         let mid = low + (high - low) / 2
-        if frame(voice.notes[mid].end, bpm, rate) <= offset {
+        if position(song, voice.notes[mid].end, rate) <= offset {
             low = mid + 1
         } else {
             high = mid
@@ -45,11 +45,11 @@ fn mix_block(song: Song, rate: u64, offset: u64, count: u64, stereo: bool) -> Ve
         if track.gain == 0 { continue }
         let l = if track.pan > 50 { 100 - track.pan } else { 50u64 }
         let r = if track.pan < 50 { track.pan } else { 50u64 }
-        let first = first_active(track.voice, song.bpm, rate, offset)
+        let first = first_active(track.voice, song, rate, offset)
         for index in first..track.voice.notes.len() {
             let note = track.voice.notes[index]
-            let start = frame(note.start, song.bpm, rate)
-            let end = frame(note.end, song.bpm, rate)
+            let start = position(song, note.start, rate)
+            let end = position(song, note.end, rate)
             if start >= offset + count { break }
             let left = if start < offset { offset } else { start }
             let right = if end > offset + count { offset + count } else { end }

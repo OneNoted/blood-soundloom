@@ -69,3 +69,7 @@ Set the output sample rate on a separate line after the tempo, for example `rate
 ## Stereo
 
 Append a pan position to any volume to switch the whole WAV to stereo. `pluck 32@0` sends the track left, `32@100` right and `32@50` equally to both channels. The mixer attenuates only the far channel, linearly. Unmarked tracks stay centered.
+
+## Tempo changes
+
+Write `at 96 88` on a separate line to change to 88 BPM at tick 96. Enter changes in increasing order and before the end of the music. All tracks follow the same clock, including notes held over the boundary. The WAV renderer accumulates tempo segments to nanosecond precision. MIDI stores the changes in the conductor track with microseconds per beat.

@@ -9,6 +9,7 @@ struct Track {
 
 struct Song {
     bpm: u64 = 0,
+    tempos: Vec<Tempo> = [],
     rate: u64 = 0,
     stereo: bool = false,
     tracks: Vec<Track> = [],
@@ -29,6 +30,7 @@ pub fn parse(text: str) -> Song fails { Invalid } {
         }
     }
     if song.notes == 0 { fail Invalid { why: "score needs at least one note" } }
+    if song.tempos[song.tempos.len() - 1].tick >= song.ticks { fail Invalid { why: "tempo change beyond music" } }
     if song.rate == 0 { song.rate = 16000 }
     song
 }
@@ -38,6 +40,11 @@ fn parse_line(mut song: Song, mut patterns: Vec<Pattern>, line: str) fails { Inv
     if song.bpm == 0 {
         if head.before != "tempo" { fail Invalid { why: "expected tempo first" } }
         song.bpm = number(head.after.trim(), 30, 300)?
+        song.tempos.push(Tempo { tick: 0, bpm: song.bpm, nanos: 0 })
+        return
+    }
+    if head.before == "at" {
+        change_tempo(mut song, head.after)?
         return
     }
     if head.before == "rate" {

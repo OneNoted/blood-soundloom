@@ -53,3 +53,17 @@ test "choose an audio rate independently of tempo" {
         assert rejected
     }
 }
+
+test "tempo changes align later tracks and sample seeks" {
+    let song = parse("tempo 120\nat 24 60\nat 48 180\nsquare 50 - C4 G4")?
+    assert position(song, 24, 16000) == 8000
+    assert position(song, 36, 16000) == 16000
+    assert position(song, 48, 16000) == 24000
+    assert position(song, 72, 16000) == 29333
+    let audio = block(song, 16000, 23999, 3)
+    assert audio[0] == 0 && audio[1] == 0 && audio[2] > 0
+    for directive in ["at 0 100", "at 48 120", "at 2 120\nat 1 60", "at 12 301"] {
+        let rejected = try { parse("tempo 120\n$directive\nsaw 1 A2")?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}

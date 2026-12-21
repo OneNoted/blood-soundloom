@@ -26,7 +26,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
     }
     if cmd == "inspect" && name != "" && std.sys.Env.arg(2) is std.Option.None {
         let song = parse(std.sys.Fs.read_text(name)?)?
-        std.sys.Stdio.println("${song.bpm} bpm, ${song.tracks.len()} tracks, ${song.notes} notes, ${frame(song.ticks, song.bpm, 1000)} ms, ${song.rate} Hz")
+        std.sys.Stdio.println("${song.bpm} bpm, ${song.tracks.len()} tracks, ${song.notes} notes, ${position(song, song.ticks, 1000)} ms, ${song.rate} Hz")
         return 0u8
     }
     std.sys.Stdio.eprintln("usage: soundloom pitch NOTE | inspect SCORE | render SCORE OUTPUT.wav | midi SCORE OUTPUT.mid")

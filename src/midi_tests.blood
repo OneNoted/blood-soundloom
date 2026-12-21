@@ -21,3 +21,11 @@ test "format one header and tempo chunk" {
     assert data[26] == 7 && data[27] == 161 && data[28] == 32
     assert data[33] == 'M' && data[40] == 12
 }
+
+test "MIDI tempo changes share the audio timeline" {
+    let data = midi(parse("tempo 120\nat 24 60\ntriangle 50 A4:48")?)?
+    assert data[21] == 18 && data[29] == 24
+    assert data[30] == 255 && data[31] == 81
+    assert data[33] == 15 && data[34] == 66 && data[35] == 64
+    assert data[36] == 24
+}

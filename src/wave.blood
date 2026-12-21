@@ -42,7 +42,7 @@ fn append_pcm(mut out: Vec<u8>, samples: Vec<i64>) {
 }
 
 pub fn stream(song: Song, rate: u64, path: str) needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
-    let count = frame(song.ticks, song.bpm, rate)
+    let count = position(song, song.ticks, rate)
     if count > rate * 1800 { fail Invalid { why: "render exceeds 30 minutes" } }
     let channels = if song.stereo { 2u64 } else { 1u64 }
     let head = wave_header(count, rate, channels)
