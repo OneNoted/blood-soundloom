@@ -1,0 +1,43 @@
+namespace soundloom
+
+fn check_session(bytes: Vec<u8>) fails { Invalid } {
+    let size = project_size()
+    if bytes.len() < size || bytes.len() > size + kit_limit() || !valid(bytes[0..size]) {
+        fail Invalid { why: "invalid Studio project" }
+    }
+    if bytes.len() > size && !valid_kit(bytes[size..bytes.len()]) {
+        fail Invalid { why: "invalid sample bank" }
+    }
+}
+
+fn session_grid(bytes: Vec<u8>) -> Vec<u8> fails { Invalid } {
+    check_session(bytes)?
+    let grid: Vec<u8> = []
+    grid.push_bytes(bytes[0..project_size()])
+    grid
+}
+
+fn session_bank(bytes: Vec<u8>) -> Vec<u8> fails { Invalid } {
+    check_session(bytes)?
+    let bank: Vec<u8> = []
+    bank.push_bytes(bytes[project_size()..bytes.len()])
+    bank
+}
+
+fn join_session(grid: Vec<u8>, bank: Vec<u8>) -> Vec<u8> fails { Invalid } {
+    if !valid(grid.view_of()) || (bank.len() > 0 && !valid_kit(bank.view_of())) {
+        fail Invalid { why: "invalid session data" }
+    }
+    let bytes = grid
+    bytes.push_bytes(bank.view_of())
+    bytes
+}
+
+fn read_session(path: str) -> Vec<u8> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    if std.sys.Fs.stat(path)?.len > project_size() + kit_limit() {
+        fail Invalid { why: "project exceeds sampler capacity" }
+    }
+    let bytes = std.sys.Fs.read(path)?
+    check_session(bytes)?
+    bytes
+}

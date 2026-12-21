@@ -82,7 +82,7 @@ fn play_clip(fd: std.os.Fd, clip: Clip, section: Section, overlap: u64, mut tail
         Source.Studio { data } => {
             let pcm = Vec.filled(clip.frames * 2, 0i32)
             let dry = Vec.filled(clip.frames * 2, 0i32)
-            if !arrange(data.view_of(), 8, 24000, mut pcm, mut dry) {
+            if !arrange_kit(data[0..project_size()], data[project_size()..data.len()], 8, 24000, mut pcm, mut dry) {
                 fail Invalid { why: "failed to render Studio clip" }
             }
             play_section(fd, Player.Buffer { pcm: pcm }, section, clip.frames, overlap, mut tail)?

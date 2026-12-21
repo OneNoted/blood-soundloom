@@ -121,3 +121,18 @@ test "an embedded sample replaces only its lane and follows gain, pan and gate" 
     assert !arrange_kit(data.view_of(), row.view_of(), 8, 8000, mut pcm, mut dry)
     assert pcm[100] == 1024
 }
+
+test "a sampled session keeps editable project bytes at the front" {
+    let grid = Vec.filled(project_size(), 0u8)
+    assert reset(mut grid)
+    let kit = example_kit(3, 10)
+    let session = join_session(grid, kit)?
+    assert session.len() == grid.len() + kit.len()
+    assert session_grid(session)? == grid
+    assert session_bank(session)? == kit
+    assert session_bank(grid)?.len() == 0
+    assert from_grid(session)?.frames == 48000
+    session.pop()
+    let bad = try { session_grid(session)?; false } catch { Invalid { .. } => true }
+    assert bad
+}
