@@ -174,3 +174,17 @@ mise run run -- import chime.mid sketch.slp
 ```
 
 Open the resulting project in Studio to edit it, or use **Open** on the MIDI file directly. The importer accepts Standard MIDI formats 0 and 1 up to 1 MiB with quarter-note timing and one tempo of 60 through 220 BPM. It places each note on the nearest sixteenth, caps duration at a single step and reports both adjustments. It allocates separate lanes for simultaneous pitches. The result can use eight lanes, eight unique bars and sixteen four-beat bars in all. Only the six kit keys are supported on channel 10. The importer approximates instruments, uses initial pan and ignores other controller data. Keep the source MIDI if you need the original performance.
+
+## Tracker text
+
+```sh
+mise run run -- pack examples/low-tide.slt low-tide.slp
+mise run run -- unpack low-tide.slp edit.slt
+```
+
+[Low tide](examples/low-tide.slt) is the complete Studio demo. Tracker text is an editable, lossless version of the binary project. Files use ASCII and are limited to 64 KiB.
+
+1. `SL1` is followed by tempo, master level, swing, echo amount, echo steps, darken and drive.
+2. `>ABCD` plays four bars in sequence. Letters A through H select stored patterns.
+3. The next eight lines give lane number, voice, volume, pan, default key, mute (0 or 1), attack, decay, sustain and release. Voice IDs from 1 to 10 select triangle, square, pulse, saw, pluck, drums, sine, organ, bell and pad in order.
+4. Each remaining line names a pattern and lane, such as `A4`, followed by sixteen steps. Dots denote rests. `F#4!80:75*2` plays F-sharp twice at velocity 80 with each gate held for 75 percent. Omit suffixes for velocity 90, gate 100 and one hit. Omitted rows are blank.

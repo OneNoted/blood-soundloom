@@ -34,6 +34,7 @@ fn compact_bars(mut data: [u8], work: [u8], bars: u64) -> bool {
         data[16 + bar] = which.to_u8()
     }
     data[4] = bars.to_u8()
+    for i in (16 + bars)..32 { data[i] = 0 }
     true
 }
 

@@ -126,3 +126,19 @@ test "tracker rows parse notes flats and reject invalid gates" {
     line[10] = '0'
     assert !read_row(line.view_of(), mut a)
 }
+
+test "tracker text roundtrips the whole session" {
+    let a: [u8; 4192] = [0; 4192]
+    let b: [u8; 4192] = [0; 4192]
+    let out: [u8; 20000] = [0; 20000]
+    assert starter(mut a)
+    assert set_shape(mut a, 3, 32, 500, 33, 72)
+    assert note_edit(mut a, 7, 7, 15, 107, 100, 100, 4)
+    let size = tracker_text(a, mut out)
+    assert size > 1000 && size < 20000
+    assert load_text(out, size, mut b) == 0
+    for i in 0..4192 { assert a[i] == b[i] }
+    out[size - 2] = '9'
+    assert load_text(out, size, mut b) > 10
+    for i in 0..4192 { assert a[i] == b[i] }
+}
