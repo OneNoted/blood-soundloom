@@ -1,0 +1,103 @@
+namespace soundloom
+
+fn same_pattern(bytes: [u8], left: u64, right: u64) -> bool {
+    for i in 0..512 {
+        if bytes[left + i] != bytes[right + i] { return false }
+    }
+    true
+}
+
+fn compact_bars(mut data: [u8], work: [u8], bars: u64) -> bool {
+    let unique: [u64; 8] = [0; 8]
+    let used = 0u64
+    for bar in 0..bars {
+        let start = bar * 512
+        let which = used
+        for i in 0..used {
+            if same_pattern(work, start, unique[i]) {
+                which = i
+                break
+            }
+        }
+        if which == used {
+            if used == 8 { return false }
+            unique[used] = start
+            let dest = cell(used, 0, 0)
+            for i in 0..128 {
+                if work[start + i * 4] == 0 { continue }
+                for n in 0..4 {
+                    data[dest + i * 4 + n] = work[start + i * 4 + n]
+                }
+            }
+            used += 1
+        }
+        data[16 + bar] = which.to_u8()
+    }
+    data[4] = bars.to_u8()
+    true
+}
+
+@export("importMidi")
+pub fn import_song(bytes: [u8], mut data: [u8], mut stats: [u64]) -> u64 {
+    let r = MidiReader {}
+    if bytes.len() > 1048576 || stats.len() < 2 { return 1 }
+    if !begin_file(bytes, mut r) || !reset(mut data) { return 1 }
+    let work: [u8; 8192] = [0; 8192]
+    let grid = ImportGrid {}
+    let bpm = 0u64
+    let bars = 1u64
+    for track in 0..r.tracks {
+        if !begin_track(bytes, mut r) { return 1 }
+        while !r.ended {
+            if !read_event(bytes, mut r) { return 1 }
+            if r.tick > r.division * 64 { return 3 }
+            if r.status == 255 && r.a == 81 {
+                if r.size != 3 { return 1 }
+                let us = big(bytes, r.payload, 3)
+                if us == 0 { return 1 }
+                let value = (60000000 + us / 2) / us
+                if value < 60 || value > 220 { return 2 }
+                if r.tick != 0 && value != data[3].to_u64() { return 2 }
+                if bpm != 0 && value != bpm { return 2 }
+                bpm = value
+                data[3] = bpm.to_u8()
+            }
+            if r.status < 240 {
+                let error = grid_event(mut grid, r, mut data, mut work)
+                if error != 0 { return error }
+            }
+        }
+        let count = (r.tick + 4 * r.division - 1) / (4 * r.division)
+        if count > bars { bars = count }
+        for i in 0..2048 { grid.held[i] = 0 }
+    }
+    if r.offset != bytes.len() { return 1 }
+    if grid.rows == 0 { return 6 }
+    let required = (grid.steps + 15) / 16
+    if required > bars { bars = required }
+    if !compact_bars(mut data, work, bars) { return 7 }
+    stats[0] = grid.shifted
+    stats[1] = grid.shortened
+    0
+}
+
+fn import_message(code: u64) -> str {
+    if code == 2 { return "expected one tempo from 60 through 220 BPM" }
+    if code == 3 { return "MIDI exceeds sixteen four-beat bars" }
+    if code == 4 { return "note outside C0 to B7 or unsupported drum" }
+    if code == 5 { return "performance needs more than eight lanes" }
+    if code == 6 { return "no notes in MIDI" }
+    if code == 7 { return "more than eight distinct bars" }
+    "expected a valid format 0 or 1 MIDI file"
+}
+
+fn import_file(path: str, output: str) needs { std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
+    if std.sys.Fs.stat(path)?.len > 1048576 { fail Invalid { why: "MIDI exceeds 1 MiB" } }
+    let bytes = std.sys.Fs.read(path)?
+    let data = Vec.filled(project_size(), 0u8)
+    let stats: [u64; 2] = [0; 2]
+    let code = import_song(bytes.view_of(), mut data, mut stats)
+    if code != 0 { fail Invalid { why: import_message(code) } }
+    save(output, data)?
+    std.sys.Stdio.println("Bars ${data[4]}, ${stats[0]} shifted starts, ${stats[1]} shortened gates")
+}

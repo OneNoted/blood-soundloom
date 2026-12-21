@@ -165,3 +165,12 @@ In MIDI, volume uses expression controller 11 and balance uses controller 10. Th
 Try `mise run run -- meter examples/icehouse.loom` on [Icehouse](examples/icehouse.loom), a five-part arrangement using custom envelopes and moving pan positions. The meter reports each channel separately. Peak is the largest absolute sample before clipping. RMS and DC offset use the signed 16-bit samples you would hear. A nonzero clip count means the sum exceeded that range. Turn down the loudest tracks before exporting.
 
 Use `mise run run -- normalize examples/chime.loom 90 balanced.wav` for two-pass peak normalization. Both channels receive the same gain before clipping. The target is 1 through 100 percent of 32,767. This changes peak level, not perceived loudness or dynamic range.
+
+## Import a MIDI sketch
+
+```sh
+mise run run -- midi examples/chime.loom chime.mid
+mise run run -- import chime.mid sketch.slp
+```
+
+Open the resulting project in Studio to edit it. The importer accepts Standard MIDI formats 0 and 1 up to 1 MiB with quarter-note timing and one tempo of 60 through 220 BPM. It places each note on the nearest sixteenth, caps duration at a single step and reports both adjustments. It allocates separate lanes for simultaneous pitches. The result can use eight lanes, eight unique bars and sixteen four-beat bars in all. Only the six kit keys are supported on channel 10. The importer approximates instruments, uses initial pan and ignores other controller data. Keep the source MIDI if you need the original performance.

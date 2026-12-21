@@ -28,6 +28,10 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         return 0u8
     }
     let output = arg
+    if cmd == "import" && output != "" && std.sys.Env.arg(3) is std.Option.None {
+        import_file(name, output)?
+        return 0u8
+    }
     if (cmd == "events" || cmd == "render" || cmd == "midi" || cmd == "mix" || cmd == "perform") && output != "" && std.sys.Env.arg(3) is std.Option.None {
         if std.sys.Fs.exists(output)? { fail Invalid { why: "choose a new output file" } }
         if cmd == "mix" || cmd == "perform" {
@@ -72,6 +76,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
     std.sys.Stdio.eprintln("  render SCORE OUTPUT.wav | midi SCORE OUTPUT.mid")
     std.sys.Stdio.eprintln("  normalize SCORE PEAK_PERCENT OUTPUT.wav")
     std.sys.Stdio.eprintln("  stem SCORE TRACK OUTPUT.wav | slice SCORE START END OUTPUT.wav")
+    std.sys.Stdio.eprintln("  import INPUT.mid PROJECT.slp")
     std.sys.Stdio.eprintln("  mix PROJECT.slp OUTPUT.wav | perform PROJECT.slp OUTPUT.mid")
     if cmd == "--help" { 0u8 } else { 2u8 }
 }
