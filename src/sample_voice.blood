@@ -49,7 +49,11 @@ fn source_value(kit: [u8], voice: SampleVoice, index: u64) -> i64 {
         }
     }
     let position = if voice.reverse { voice.end - 1 - frame } else { voice.first + frame }
-    let p = voice.offset + 2 * position
+    read_sample(kit, voice.offset, position)
+}
+
+fn read_sample(kit: [u8], offset: u64, position: u64) -> i64 {
+    let p = offset + 2 * position
     let sample = kit[p].to_i64() + kit[p + 1].to_i64() * 256
     if sample >= 32768 { sample - 65536 } else { sample }
 }

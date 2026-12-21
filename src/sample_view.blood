@@ -1,0 +1,46 @@
+namespace soundloom
+
+@export("sampleColumns")
+pub fn sample_columns(kit: [u8], row: u64, first: u64, end: u64, mut out: [i32]) -> bool {
+    let pos = sample_slot(kit, row)
+    if pos == 0 || first >= end || end > little_read(kit, pos + 4) { return false }
+    if out.len() == 0 || out.len() % 2 != 0 { return false }
+    let columns = out.len() / 2
+    for i in 0..columns {
+        let start = first + i * (end - first) / columns
+        let stop = first + (i + 1) * (end - first) / columns
+        let low = read_sample(kit, pos + 24, start)
+        let high = low
+        for n in (start + 1)..stop {
+            let value = read_sample(kit, pos + 24, n)
+            if value > high { high = value }
+            if value < low { low = value }
+        }
+        out[i * 2] = low.to_i32()
+        out[i * 2 + 1] = high.to_i32()
+    }
+    true
+}
+
+fn crosses(kit: [u8], offset: u64, frame: u64) -> bool {
+    let a = read_sample(kit, offset, frame - 1)
+    let b = read_sample(kit, offset, frame)
+    (a <= 0 && b >= 0) || (a >= 0 && b <= 0)
+}
+
+@export("snapPoint")
+pub fn snap_point(kit: [u8], row: u64, at: u64, low: u64, high: u64) -> u64 {
+    let pos = sample_slot(kit, row)
+    if pos == 0 || at < low || at > high { return at }
+    let frames = little_read(kit, pos + 4)
+    if at == 0 || at >= frames || high > frames { return at }
+    for distance in 0..121 {
+        if at > distance && at - distance >= low && crosses(kit, pos + 24, at - distance) {
+            return at - distance
+        }
+        if distance > 0 && at + distance <= high && at + distance < frames && crosses(kit, pos + 24, at + distance) {
+            return at + distance
+        }
+    }
+    at
+}

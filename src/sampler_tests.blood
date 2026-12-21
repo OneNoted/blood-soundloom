@@ -242,3 +242,22 @@ test "memory WAV import builds a complete bank and rejects truncation" {
     assert import_sample(source[0..59], empty.view_of(), 7, 42, mut taps, mut plane, mut work, mut pcm, mut kit) == 1
     assert before == kit
 }
+
+test "sample waveform bins include both polarities and short views" {
+    let source = example_kit(0, 6)
+    let values: Vec<i64> = [-100,-20,10,40,-10,80]
+    for i in 0..6 {
+        let v = (values[i] + 65536).to_u64()
+        source[28 + 2 * i] = (v & 255).to_u8()
+        source[29 + 2 * i] = ((v >> 8) & 255).to_u8()
+    }
+    let columns = Vec.filled(4, 0i32)
+    assert sample_columns(source.view_of(), 0, 0, 6, mut columns)
+    assert columns[0] == -100 && columns[1] == 10 && columns[2] == -10 && columns[3] == 80
+    assert sample_columns(source.view_of(), 0, 3, 4, mut columns)
+    assert columns[0] == 40 && columns[3] == 40
+    assert snap_point(source.view_of(), 0, 3, 1, 5) == 2
+    assert snap_point(source.view_of(), 0, 3, 3, 5) == 4
+    assert snap_point(source.view_of(), 0, 1, 0, 1) == 1
+    assert !sample_columns(source.view_of(), 0, 4, 7, mut columns)
+}
