@@ -1,0 +1,23 @@
+namespace soundloom
+
+@export("frames")
+pub fn loop_frames(data: [u8], selection: u64, rate: u64) -> u64 {
+    if !valid(data) || selection > 8 || rate < 8000 || rate > 48000 { return 0 }
+    let bars = if selection == 8 { data[4].to_u64() } else { 1u64 }
+    step_frame(data[3].to_u64(), data[6].to_u64(), rate, bars * 16)
+}
+
+@export("arrange")
+pub fn arrange(data: [u8], selection: u64, rate: u64, mut pcm: [i32], mut dry: [i32]) -> bool {
+    let frames = loop_frames(data, selection, rate)
+    if frames == 0 || pcm.len() != 2 * frames || dry.len() < pcm.len() { return false }
+    let bars = if selection == 8 { data[4].to_u64() } else { 1u64 }
+    let offset = 0u64
+    for bar in 0..bars {
+        let pattern = if selection == 8 { data[16 + bar].to_u64() } else { selection }
+        let count = place_bar(data, pattern, bar, rate, mut pcm, offset)
+        if count == 0 { return false }
+        offset += count
+    }
+    effects(data, rate, mut pcm, mut dry)
+}
