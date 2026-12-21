@@ -1,0 +1,57 @@
+namespace soundloom
+
+fn retrograde(phrase: Voice) -> Voice {
+    let out = Voice { ticks: phrase.ticks }
+    for i in 0..phrase.notes.len() {
+        let note = phrase.notes[phrase.notes.len() - 1 - i]
+        let end = phrase.ticks - note.start
+        note.start = phrase.ticks - note.end
+        note.end = end
+        out.notes.push(note)
+    }
+    out
+}
+
+fn crop(phrase: Voice, begin: u64, limit: u64) -> Voice fails { Invalid } {
+    if begin >= limit || limit > phrase.ticks { fail Invalid { why: "invalid crop range for ${phrase.ticks} ticks" } }
+    let out = Voice { ticks: limit - begin }
+    for source in phrase.notes {
+        if source.start >= limit { break }
+        if source.end <= begin { continue }
+        let note = source
+        note.start = if source.start <= begin { 0u64 } else { source.start - begin }
+        note.end = if source.end >= limit { limit - begin } else { source.end - begin }
+        out.notes.push(note)
+    }
+    out
+}
+
+fn stretch(phrase: Voice, top: u64, bottom: u64) -> Voice fails { Invalid } {
+    let out = Voice { ticks: phrase.ticks * top / bottom }
+    budget(phrase.notes.len(), out.ticks)?
+    if out.ticks == 0 { fail Invalid { why: "stretch collapses the phrase" } }
+    for source in phrase.notes {
+        let note = source
+        note.start = note.start * top / bottom
+        note.end = note.end * top / bottom
+        if note.end == note.start { fail Invalid { why: "stretch collapses a note" } }
+        out.notes.push(note)
+    }
+    out
+}
+
+fn articulate(phrase: Voice, amount: u64, gate: bool) -> Voice {
+    let out = Voice { ticks: phrase.ticks }
+    for source in phrase.notes {
+        let note = source
+        if gate {
+            let duration = (note.end - note.start) * amount / 100
+            note.end = note.start + if duration == 0 { 1u64 } else { duration }
+        } else {
+            note.velocity = note.velocity * amount / 100
+            if note.velocity == 0 { note.velocity = 1 }
+        }
+        out.notes.push(note)
+    }
+    out
+}

@@ -101,3 +101,11 @@ pluck 35 @tune
 ```
 
 A `let` binding computes a pattern from earlier names. Use letters, digits and underscores, beginning with a letter or underscore. A phrase expression has up to 256 operations and 24 levels of nesting. `chain` appends phrases, `shift` transposes by semitones, `rest` takes ticks and `repeat` plays a phrase 1 through 128 times.
+
+| Expression | Result |
+| --- | --- |
+| `reverse(p)` | Mirror notes and rests in time. |
+| `crop(p, 24, 96)` | Extract ticks 24 through 95, trimming crossing notes. |
+| `stretch(p, 3, 2)` | Multiply absolute boundaries by 3/2 and round down. The ratio uses integers 1 through 128. Zero-length results are rejected. |
+| `gate(p, 75)` | Shorten each note to 75% of its duration, keeping at least one tick. Leave the phrase length intact. |
+| `level(p, 70)` | Multiply every velocity by 70%, keeping at least 1. Both gate and level accept 1 through 100. |

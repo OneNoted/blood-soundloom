@@ -37,3 +37,24 @@ test "reject expression type, arity and register errors" {
         assert rejected
     }
 }
+
+test "reverse and crop preserve chord geometry and rests" {
+    let source = "tempo 108\npattern p -:4 A4+C5:6!50 D4:8 -:2\nlet rev = reverse(p)\nlet r = crop(rev, 3, 14)\nsaw 44 @r"
+    let s = parse(source)?
+    let notes = s.tracks[0].voice.notes
+    assert s.ticks == 11 && notes.len() == 3
+    assert notes[0].key == 62 && notes[0].start == 0 && notes[0].end == 7
+    assert notes[1].start == 7 && notes[2].end == 11
+    assert notes[2].velocity == 50
+}
+
+test "stretch works from absolute boundaries and gate retains the final tail" {
+    let s = parse("tempo 120\npattern p A3:8 B3:8\nlet r = gate(level(stretch(p, 3, 2), 80), 50)\nsaw 25 @r")?
+    assert s.ticks == 24
+    assert s.tracks[0].voice.notes[1].end == 18
+    assert s.tracks[0].voice.notes[1].velocity == 80
+    for bad in ["stretch(p,1,16)", "stretch(p,2,0)", "crop(p,1,1)", "crop(p,0,9)", "level(p,0)"] {
+        let rejected = try { parse("tempo 120\npattern p A4:2\nlet r = $bad\npluck 1 @r")?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}

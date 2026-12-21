@@ -69,6 +69,16 @@ fn builtin(name: str, args: Vec<Value>) -> Voice fails { Invalid } {
         combine(mut result, music(args[0])?, scalar(args[1], -95, 95)?)?
         return result
     }
+    if name == "reverse" && args.len() == 1 { return retrograde(music(args[0])?) }
+    if name == "crop" && args.len() == 3 {
+        return crop(music(args[0])?, scalar(args[1], 0, 1000000)?.to_u64(), scalar(args[2], 1, 1000000)?.to_u64())?
+    }
+    if name == "stretch" && args.len() == 3 {
+        return stretch(music(args[0])?, scalar(args[1], 1, 128)?.to_u64(), scalar(args[2], 1, 128)?.to_u64())?
+    }
+    if (name == "level" || name == "gate") && args.len() == 2 {
+        return articulate(music(args[0])?, scalar(args[1], 1, 100)?.to_u64(), name == "gate")
+    }
     fail Invalid { why: "unknown function or wrong argument count for $name" }
 }
 
