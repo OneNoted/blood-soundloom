@@ -1,0 +1,42 @@
+namespace soundloom
+
+test "MIDI stream keeps running status until a meta message" {
+    let a: [u8; 39] = [
+        77,84,104,100,0,0,0,6,0,0,0,1,1,224,
+        77,84,114,107,0,0,0,17,
+        0,144,60,90,131,96,60,0,0,255,1,1,65,0,255,47,0
+    ]
+    let r = MidiReader {}
+    assert begin_file(a, mut r)
+    assert r.division == 480 && r.tracks == 1
+    assert begin_track(a, mut r)
+    assert read_event(a, mut r)
+    assert r.status == 144 && r.a == 60 && r.b == 90
+    assert read_event(a, mut r)
+    assert r.status == 144 && r.tick == 480 && r.b == 0
+    assert read_event(a, mut r)
+    assert r.status == 255 && r.a == 1 && r.size == 1
+    assert read_event(a, mut r) && r.ended
+}
+
+test "malformed deltas and missing bytes do not cross a track boundary" {
+    let a: [u8; 8] = [128,128,128,128,0,144,60,90]
+    let r = MidiReader { limit: 8 }
+    assert !read_event(a, mut r)
+    r = MidiReader { offset: 4, limit: 7 }
+    assert !read_event(a, mut r)
+    r = MidiReader { offset: 4, limit: 8 }
+    a[5] = 60
+    assert !read_event(a, mut r)
+    assert !begin_file(a, mut r)
+}
+
+test "MIDI sizes and skip-only events are bounded" {
+    let a: [u8; 8] = [0,240,2,127,247,0,208,99]
+    let r = MidiReader { limit: 8 }
+    assert read_event(a, mut r) && r.payload == 3 && r.size == 2
+    assert read_event(a, mut r) && r.status == 208 && r.a == 99
+    a[2] = 9
+    r = MidiReader { limit: 8 }
+    assert !read_event(a, mut r)
+}
