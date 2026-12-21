@@ -76,3 +76,10 @@ test "numeric voice kernel agrees with the mixer" {
     let a = render(parse("tempo 120\ntriangle 100 A4:2")?, 8000)?
     assert voice_sample(1, 69, 440000, 40, 333, 8000) == a[40] * 1000
 }
+
+test "phase wraps at the highest supported register after thirty minutes" {
+    let hz = frequency(107)
+    let last = voice_sample(4, 107, hz, 86399000, 86400000, 48000)
+    let equivalent = voice_sample(4, 107, hz, 38399000, 86400000, 48000)
+    assert last == equivalent
+}

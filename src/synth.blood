@@ -97,7 +97,8 @@ fn envelope(age: u64, length: u64, rate: u64) -> i64 {
 fn voice_sample(kind: u64, key: u64, hz: u64, age: u64, length: u64, rate: u64) -> i64 {
     let gain = envelope(age, length, rate)
     if kind == 6 { return drum(key, age, rate) * gain }
-    let phase = age * hz * 65536 / (rate * 1000) % 65536
+    let period = rate * 1000
+    let phase = (age * hz % period) * 65536 / period
     let sample = oscillator(kind, phase)
     if kind == 5 {
         sample = sample * rate.to_i64() / (rate + 16 * age).to_i64()
