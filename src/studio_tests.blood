@@ -30,3 +30,25 @@ test "lane edits and transposition preserve expression" {
     assert !note_edit(mut a, 0, 0, 0, 60, 90, 100, 1)
     assert valid(a)
 }
+
+test "sequencer and native mixer play the same note" {
+    let a: [u8; 4192] = [0; 4192]
+    assert reset(mut a)
+    a[5] = 100
+    a[lane(3) + 2] = 100
+    assert note_edit(mut a, 0, 3, 0, 69, 90, 100, 1)
+    let out: [i32; 32000] = [0; 32000]
+    assert play_bar(a, 0, 0, 8000, mut out) == 16000
+    let song = parse("tempo 120\ntriangle 16 A4:6!90")?
+    let reference = render(song, 8000)?
+    for i in 0..1000 {
+        assert out[i * 2] == 0
+        assert out[i * 2 + 1].to_i64() == reference[i]
+    }
+    a[6] = 30
+    assert step_frame(120, 30, 8000, 1) == 1300
+    assert step_frame(120, 30, 8000, 2) == 2000
+    assert note_edit(mut a, 0, 3, 0, 69, 90, 50, 2)
+    assert play_bar(a, 0, 0, 8000, mut out) == 16000
+    assert out[801] == 0 && out[1403] != 0
+}

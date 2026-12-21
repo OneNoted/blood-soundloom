@@ -1,0 +1,58 @@
+namespace soundloom
+
+@export("stepFrame")
+pub fn step_frame(bpm: u64, swing: u64, rate: u64, step: u64) -> u64 {
+    let units = step * 100 + (step % 2) * swing
+    units * rate * 15 / (bpm * 100)
+}
+
+fn hit(mut out: [i32], rate: u64, start: u64, length: u64, kind: u64, key: u64, gain: i64, pan: i64) {
+    let hz = frequency(key)
+    let left = if pan > 50 { 100i64 - pan } else { 50i64 }
+    let right = if pan < 50 { pan } else { 50i64 }
+    for i in 0..length {
+        let value = voice_sample(kind, key, hz, i, length, rate) * gain / 10000000
+        out[2 * (start + i)] += (value * left / 50).to_i32()
+        out[2 * (start + i) + 1] += (value * right / 50).to_i32()
+    }
+}
+
+fn master(value: i32, gain: i32) -> i32 {
+    let scaled = value * gain / 100
+    if scaled > 32767 { return 32767 }
+    if scaled < -32768 { return -32768 }
+    scaled
+}
+
+@export("playBar")
+pub fn play_bar(data: [u8], pattern: u64, bar: u64, rate: u64, mut out: [i32]) -> u64 {
+    if !valid(data) || pattern >= 8 || bar >= 16 || rate < 8000 || rate > 48000 { return 0 }
+    let bpm = data[3].to_u64()
+    let swing = data[6].to_u64()
+    let origin = step_frame(bpm, swing, rate, bar * 16)
+    let frames = step_frame(bpm, swing, rate, bar * 16 + 16) - origin
+    if out.len() < frames * 2 { return 0 }
+    for i in 0..frames * 2 { out[i] = 0 }
+    for row in 0..8 {
+        let base = lane(row)
+        if data[base + 4] != 0 || data[base + 1] == 0 { continue }
+        let kind = data[base].to_u64()
+        let pan = data[base + 2].to_i64()
+        for step in 0..16 {
+            let at = cell(pattern, row, step)
+            let key = data[at].to_u64()
+            if key == 0 { continue }
+            let start = step_frame(bpm, swing, rate, bar * 16 + step) - origin
+            let span = step_frame(bpm, swing, rate, bar * 16 + step + 1) - origin - start
+            let repeat = data[at + 3].to_u64()
+            let gain = data[base + 1].to_i64() * data[at + 1].to_i64()
+            for n in 0..repeat {
+                let offset = n * span / repeat
+                let length = ((n + 1) * span / repeat - offset) * data[at + 2].to_u64() / 100
+                hit(mut out, rate, start + offset, length, kind, key, gain, pan)
+            }
+        }
+    }
+    for i in 0..frames * 2 { out[i] = master(out[i], data[5].to_i32()) }
+    frames
+}

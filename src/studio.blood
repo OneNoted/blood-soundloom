@@ -49,6 +49,7 @@ pub fn valid(data: [u8]) -> bool {
     if data.len() != project_size() { return false }
     if data[0] != 83 || data[1] != 76 || data[2] != 1 { return false }
     if data[3] < 60 || data[3] > 220 || data[4] < 1 || data[4] > 16 || data[5] > 100 { return false }
+    if data[6] > 40 { return false }
     for i in 16..32 {
         if data[i] > 7 { return false }
     }
