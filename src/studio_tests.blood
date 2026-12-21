@@ -139,3 +139,18 @@ test "generate evenly spread rhythms and a C minor run" {
     assert a[cell(0, 3, 1)] == 0
     assert valid(a)
 }
+
+test "playlist edits insert and remove without disturbing later bars" {
+    let a: [u8; 4192] = [0; 4192]
+    assert starter(mut a)
+    assert insert_bar(mut a, 1, 7)
+    assert a[17] == 7 && a[18] == 1 && a[4] == 5
+    assert remove_bar(mut a, 2)
+    assert a[18] == 2 && a[4] == 4
+    assert !remove_bar(mut a, 8)
+    assert set_lane(mut a, 3, 5, 37, 91, 62, 1)
+    assert a[cell(0, 3, 0)] == 38
+    assert !set_lane(mut a, 3, 6, 40, 50, 60, 0)
+    assert set_lane(mut a, 3, 6, 40, 50, 36, 0)
+    assert a[cell(0, 3, 0)] == 36 && valid(a)
+}
