@@ -196,6 +196,33 @@ def selection(folder):
     assert samples == [(x, x) for x in expected]
 
 
+def bank_playback(folder):
+    path = folder / "keyboard.loom"
+    path.write_text("tempo 120\nsine 100@50 C4:6 C5:6\n")
+    grid, project = folder / "keyboard.slp", folder / "keyboard.slb"
+    sample, marked = folder / "key.wav", folder / "held.wav"
+    pcm = struct.pack("<8h", 0, 1000, -1000, 3000, -3000, 500, -500, 0)
+    sample.write_bytes(wave_file(fmt(16, 1, 24000), chunk(b"data", pcm)))
+    run("grid", path, grid)
+    run("edit", sample, marked, "root", "C4", "loop", 1, 5, 0)
+    run("bind", grid, 1, "auto", marked, project)
+    assert project.read_bytes()[:4192] == grid.read_bytes()
+    assert project.read_bytes()[4192:4200] == b"SLK\x01\x3c\x01\0\0"
+    out = folder / "keyboard.wav"
+    run("mix", project, out)
+    with wave.open(str(out), "rb") as f:
+        frames = list(struct.iter_unpack("<hh", f.readframes(7000)))
+    loop = [1000, -1000, 3000, -3000]
+    for i in range(100, 2900):
+        for start, speed in [(0, 1), (3000, 2)]:
+            v = loop[(i * speed - 1) % 4]
+            assert frames[start + i] == (v, v), (i, start, frames[start + i])
+    assert not any(x or y for x, y in frames[6000:])
+    original = folder / "recovered.slp"
+    run("unbind", project, 1, original)
+    assert original.read_bytes() == grid.read_bytes()
+
+
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)
     containers(root)

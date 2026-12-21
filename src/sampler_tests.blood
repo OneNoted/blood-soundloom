@@ -136,3 +136,21 @@ test "a sampled session keeps editable project bytes at the front" {
     let bad = try { session_grid(session)?; false } catch { Invalid { .. } => true }
     assert bad
 }
+
+test "binding a backward loop imports tuning and keeps neighboring sample bytes" {
+    let source = example_kit(3, 10)
+    let marks = Markers { sampler: true, root: 69, loops: [SampleLoop { start: 2, end: 6, plays: 0, kind: 2 }] }
+    let bytes = Vec.filled(16, 1u8)
+    let bank = bind_bytes(source, 1, bytes, 0, marks)?
+    let at = sample_slot(bank.view_of(), 1)
+    assert bank[at] == 69 && bank[at + 1] == 1 && bank[at + 2] == 1
+    assert little_read(bank, at + 16) == 2 && little_read(bank, at + 20) == 6
+    assert remove_sample(bank, 1)? == source
+    assert remove_sample(source, 3)?.len() == 0
+}
+
+test "sample downmix averages before rounding" {
+    let out: Vec<u8> = []
+    downmix_sample(mut out, [2147483648i64,-2147483648i64,65536i64,0i64], 2)
+    assert little16(out, 0) == 0 && little16(out, 2) == 1
+}
