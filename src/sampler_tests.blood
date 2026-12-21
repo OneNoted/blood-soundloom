@@ -154,3 +154,16 @@ test "sample downmix averages before rounding" {
     downmix_sample(mut out, [2147483648i64,-2147483648i64,65536i64,0i64], 2)
     assert little16(out, 0) == 0 && little16(out, 2) == 1
 }
+
+test "sample extraction restores tuning, ping-pong and the original PCM" {
+    let source = staircase(2, 1)
+    let bytes = extract_sample(source, 0)?
+    assert bytes.len() == 126 && little_read(bytes, 24) == 24000
+    let marks = Markers {}
+    read_sampler(bytes[44..104], 7, mut marks)?
+    assert marks.root == 60 && marks.loops[0].kind == 1
+    assert marks.loops[0].start == 2 && marks.loops[0].end == 5
+    for i in 0..7 { assert little16(bytes, 112 + 2 * i) == i * 10 }
+    let missing = try { extract_sample(source, 1)?; false } catch { Invalid { .. } => true }
+    assert missing
+}

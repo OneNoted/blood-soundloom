@@ -221,6 +221,16 @@ def bank_playback(folder):
     original = folder / "recovered.slp"
     run("unbind", project, 1, original)
     assert original.read_bytes() == grid.read_bytes()
+    assert run("bank", project).splitlines()[1] == "1,C4,8,loop,forward,0,8,1,5"
+    extracted = folder / "copied.wav"
+    run("extract", project, 1, extracted)
+    assert extracted.read_bytes() == marked.read_bytes()
+    stripped = folder / "stripped.slp"
+    run("strip", project, stripped)
+    assert stripped.read_bytes() == grid.read_bytes()
+    duplicate = folder / "twin.slb"
+    run("regrid", project, stripped, duplicate)
+    assert duplicate.read_bytes() == project.read_bytes()
 
 
 with tempfile.TemporaryDirectory() as temp:

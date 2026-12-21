@@ -1,0 +1,64 @@
+namespace soundloom
+
+fn extract_sample(kit: Vec<u8>, row: u64) -> Vec<u8> fails { Invalid } {
+    let pos = sample_slot(kit.view_of(), row)
+    if pos == 0 { fail Invalid { why: "lane has no sample" } }
+    let count = little_read(kit, pos + 4)
+    let loops: Vec<SampleLoop> = []
+    if kit[pos + 1] > 0 {
+        let kind = if kit[pos + 1] == 2 { 1u64 } else if kit[pos + 2] == 1 { 2u64 } else { 0u64 }
+        loops.push(SampleLoop {
+            start: little_read(kit, pos + 16), end: little_read(kit, pos + 20), kind: kind, plays: 0,
+        })
+    }
+    let header = header(count, 24000)
+    let format: Vec<u8> = []
+    format.push_bytes(header[20..36])
+    let output = audio_header(format, count, [], loops, kit[pos].to_u64(), 0, true)?
+    output.push_bytes(kit[pos + 24..pos + 24 + 2 * count])
+    output
+}
+
+fn describe_bank(bank: Vec<u8>) needs { std.sys.Stdio } {
+    std.sys.Stdio.println("lane,root,frames,mode,direction,start,end,loop_start,loop_end")
+    for row in 0..8 {
+        let p = sample_slot(bank.view_of(), row)
+        if p == 0 { continue }
+        let spelling: [u8; 3] = [0; 3]
+        let n = write_key(mut spelling, 0, bank[p])
+        let root = std.text.from_utf8_slice(spelling[0..n]) ?? ""
+        let mode = if bank[p + 1] == 0 { "once" } else if bank[p + 1] == 1 { "loop" } else { "bounce" }
+        let direction = if bank[p + 2] == 1 { "reverse" } else { "forward" }
+        let first = little_read(bank, p + 8)
+        let end = little_read(bank, p + 12)
+        let a = little_read(bank, p + 16)
+        let b = little_read(bank, p + 20)
+        std.sys.Stdio.println("${row + 1},$root,${little_read(bank, p + 4)},$mode,$direction,$first,$end,$a,$b")
+    }
+}
+
+fn bank_commands(cmd: str, name: str, arg: str, next: str) -> bool needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    if cmd == "bank" && name != "" && std.sys.Env.arg(2) is std.Option.None {
+        describe_bank(session_bank(read_session(name)?)?)
+        return true
+    }
+    if cmd == "strip" && arg != "" && std.sys.Env.arg(3) is std.Option.None {
+        save(arg, session_grid(read_session(name)?)?)?
+        return true
+    }
+    if next == "" || !(std.sys.Env.arg(4) is std.Option.None) { return false }
+    if cmd == "extract" || cmd == "regrid" || cmd == "unbind" {
+        let project = read_session(name)?
+        let bank = session_bank(project)?
+        if cmd == "regrid" {
+            let grid = read_session(arg)?
+            save(next, join_session(grid, bank)?)?
+        } else {
+            let row = number(arg, 1, 8)? - 1
+            if cmd == "extract" { save(next, extract_sample(bank, row)?)? }
+            else { save(next, join_session(session_grid(project)?, remove_sample(bank, row)?)?)? }
+        }
+        return true
+    }
+    false
+}

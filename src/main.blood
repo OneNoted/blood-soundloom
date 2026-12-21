@@ -33,12 +33,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         save(destination, session)?
         return 0u8
     }
-    if cmd == "unbind" && next != "" && std.sys.Env.arg(4) is std.Option.None {
-        let project = read_session(name)?
-        let bank = remove_sample(session_bank(project)?, number(arg, 1, 8)? - 1)?
-        save(next, join_session(session_grid(project)?, bank)?)?
-        return 0u8
-    }
+    if bank_commands(cmd, name, arg, next)? { return 0u8 }
     if cmd == "resample" && next != "" && std.sys.Env.arg(4) is std.Option.None {
         resample(recording(name)?, number(arg, 8000, 192000)?, next)?
         return 0u8
@@ -155,6 +150,8 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
     std.sys.Stdio.eprintln("  transcribe PROJECT.slp SCORE")
     std.sys.Stdio.eprintln("  pack TEXT.slt PROJECT.slp | unpack PROJECT.slp TEXT.slt")
     std.sys.Stdio.eprintln("  import INPUT.mid PROJECT.slp | grid SCORE PROJECT.slp")
+    std.sys.Stdio.eprintln("  bank PROJECT | extract PROJECT LANE OUTPUT.wav")
+    std.sys.Stdio.eprintln("  strip PROJECT OUTPUT.slp | regrid PROJECT GRID.slp OUTPUT.slb")
     std.sys.Stdio.eprintln("  bind PROJECT LANE ROOT INPUT.wav OUTPUT.slb | unbind PROJECT LANE OUTPUT")
     std.sys.Stdio.eprintln("  mix PROJECT.slp OUTPUT.wav | perform PROJECT.slp OUTPUT.mid")
     if cmd == "--help" { 0u8 } else { 2u8 }
