@@ -351,3 +351,24 @@ test "half-frame interpolation preserves a ramp and the phase table endpoint" {
     assert (filtered(bank, ramp, 0, 48000) - 24.0).abs() < 1e-8
     assert (filtered(bank, ramp, 0, 12000) - 23.25).abs() < 0.0001
 }
+
+test "PCM encoder rounds ties outwards and saturates endpoints" {
+    let mono = Pcm { channels: 1, rate: 48000, precision: 8, bits: 8, stride: 1 }
+    let bytes = encode_pcm([-4000000000i64,-8388608i64,-1i64,0i64,8388608i64,4000000000i64], mono)
+    assert bytes[0] == 0 && bytes[1] == 127 && bytes[2] == 128 && bytes[3] == 128
+    assert bytes[4] == 129 && bytes[5] == 255
+    let fmt: Vec<u8> = [1,0,1,0,64,31,0,0,64,31,0,0,1,0,8,0]
+    let changed = retime_format(fmt, 192000)?
+    assert pcm_format(changed)?.rate == 192000 && pcm_format(fmt)?.rate == 8000
+}
+
+test "extensible short words remain left-aligned" {
+    let pcm = Pcm { channels: 1, rate: 48000, precision: 20, bits: 24, stride: 3 }
+    let encoded = encode_pcm([2048i64,-2048i64,2147483648i64,-2147483648i64], pcm)
+    assert encoded[0] == 16 && encoded[3] == 240
+    assert decode_pcm(encoded, 6, 24) == 2147479552i64
+    assert decode_pcm(encoded, 9, 24) == -2147483648i64
+    let wide = Pcm { channels: 2, rate: 44100, precision: 32, bits: 32, stride: 8 }
+    let bytes = encode_pcm([-1i64,1i64], wide)
+    assert decode_pcm(bytes, 0, 32) == -1i64 && decode_pcm(bytes, 4, 32) == 1
+}
