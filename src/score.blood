@@ -32,9 +32,16 @@ pub fn sequence(line: str) -> Voice fails { Invalid } {
         let length = if parts.len() == 2 { number(parts[1], 1, 960)? } else { 24u64 }
         let end = v.ticks + length
         if parts[0] != "-" {
-            let key = pitch(parts[0])
-            if key == 0 { fail Invalid { why: "unknown pitch in $token" } }
-            v.notes.push(Note { key: key, start: v.ticks, end: end })
+            let chord = parts[0].split("+")
+            if chord.len() > 8 { fail Invalid { why: "more than eight notes in $token" } }
+            let keys: Vec<u64> = []
+            for name in chord {
+                let key = pitch(name)
+                if key == 0 { fail Invalid { why: "unknown pitch in $token" } }
+                if keys.contains(key) { fail Invalid { why: "duplicate pitch in $token" } }
+                keys.push(key)
+                v.notes.push(Note { key: key, start: v.ticks, end: end })
+            }
         }
         v.ticks = end
     }

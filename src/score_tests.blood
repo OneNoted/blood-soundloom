@@ -15,3 +15,14 @@ test "reject bad durations and pitches" {
         assert rejected
     }
 }
+
+test "chords advance only once" {
+    let v = sequence("C3+G3+Eb4:12 D4")?
+    assert v.notes.len() == 4
+    assert v.notes[2].start == 0
+    assert v.notes[3].start == 12
+    for s in ["D3++F3", "A3+", "A4+-", "Db4+C#4", "A1+A2+A3+A4+A5+A6+A7+B1+B2"] {
+        let rejected = try { sequence(s)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}
