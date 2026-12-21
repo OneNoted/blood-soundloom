@@ -233,3 +233,26 @@ mise run run -- info hit.wav
 Use any subset of the options. Positions use whole frames, integer milliseconds (`ms`) or seconds (`s`), rounded down. First trim to [start, end), then reverse the retained frames if requested, then pad with digital silence. Options can appear in any order. Channel order, sample bits and the input format chunk survive unchanged.
 
 Existing cues follow the sample they mark. Only complete loops survive a cut. Reversal flips forward and backward loops. Use `clear` to discard source markers and sampler tuning. Set `root` to a score pitch from C0 through B7 to assign the sampler unity note without changing the sound. New `cue AT NAME` and `loop START END PLAYS` entries use positions in the final output. Add several by repeating either option. Use identifier names up to 64 characters. Soundloom rebuilds cue IDs and writes labels, root tuning and whole-frame loops. It drops unrelated metadata, loop fractions, associations between loop IDs and cues, and sampler-specific data. Keep your original.
+
+## Find and measure takes
+
+```sh
+mise run run -- render examples/intervals.loom notes.wav
+mise run run -- analyze notes.wav 1s 1300ms
+mise run run -- tune notes.wav 1050ms 200ms
+mise run run -- spectrum notes.wav 1050ms 200ms
+mise run run -- takes notes.wav quiet 48 80ms 10ms
+mise run run -- takes notes.wav quiet 48 80ms 10ms note-
+```
+
+`analyze` streams the entire file or a start-to-end selection. Each channel reports the absolute frame of the first largest sample, peak and RMS in dBFS, crest factor in dB and DC as a percentage of full scale. Rail hits count samples at either endpoint of the valid-bit range. These can suggest clipping. A legal full-scale sample also counts. The stereo correlation removes DC, with −1 for reversed polarity and +1 for aligned channels. A constant channel makes correlation undefined. These are sample measurements without perceptual weighting or inter-sample peak estimation.
+
+`tune` and `spectrum` take a start and **length**. The default window is the first 100 ms or the available frames if shorter. Choose 32 through 65,536 frames. Optionally append `mid`, `side`, `left` or `right` and an integer concert A from 400 to 480 Hz. The default is mid at A440. Mid averages stereo channels, side takes half the difference. A mono file supports mid and left.
+
+Use a steady single note for tuning. Include more than two full periods. Clarity describes periodicity, with 1 for a perfect repeat. Chords, strongly shifting pitches and frequencies near Nyquist can give misleading readings. Spectrum ranks up to ten local maxima of a Hann-windowed FFT after subtracting DC. Peak levels estimate sinusoidal amplitude. A single tone can also produce lower peaks from window leakage.
+
+`takes` prints CSV. Append a prefix to also write one file per region with a four-digit index, beginning at `0001.wav`. The output directory must already exist. Existing destinations stop the batch before writing. A later I/O failure may leave partial output.
+
+* `quiet 48 80ms 10ms` requires both channels below −48 dBFS for 80 ms to split. Each take gets 10 ms of extra room where available. Overlapping margins divide a gap at its midpoint. Thresholds range from 1 to 144 dB below full scale. At most 4,096 detected takes fit.
+* `cues` partitions the recording by distinct cue positions and keeps any intro before the first cue.
+* `loops` copies each sampler loop in metadata order, preserving overlap. Each output contains a single pass in source order and keeps enclosed markers.
