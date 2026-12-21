@@ -8,12 +8,20 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         std.sys.Stdio.println("$name MIDI $key ${frequency(key)} mHz")
         return 0u8
     }
+    let output = std.sys.Env.arg(2) ?? ""
+    if cmd == "render" && output != "" && std.sys.Env.arg(3) is std.Option.None {
+        if std.sys.Fs.exists(output)? { fail Invalid { why: "choose a new output file" } }
+        let song = parse(std.sys.Fs.read_text(name)?)?
+        let samples = render(song, 16000)?
+        std.sys.Fs.write(output, wav(samples, 16000))?
+        return 0u8
+    }
     if cmd == "inspect" && name != "" && std.sys.Env.arg(2) is std.Option.None {
         let song = parse(std.sys.Fs.read_text(name)?)?
         std.sys.Stdio.println("${song.bpm} bpm, ${song.tracks.len()} tracks, ${song.notes} notes, ${frame(song.ticks, song.bpm, 1000)} ms")
         return 0u8
     }
-    std.sys.Stdio.eprintln("usage: soundloom pitch NOTE | inspect SCORE")
+    std.sys.Stdio.eprintln("usage: soundloom pitch NOTE | inspect SCORE | render SCORE OUTPUT.wav")
     if cmd == "--help" { 0u8 } else { 2u8 }
 }
 

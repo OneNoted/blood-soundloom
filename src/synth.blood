@@ -1,0 +1,33 @@
+namespace soundloom
+
+fn oscillator(kind: str, phase: u64) -> i64 {
+    if kind == "square" {
+        if phase < 32768 { return 32767i64 }
+        return -32768i64
+    }
+    if phase < 32768 { return phase.to_i64() * 2 - 32768 }
+    98303i64 - phase.to_i64() * 2
+}
+
+pub fn render(song: Song, rate: u64) -> Vec<i64> fails { Invalid } {
+    let count = frame(song.ticks, song.bpm, rate)
+    if count > 1920000 { fail Invalid { why: "render exceeds 1920000 frames" } }
+    let mix = Vec.filled(count, 0i64)
+    for track in song.tracks {
+        if track.gain == 0 { continue }
+        for note in track.voice.notes {
+            let start = frame(note.start, song.bpm, rate)
+            let end = frame(note.end, song.bpm, rate)
+            let hz = frequency(note.key)
+            for i in start..end {
+                let phase = (i - start) * hz * 65536 / (rate * 1000) % 65536
+                mix[i] += oscillator(track.instrument, phase) * track.gain.to_i64() / 100
+            }
+        }
+    }
+    for i in 0..count {
+        if mix[i] > 32767 { mix[i] = 32767 }
+        if mix[i] < -32768 { mix[i] = -32768 }
+    }
+    mix
+}

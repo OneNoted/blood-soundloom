@@ -1,0 +1,18 @@
+namespace soundloom
+
+test "audio starts and stops on clock boundaries" {
+    let s = parse("tempo 120\nsquare 50 -:1 A4:1 -:1")?
+    let pcm = render(s, 8000)?
+    assert pcm.len() == 500
+    assert pcm[165] == 0
+    assert pcm[167] > 0
+    assert pcm[180] < 0
+    assert pcm[333] == 0
+}
+
+test "clip after adding all voices" {
+    let s = parse("tempo 120\nsquare 100 A4:1\nsquare 100 A4:1")?
+    let pcm = render(s, 8000)?
+    assert pcm[3] == 32767
+    assert pcm[12] == -32768
+}
