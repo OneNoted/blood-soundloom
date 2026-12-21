@@ -63,3 +63,32 @@ fn voice_value(kit: [u8], voice: SampleVoice, age: u64) -> i64 {
     let b = source_value(kit, voice, index + 1)
     (a * (1048576 - fraction) + b * fraction) / 1048576
 }
+
+fn sample_hit(mut out: [i32], kit: [u8], voice: SampleVoice, shape: Shape, rate: u64, start: u64, gate: u64, gain: i64, pan: i64) {
+    let left = if pan > 50 { 100i64 - pan } else { 50i64 }
+    let right = if pan < 50 { pan } else { 50i64 }
+    let duration = voice_length(voice, gate)
+    for i in 0..duration {
+        let v = voice_value(kit, voice, i) * shape_gain(shape, i, duration, rate) * gain / 10000000
+        out[2 * (start + i)] += (v * left / 50).to_i32()
+        out[2 * (start + i) + 1] += (v * right / 50).to_i32()
+    }
+}
+
+@export("previewKit")
+pub fn preview_kit(data: [u8], kit: [u8], row: u64, key: u8, rate: u64, mut pcm: [i32]) -> bool {
+    if kit.len() == 0 { return preview(data, row, key, rate, mut pcm) }
+    if !valid_kit(kit) || row >= 8 { return false }
+    let pos = slot(kit, row)
+    if kit[pos] == 0 { return preview(data, row, key, rate, mut pcm) }
+    if !valid(data) || rate < 8000 || rate > 48000 || pcm.len() > rate * 5 { return false }
+    if !valid_key(data[lane(row)], key) { return false }
+    let voice = sample_voice(kit, pos, key.to_u64(), rate)
+    let duration = voice_length(voice, pcm.len())
+    let shape = lane_shape(data, row)
+    for i in 0..duration {
+        pcm[i] = (voice_value(kit, voice, i) * shape_gain(shape, i, duration, rate) / 4000).to_i32()
+    }
+    for i in duration..pcm.len() { pcm[i] = 0 }
+    true
+}

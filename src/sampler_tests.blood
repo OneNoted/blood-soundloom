@@ -96,3 +96,28 @@ test "sample interpolation uses the next playable frame at boundaries" {
     let up = sample_voice(kit.view_of(), 4, 72, 24000)
     assert voice_length(up, 100) == 3 && voice_value(kit.view_of(), up, 1) == 30
 }
+
+test "an embedded sample replaces only its lane and follows gain, pan and gate" {
+    let data = Vec.filled(project_size(), 0u8)
+    assert reset(mut data)
+    data[5] = 100
+    let pos = lane(3)
+    data[pos + 1] = 50
+    data[pos + 2] = 25
+    assert note_edit(mut data, 0, 3, 0, 60, 80, 50, 1)
+    let row = example_kit(3, 2)
+    row[4 + 3 * 24 + 1] = 1
+    row[4 + 3 * 24 + 25] = 16
+    row[4 + 3 * 24 + 27] = 16
+    let count = loop_frames(data.view_of(), 8, 8000) * 2
+    let pcm = Vec.filled(count, 0i32)
+    let dry = Vec.filled(count, 0i32)
+    assert arrange_kit(data.view_of(), row.view_of(), 8, 8000, mut pcm, mut dry)
+    assert pcm[200] == 1638 && pcm[201] == 819
+    assert pcm[1000] == 0 && pcm[1001] == 0
+    assert preview_kit(data.view_of(), row.view_of(), 3, 60, 8000, mut pcm)
+    assert pcm[100] == 1024
+    row[0] = 0
+    assert !arrange_kit(data.view_of(), row.view_of(), 8, 8000, mut pcm, mut dry)
+    assert pcm[100] == 1024
+}
