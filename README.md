@@ -19,7 +19,7 @@ Run `mise run studio` and open `build/soundloom.html` in a browser. The file inc
 
 To package your own editable arrangement, run `mise run studio -- examples/jetty.loom`. The output is `build/session.html`. Pass a Studio project, tracker text, grid-compatible score or MIDI sketch. The page embeds every pattern and lane in the converted project, including muted and unused material.
 
-**Save project** downloads all eight patterns as an editable `.slp` file. **Export WAV** writes the selected playback mode at 24 kHz. Save before closing. Studio projects and text scores are separate formats.
+**Save project** downloads all eight patterns as an editable `.slp` file, or `.slb` with samples. **Export WAV** writes the selected playback mode at 24 kHz. Save before closing. Studio projects and text scores are separate formats.
 
 For the browser checks, install Chromium and run `mise run test-studio`. Set `CHROMIUM` to an alternate executable if needed. This runs the editor with isolated profiles and compares the resulting waveform against a CLI render.
 
@@ -215,7 +215,7 @@ Use `mise run run -- transcribe jetty.slp recovered.loom` to write the audible p
 
 ## Set lists
 
-Run `mise run run -- setlist examples/shore.set` to print cue positions as CSV. The last row gives total length. Times use a common 24 kHz stereo timeline. A line such as `LowTide 80 2 -250 low-tide.slt` plays the named section twice at 80% with a 250 ms crossfade from the previous section. Use a positive number for silence before the section or zero to join directly. File paths are relative to the set list. Use .loom, .slt, .slp or .wav sources. Counts run from 1 through 32 and each repeat gets a cue. Sets support 128 sections, 60-second gaps, five-second fades and a total duration up to one hour.
+Run `mise run run -- setlist examples/shore.set` to print cue positions as CSV. The last row gives total length. Times use a common 24 kHz stereo timeline. A line such as `LowTide 80 2 -250 low-tide.slt` plays the named section twice at 80% with a 250 ms crossfade from the previous section. Use a positive number for silence before the section or zero to join directly. File paths are relative to the set list. Use .loom, .slt, .slp, .slb or .wav sources. Counts run from 1 through 32 and each repeat gets a cue. Sets support 128 sections, 60-second gaps, five-second fades and a total duration up to one hour.
 
 Use `mise run run -- concert examples/shore.set show.wav` to write the set. WAV cue points and labels identify each start, including repeated takes. Transitions interpolate linearly from the outgoing section to the incoming one. The arranger renders scores in blocks and retains one complete Studio loop at a time. The previous section must have enough music left after its own fade-in to cover the next transition.
 
@@ -272,3 +272,34 @@ Kick 65 4 0 @loop:1 kit.wav
 ```
 
 A cue label must be unique and contain no spaces. The region stops at the next greater cue position or EOF. Sampler loop numbers start at one in file order. Sections read forward and follow the set's play count regardless of sampler flags. The concert export contains only section cues. See [the remix example](docs/releases/v0.11.0.md) for a complete session.
+
+## Sample instruments
+
+Bind one short WAV per lane. Start from any Studio project and pick lane numbers 1 through 8. This example replaces the Jetty lead with the third note of the intervals exercise.
+
+```sh
+mise run run -- render examples/intervals.loom row.wav
+mise run run -- edit row.wav a.wav trim 1s 1375ms root A4 loop 50ms 300ms 0
+mise run run -- grid examples/jetty.loom jetty.slp
+mise run run -- bind jetty.slp 5 auto a.wav lead.slb
+mise run run -- bank lead.slb
+mise run run -- mix lead.slb song.wav
+mise run studio -- lead.slb
+```
+
+Open `build/session.html` to play or edit the sampled arrangement. The session contains the entire grid and up to eight five-second samples converted to 24 kHz mono 16-bit. A stereo source uses the average of both channels. The binding persists through Undo, Redo and tracker edits. Loading a new project replaces the whole session.
+
+Specify a pitch in place of `auto` to set the playback root. Automatic assignment uses the sampler unity note if present or the lane key otherwise. Fractional tuning is ignored. The first surviving WAV loop sustains until the gate ends, regardless of its stored repeat count. A backward loop reverses playback from the end of the sample. With no loop, playback stops at the end of the sample or gate, whichever comes first. The lane still controls its envelope, level and pan. Pitched playback uses linear interpolation. Large upward shifts may alias.
+
+Use `bind` again with a session as input to add or replace an instrument. Other operations include
+
+```sh
+mise run run -- extract lead.slb 5 converted.wav
+mise run run -- unbind lead.slb 5 synth.slp
+mise run run -- strip lead.slb grid.slp
+mise run run -- unpack grid.slp editable.slt
+mise run run -- pack editable.slt updated.slp
+mise run run -- regrid lead.slb updated.slp revised.slb
+```
+
+Extract writes the complete converted sample with tuning and loop metadata. Unbinding restores the lane synth. Use a `.slp` suffix when removing the final sample, otherwise `.slb`. MIDI exports use the underlying synth voices and contain no sample data. Keep the session when exchanging tracker text or MIDI.
