@@ -1,0 +1,46 @@
+namespace soundloom
+
+@export("starter")
+pub fn starter(mut data: [u8]) -> bool {
+    if !reset(mut data) { return false }
+    data[3] = 116
+    data[4] = 4
+    data[5] = 92
+    data[6] = 12
+    data[7] = 16
+    data[9] = 14
+    let levels: [u8; 8] = [29, 22, 14, 33, 17, 15, 11, 6]
+    let balance: [u8; 8] = [50, 54, 35, 50, 18, 83, 60, 44]
+    for row in 0..8 {
+        data[lane(row) + 1] = levels[row]
+        data[lane(row) + 2] = balance[row]
+    }
+    let roots: [u8; 4] = [38, 34, 41, 36]
+    let thirds: [u8; 4] = [3, 4, 4, 4]
+    let melody: [u8; 16] = [69, 72, 74, 77, 74, 72, 69, 65, 69, 72, 76, 77, 76, 72, 67, 64]
+    for bar in 0..4 {
+        data[16 + bar] = bar.to_u8()
+        let root = roots[bar]
+        for beat in 0..4 {
+            let at = beat * 4
+            if beat % 2 == 0 {
+                note_edit(mut data, bar, 0, at, 36, 100, 100, 1)
+                note_edit(mut data, bar, 3, at, root, 95, 98, 1)
+                note_edit(mut data, bar, 3, at + 3, root + 12, 72, 72, 1)
+            } else {
+                note_edit(mut data, bar, 1, at, 38, 86, 100, 1)
+                note_edit(mut data, bar, 7, at + 1, root + 31, 72, 35, 1)
+            }
+            note_edit(mut data, bar, 2, at, 42, 48, 55, 1)
+            note_edit(mut data, bar, 2, at + 2, 42, 95, 84, 1)
+            note_edit(mut data, bar, 4, at + 2, root + 24, 86, 100, 1)
+            note_edit(mut data, bar, 5, at + 2, root + 24 + thirds[bar], 86, 100, 1)
+            note_edit(mut data, bar, 6, at + beat % 2, melody[bar * 4 + beat], 84, 88, 1)
+        }
+        note_edit(mut data, bar, 0, 6, 36, 80, 95, 1)
+        note_edit(mut data, bar, 2, 14, 46, 80, 100, 1)
+    }
+    note_edit(mut data, 3, 1, 14, 45, 80, 100, 1)
+    note_edit(mut data, 3, 1, 15, 38, 72, 100, 2)
+    valid(data)
+}
