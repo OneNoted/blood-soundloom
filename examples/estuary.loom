@@ -1,0 +1,16 @@
+tempo 132
+at 192 112
+pattern reed D4:8 F4:8 A4:8 C5:12 A4:6 -:6
+pattern low D2:18 -:6 A2:24
+def duet(x, n) = chain(x, level(shift(reverse(x), n), 74))
+def pulse(x) = gate(stretch(x, 1, 2), 66)
+let rising = duet(reed, 5)
+let mirror = reverse(rising)
+let theme = chain(rising, mirror, shift(rising, -2), mirror)
+let shadow = chain(rest(12), crop(theme, 0, 372))
+let bass = chain(repeat(low, 4), repeat(shift(low, -2), 4))
+let pulseEcho = pulse(theme)
+pluck 33@22 @theme
+triangle 17@78 @shadow^-12
+triangle 24 @bass
+pulse 8@67 -:192 @pulseEcho

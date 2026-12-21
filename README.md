@@ -122,3 +122,5 @@ pluck 20 -:24 @tune^-12 x3
 ```
 
 Arguments can be integers or phrases. Function definitions can reference earlier patterns and functions. Parameters are local to the function. Each expression permits up to 24 nested function calls and a work budget of one million units. Each instruction costs 100 units and each note produced by a primitive costs one more.
+
+See [Estuary](examples/estuary.loom) for a transformation-based arrangement. Run `mise run run -- events examples/estuary.loom take.csv` to see its fully expanded notes grouped by track. Start frames are inclusive and end frames exclusive. Track numbering starts at one, and timing starts at zero.

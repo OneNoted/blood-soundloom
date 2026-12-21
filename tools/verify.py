@@ -1,3 +1,5 @@
+import csv
+from fractions import Fraction
 import struct
 import subprocess
 import tempfile
@@ -53,7 +55,17 @@ with tempfile.TemporaryDirectory() as directory:
     for example in sorted(Path("examples").glob("*.loom")):
         path = Path(directory) / example.with_suffix(".wav").name
         run("render", example, path)
-        channels = 2 if example.stem == "afterglow" else 1
+        channels = 2 if example.stem in ("afterglow", "estuary") else 1
         data = audio(path, channels)
         assert 0 < max(data) < 32767 and -32768 < min(data) < 0
         print(example.name, len(data) // channels, "frames", max(map(abs, data)), "peak")
+    events = score.with_suffix(".csv")
+    run("events", "examples/estuary.loom", events)
+    with events.open() as stream:
+        notes = list(csv.DictReader(stream))
+    assert {row["track"] for row in notes} == {"1", "2", "3", "4"}
+    for row in notes:
+        for edge in ("start", "end"):
+            tick = int(row[edge + "_tick"])
+            duration = Fraction(min(192, tick), 132) + Fraction(max(0, tick - 192), 112)
+            assert int(row[edge + "_frame"]) == int(duration * 16000 * 60 / 24)
