@@ -123,3 +123,5 @@ summary {cursor:pointer;color:var(--ink)}
 #keys .draft {background:white}
 #roll p,#offscreen {color:var(--muted);font-size:13px}
 #roll .strip {margin:10px 0;flex-wrap:wrap}
+#record {color:#ffd2c6}
+#record[aria-pressed=true] {background:#f29980;color:#14282d}

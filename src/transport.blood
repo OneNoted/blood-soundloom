@@ -1,0 +1,45 @@
+namespace soundloom
+
+@export("beatAt")
+pub fn beat_at(bpm: u64, swing: u64, rate: u64, steps: u64, sample: u64, nearest: bool) -> u64 {
+    if bpm < 60 || bpm > 220 || swing > 40 || rate < 8000 || rate > 48000 || steps > 256 { return 0 }
+    let low = 0u64
+    let high = steps
+    if sample >= step_frame(bpm, swing, rate, steps) { return steps }
+    while low + 1 < high {
+        let middle = (low + high) / 2
+        if step_frame(bpm, swing, rate, middle) <= sample {
+            low = middle
+        } else {
+            high = middle
+        }
+    }
+    if nearest {
+        let left = step_frame(bpm, swing, rate, low)
+        let right = step_frame(bpm, swing, rate, high)
+        if right - sample <= sample - left { return high }
+    }
+    low
+}
+
+@export("capture")
+pub fn capture(mut data: [u8], pattern: u64, row: u64, rate: u64, press: u64, release: u64, key: u8, velocity: u8) -> bool {
+    if !valid(data) || pattern >= 8 || row >= 8 || rate < 8000 || rate > 48000 { return false }
+    if velocity == 0 || velocity > 100 || press > release { return false }
+    let bpm = data[3].to_u64()
+    let swing = data[6].to_u64()
+    let frames = step_frame(bpm, swing, rate, 16)
+    if press >= frames { return false }
+    let start = beat_at(bpm, swing, rate, 16, press, true)
+    let stop = beat_at(bpm, swing, rate, 16, release, true)
+    if start == 16 {
+        start = 0
+        stop = if release < frames { 1u64 } else { beat_at(bpm, swing, rate, 16, release - frames, true) }
+    }
+    if stop <= start { stop = start + 1 }
+    if !draw_note(mut data, pattern, row, start, stop - start, key) { return false }
+    let index = cell(pattern, row, start)
+    data[index + 1] = velocity
+    data[index + 2] = 100
+    true
+}

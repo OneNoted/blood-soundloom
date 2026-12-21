@@ -252,6 +252,7 @@ function refresh(remix=true) {
 
 function play() {
   if(source) {
+    disarm()
     source.stop()
     source=null
   } else transport(rendered)
@@ -262,12 +263,8 @@ function progressLoop(){
   const pos=progress()*frames
   let current=0
   if(source) {
-    let high=mode()===8 ? data[4]*16 : 16
-    while(current+1<high){
-      const midpoint=Math.floor((current+high)/2)
-      if(Number(wasm.stepFrame(clockBpm,clockSwing,BigInt(rate),BigInt(midpoint)))<=pos) current=midpoint
-      else high=midpoint
-    }
+    const steps = mode()===8 ? data[4]*16 : 16
+    current = Number(wasm.beatAt(clockBpm,clockSwing,BigInt(rate),BigInt(steps),BigInt(Math.floor(pos)),false))
   }
   const b=Math.floor(current/16)
   if (!$("roll").hidden) {
@@ -290,6 +287,7 @@ function historyMove(from,to) {
 }
 
 function newProject(name) {
+  disarm()
   pattern=bar=step=0
   row=3
   edit(()=>call(name),name==="starter"?"Demo loaded":"Empty project")
@@ -324,7 +322,7 @@ function bind(){
   }
 
   $("help").onclick=()=>document.querySelector("dialog").showModal()
-  $("mode").onchange=()=>refresh()
+  $("mode").onchange=()=>{disarm();refresh()}
   $("play").onclick=play
   $("listen").onclick=()=>audition(row,data[at()]||data[base()+3])
   $("toggle").onclick=toggle
@@ -361,6 +359,7 @@ function bind(){
       const buf=new Uint8Array(await f.arrayBuffer())
       const error = readProject(buf)
       if(error) return say(error)
+      disarm()
       pattern = bar = step = 0
       changed = true
       $("mode").selectedIndex = 0
@@ -400,6 +399,7 @@ if(!call("starter")) throw Error("Invalid demo")
 configure()
 makeGrid()
 bindRoll()
+bindKeyboard()
 bind()
 refresh()
 say("Demo · Low tide")

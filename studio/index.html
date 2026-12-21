@@ -17,6 +17,7 @@
 </header>
 <section class="deck">
   <button id="play" aria-keyshortcuts="Space">▶ Play</button>
+  <button id="record" aria-pressed="false">● Record</button>
   <div class="position" id="position">01.01</div>
   <select id="mode" aria-label="Loop mode"><option>Playlist</option><option>Pattern</option></select>
   <div id="clock"></div>
@@ -61,6 +62,7 @@
   <p>Each row plays an instrument. The sixteen steps run left to right in groups of four. Click a colored pad to remove a note, or shift-click it to adjust its pitch, strength, length or number of hits. For a sustained note, set Hold steps to 2 or more. Held notes stop at the next attack or loop end. Editing Hits switches back to a single step. On touchscreens, tap the lane name and use the step selector.</p>
   <p>Choose A through H to edit a pattern. Copy a pattern, select a destination and paste to create a variation. The plus button appends the current pattern to the playlist. Click a playlist bar to select it for removal or editing. Pattern mode loops only the selected pattern.</p>
   <p>Fill lane replaces a row with evenly spaced notes. Start controls rotation and Key sets the first note. Switching a melodic lane to drums remaps that lane throughout the project to the kick. Undo restores changes, including opening a different project.</p>
+  <p>Play chromatic notes with A W S E D F T G Y H U J K, starting from the lane key. For drums, use A S D F G H. Record switches to Pattern playback and captures keys when you release them, snapping to the nearest step. Finish ends recording while leaving playback running.</p>
   <p>Open accepts .slp projects and MIDI sketches up to sixteen bars. MIDI import rounds starts to sixteenths, preserves held notes up to 252 steps and approximates voices. Keep a project file to preserve all settings.</p>
   <p>Playback follows your edits. Export WAV renders the current loop mode. Save project downloads all eight patterns as a .slp file. Save before closing this page.</p>
   <form method="dialog"><button>Close</button></form>

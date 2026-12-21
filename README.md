@@ -196,3 +196,7 @@ Use `G4~4` or set **Hold steps** to 4 to sustain a single note for one beat. Hol
 ## Piano roll
 
 Choose a lane and open **Piano roll**. The keys on the left preview the lane voice. Click an empty square to place a note, drag horizontally to sustain it, or click a painted note to erase it. Shift-drag moves a note while preserving its gate and velocity. Drawing across existing starts replaces them. Each lane plays one pitch at a time. Use several lanes for chords.
+
+## Keyboard input
+
+Play the selected lane with **A W S E D F T G Y H U J K**. The first key uses the lane root. Drum lanes use **A S D F G H** for the six kit voices. Record loops the selected pattern. Each release snaps the note to nearby swung steps and replaces any attacks it covers. Starting a new note ends the previous one. Finish leaves playback running. Recording stops when the window loses focus.
