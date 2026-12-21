@@ -372,3 +372,32 @@ test "extensible short words remain left-aligned" {
     let bytes = encode_pcm([-1i64,1i64], wide)
     assert decode_pcm(bytes, 0, 32) == -1i64 && decode_pcm(bytes, 4, 32) == 1
 }
+
+test "converting in uneven blocks is identical to one continuous pass" {
+    let source: Vec<u8> = []
+    for i in 0..192 {
+        source.push((i % 251).to_u8())
+        source.push(192u8)
+    }
+    let pcm = Pcm { channels: 2, rate: 32000, bits: 8, precision: 8, stride: 2 }
+    let clock = sample_clock(32000, 48000)?
+    let bank = filter_bank(clock)
+    let full = rate_block(source, pcm, bank, 0, 0, 288)
+    for begin in [0u64,103u64,157u64] {
+        let n = if begin == 0 { 103u64 } else if begin == 103 { 54u64 } else { 131u64 }
+        let span = source_window(clock, 192, begin, n)?
+        let bytes: Vec<u8> = []
+        for i in (span.start * 2)..(span.end * 2) { bytes.push(source[i]) }
+        let part = rate_block(bytes, pcm, bank, span.start, begin, n)
+        for i in 0..n {
+            assert part[i * 2] == full[(i + begin) * 2] && part[i * 2 + 1] == 1073741824i64
+        }
+    }
+}
+
+test "equal-rate blocks preserve the original frame and sample order" {
+    let stereo = Pcm { channels: 2, rate: 48000, bits: 8, precision: 8, stride: 2 }
+    let bank = filter_bank(sample_clock(48000, 48000)?)
+    let samples = rate_block([0,2,128,255,1,1], stereo, bank, 5, 5, 2)
+    assert samples.len() == 4 && samples[0] == -2147483648i64 && samples[3] == 2130706432i64
+}

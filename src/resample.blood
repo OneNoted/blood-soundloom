@@ -1,0 +1,41 @@
+namespace soundloom
+
+fn channel_plane(bytes: Vec<u8>, pcm: Pcm, channel: u64, radius: u64) -> Vec<f64> {
+    let offset = channel * pcm.bits / 8
+    let first = decode_pcm(bytes, offset, pcm.bits).to_f64()
+    let plane = Vec.filled(radius - 1, first)
+    for i in 0..(bytes.len() / pcm.stride) {
+        plane.push(decode_pcm(bytes, offset + i * pcm.stride, pcm.bits).to_f64())
+    }
+    let last = plane[plane.len() - 1]
+    for i in 0..radius { plane.push(last) }
+    plane
+}
+
+fn rate_block(bytes: Vec<u8>, pcm: Pcm, bank: FilterBank, origin: u64, at: u64, count: u64) -> Vec<i64> {
+    let clock = bank.clock
+    let result = Vec.filled(count * pcm.channels, 0i64)
+    if clock.input == clock.output {
+        for i in 0..result.len() {
+            result[i] = decode_pcm(bytes, (at - origin) * pcm.stride + i * pcm.bits / 8, pcm.bits)
+        }
+        return result
+    }
+    for channel in 0..pcm.channels {
+        let plane = channel_plane(bytes, pcm, channel, clock.radius)
+        for i in 0..count {
+            let time = (at + i) * clock.input
+            let center = time / clock.output - origin
+            let sample = filtered(bank, plane, center, time % clock.output)
+            result[i * pcm.channels + channel] = sample.round().to_i64()
+        }
+    }
+    result
+}
+
+fn read_converted(fd: std.os.Fd, rec: Recording, bank: FilterBank, start: u64, count: u64) -> Vec<i64> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let span = source_window(bank.clock, rec.frames, start, count)?
+    let stride = rec.pcm.stride
+    let bytes = read_exact(fd, rec.offset + span.start * stride, (span.end - span.start) * stride)?
+    rate_block(bytes, rec.pcm, bank, span.start, start, count)
+}
