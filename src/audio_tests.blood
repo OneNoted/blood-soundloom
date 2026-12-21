@@ -91,3 +91,22 @@ test "trim bounds use frames or whole milliseconds" {
     let bad = try { edit_length(cut, 40, 4)?; false } catch { Invalid { .. } => true }
     assert bad
 }
+
+test "writing sampler loops retains mode, endpoint and count" {
+    let loops: Vec<SampleLoop> = [SampleLoop { start: 5, end: 27, kind: 1, plays: 4 }]
+    let body: Vec<u8> = []
+    write_loops(mut body, 48000, loops, 69, 0)
+    assert body.len() == 68 && body[0] == 's'
+    assert little_read(body, 20) == 69
+    let m = Markers {}
+    read_sampler(body[8..68], 32, mut m)?
+    assert m.loops[0].kind == 1 && m.loops[0].plays == 4 && m.loops[0].end == 27
+    assert m.root == 69
+}
+
+test "edited headers count trailing padding outside the data chunk" {
+    let fmt: Vec<u8> = [1,0,1,0,64,31,0,0,64,31,0,0,1,0,8,0]
+    let h = audio_header(fmt, 3, [], [], 60, 0)?
+    assert h.len() == 44 && little_read(h, 4) == 40
+    assert little_read(h, 40) == 3
+}

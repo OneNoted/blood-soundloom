@@ -10,6 +10,7 @@ copy struct Chunk {
 struct Recording {
     path: str,
     pcm: Pcm,
+    format: Vec<u8>,
     offset: u64,
     frames: u64,
     metadata: Vec<Chunk> = [],
@@ -76,7 +77,7 @@ pub fn recording(path: str) -> Recording needs { std.sys.Fs } fails { Invalid, s
     if format.len() == 0 || first == 0 { fail Invalid { why: "missing fmt or data" } }
     let pcm = pcm_format(format)?
     if bytes == 0 || bytes % pcm.stride != 0 { fail Invalid { why: "expected complete PCM frames" } }
-    Recording { path: path, pcm: pcm, offset: first, frames: bytes / pcm.stride, metadata: metadata }
+    Recording { path: path, pcm: pcm, format: format, offset: first, frames: bytes / pcm.stride, metadata: metadata }
 }
 
 fn describe_wav(rec: Recording) needs { std.sys.Stdio, std.sys.Fs } fails { Invalid, std.sys.IoError } {
