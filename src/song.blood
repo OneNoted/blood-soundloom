@@ -1,0 +1,39 @@
+namespace soundloom
+
+struct Track {
+    instrument: str,
+    gain: u64,
+    voice: Voice,
+}
+
+struct Song {
+    bpm: u64 = 0,
+    tracks: Vec<Track> = [],
+    ticks: u64 = 0,
+    notes: u64 = 0,
+}
+
+pub fn parse(text: str) -> Song fails { Invalid } {
+    let song = Song {}
+    for raw in text.split("\n") {
+        let line = raw.trim()
+        if line == "" || line.starts_with(";") { continue }
+        let head = line.split_once(" ") ?? fail Invalid { why: "incomplete line: $line" }
+        if song.bpm == 0 {
+            if head.before != "tempo" { fail Invalid { why: "expected tempo first" } }
+            song.bpm = number(head.after.trim(), 30, 300)?
+            continue
+        }
+        let kind = head.before
+        if kind != "triangle" && kind != "square" { fail Invalid { why: "unknown instrument $kind" } }
+        let body = head.after.trim().split_once(" ") ?? fail Invalid { why: "expected volume and notes" }
+        let gain = number(body.before, 0, 100)?
+        let voice = sequence(body.after)?
+        if voice.ticks == 0 { fail Invalid { why: "empty track" } }
+        if voice.ticks > song.ticks { song.ticks = voice.ticks }
+        song.notes += voice.notes.len()
+        song.tracks.push(Track { instrument: kind, gain: gain, voice: voice })
+    }
+    if song.notes == 0 { fail Invalid { why: "score needs at least one note" } }
+    song
+}

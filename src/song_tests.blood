@@ -1,0 +1,16 @@
+namespace soundloom
+
+test "parallel tracks end at the longest tail" {
+    let song = parse("tempo 120\ntriangle 55 C4+G4\n\nsquare 30 - G3 -\n")?
+    assert song.tracks.len() == 2
+    assert song.tracks[0].gain == 55
+    assert song.ticks == 72
+    assert song.notes == 3
+}
+
+test "invalid scores" {
+    for s in ["", "tempo 120", "tempo 0\nsquare 50 C4", "tempo 90\nbad 10 D4", "tempo 111\nsquare 101 A3", "tempo 123\nsquare 75"] {
+        let rejected = try { parse(s)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}
