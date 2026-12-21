@@ -1,0 +1,79 @@
+namespace soundloom
+
+struct ImportGrid {
+    rows: u64 = 0,
+    steps: u64 = 0,
+    held: [u64; 2048] = [0; 2048],
+    tags: [u64; 8] = [0; 8],
+    programs: [u8; 16] = [0; 16],
+    pans: [u8; 16] = [64; 16],
+    shortened: u64 = 0,
+    shifted: u64 = 0,
+}
+
+fn midi_voice(program: u8) -> u8 {
+    if program >= 8 && program < 16 { return 9 }
+    if program >= 16 && program < 24 { return 8 }
+    if program >= 32 && program < 40 { return 1 }
+    if program == 79 { return 7 }
+    if program == 80 { return 2 }
+    if program == 81 { return 4 }
+    if program >= 88 && program < 96 { return 10 }
+    5
+}
+
+fn grid_event(mut grid: ImportGrid, r: MidiReader, mut data: [u8], mut work: [u8]) -> u64 {
+    let channel = (r.status & 15).to_u64()
+    let status = r.status & 240
+    let index = 128 * channel + r.a.to_u64()
+    if status == 192 { grid.programs[channel] = r.a }
+    if status == 176 && r.a == 10 { grid.pans[channel] = r.b }
+    if status == 128 || (status == 144 && r.b == 0) {
+        let handle = grid.held[index]
+        if handle == 0 { return 0 }
+        let offset = handle % 8192
+        let tick = handle / 8192 - 1
+        let gate = ((r.tick - tick) * 400 + r.division / 2) / r.division
+        if gate > 100 {
+            gate = 100
+            grid.shortened += 1
+        }
+        if gate == 0 { gate = 1 }
+        work[offset + 2] = gate.to_u8()
+        grid.held[index] = 0
+        return 0
+    }
+    if status != 144 { return 0 }
+    let step = (r.tick * 4 + r.division / 2) / r.division
+    if step >= 256 { return 3 }
+    if step * r.division != r.tick * 4 { grid.shifted += 1 }
+    let voice = if channel == 9 { 6u8 } else { midi_voice(grid.programs[channel]) }
+    if !valid_key(voice, r.a) { return 4 }
+    let identity = if channel == 9 { 4096 + r.a.to_u64() } else { channel * 128 + grid.programs[channel].to_u64() }
+    let base = step / 16 * 512 + step % 16 * 4
+    let row = grid.rows
+    for i in 0..grid.rows {
+        if grid.tags[i] == identity && work[base + i * 64] == 0 {
+            row = i
+            break
+        }
+    }
+    if row >= 8 { return 5 }
+    if row == grid.rows {
+        grid.tags[row] = identity
+        grid.rows += 1
+        let offset = lane(row)
+        data[offset] = voice
+        data[offset + 1] = 35
+        data[offset + 2] = ((grid.pans[channel].to_u64() * 100 + 63) / 127).to_u8()
+        data[offset + 3] = r.a
+    }
+    let at = base + row * 64
+    work[at] = r.a
+    work[at + 1] = ((r.b.to_u64() * 100 + 63) / 127).to_u8()
+    work[at + 2] = 100
+    work[at + 3] = 1
+    grid.held[index] = (r.tick + 1) * 8192 + at
+    if step >= grid.steps { grid.steps = step + 1 }
+    0
+}
