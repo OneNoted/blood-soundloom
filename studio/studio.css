@@ -107,3 +107,4 @@ dialog::backdrop {background:#061418bb}
 #issue {color:#ffd07f}
 #apply {background:var(--ink);color:var(--base)}
 summary {cursor:pointer;color:var(--ink)}
+#hold {display:block;width:100%;margin-top:5px;padding:4px 7px;border-radius:4px;border:0;background:#374d58;color:white}

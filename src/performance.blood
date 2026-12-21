@@ -47,8 +47,10 @@ fn lane_events(data: [u8], selection: u64, row: u64, mut out: [u8], offset: u64)
             let velocity = gain * data[at + 1].to_u64() * 127 / 10000
             if velocity == 0 { velocity = 1 }
             let start = bar * 4800 + step * 300 + step % 2 * swing
-            let span = if step % 2 == 0 { 300 + swing } else { 300 - swing }
-            let repeat = data[at + 3].to_u64()
+            let mode = data[at + 3].to_u64()
+            let duration = sustain_steps(data, pattern, bar, row, step, mode, selection == 8)
+            let span = bar * 4800 + (step + duration) * 300 + (step + duration) % 2 * swing - start
+            let repeat = if mode > 4 { 1u64 } else { mode }
             for n in 0..repeat {
                 let on = start + span * n / repeat
                 let length = (start + span * (n + 1) / repeat - on) * data[at + 2].to_u64() / 100

@@ -44,7 +44,10 @@ fn write_row(data: [u8], pattern: u64, row: u64, mut out: [u8], at: u64) -> u64 
         pos = write_key(mut out, pos + 1, data[c])
         for i in 0..3 {
             let value = data[c + i + 1]
-            if value != defaults[i] {
+            if i == 2 && value > 4 {
+                out[pos] = '~'
+                pos = digits(mut out, pos + 1, value.to_u64() - 3)
+            } else if value != defaults[i] {
                 out[pos] = flags[i]
                 pos = digits(mut out, pos + 1, value.to_u64())
             }
@@ -101,10 +104,15 @@ fn read_row(line: [u8], mut data: [u8]) -> bool {
         let key = take_key(line, mut pos)
         let values: [u8; 3] = [90, 100, 1]
         for i in 0..3 {
-            if pos < line.len() && line[pos] == flags[i] {
+            if i == 2 && pos < line.len() && line[pos] == '~' {
+                pos += 1
+                let steps = take_number(line, mut pos)
+                if steps < 2 || steps > 252 { return false }
+                values[i] = (steps + 3).to_u8()
+            } else if pos < line.len() && line[pos] == flags[i] {
                 pos += 1
                 let value = take_number(line, mut pos)
-                if value > 100 { return false }
+                if value > 100 || (i == 2 && value > 4) { return false }
                 values[i] = value.to_u8()
             }
         }

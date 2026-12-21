@@ -26,17 +26,22 @@ fn master(value: i32, gain: i32) -> i32 {
 
 @export("playBar")
 pub fn play_bar(data: [u8], pattern: u64, bar: u64, rate: u64, mut out: [i32]) -> u64 {
-    place_bar(data, pattern, bar, rate, mut out, 0)
+    if !valid(data) || pattern >= 8 || bar >= 16 || rate < 8000 || rate > 48000 { return 0 }
+    let bpm = data[3].to_u64()
+    let frames = step_frame(bpm, 0, rate, bar * 16 + 16) - step_frame(bpm, 0, rate, bar * 16)
+    if out.len() < frames * 2 { return 0 }
+    for i in 0..(frames * 2) { out[i] = 0 }
+    place_bar(data, pattern, bar, rate, mut out, 0, false)
+    for i in 0..(frames * 2) { out[i] = master(out[i], data[5].to_i32()) }
+    frames
 }
 
-fn place_bar(data: [u8], pattern: u64, bar: u64, rate: u64, mut out: [i32], first: u64) -> u64 {
-    if !valid(data) || pattern >= 8 || bar >= 16 || rate < 8000 || rate > 48000 { return 0 }
+fn place_bar(data: [u8], pattern: u64, bar: u64, rate: u64, mut out: [i32], first: u64, playlist: bool) -> u64 {
     let bpm = data[3].to_u64()
     let swing = data[6].to_u64()
     let origin = step_frame(bpm, swing, rate, bar * 16)
     let frames = step_frame(bpm, swing, rate, bar * 16 + 16) - origin
     if out.len() < (first + frames) * 2 { return 0 }
-    for i in (first * 2)..((first + frames) * 2) { out[i] = 0 }
     for row in 0..8 {
         let base = lane(row)
         if data[base + 4] != 0 || data[base + 1] == 0 { continue }
@@ -47,8 +52,10 @@ fn place_bar(data: [u8], pattern: u64, bar: u64, rate: u64, mut out: [i32], firs
             let key = data[at].to_u64()
             if key == 0 { continue }
             let start = step_frame(bpm, swing, rate, bar * 16 + step) - origin
-            let span = step_frame(bpm, swing, rate, bar * 16 + step + 1) - origin - start
-            let repeat = data[at + 3].to_u64()
+            let mode = data[at + 3].to_u64()
+            let duration = sustain_steps(data, pattern, bar, row, step, mode, playlist)
+            let span = step_frame(bpm, swing, rate, bar * 16 + step + duration) - origin - start
+            let repeat = if mode > 4 { 1u64 } else { mode }
             let gain = data[base + 1].to_i64() * data[at + 1].to_i64()
             for n in 0..repeat {
                 let offset = n * span / repeat
@@ -57,6 +64,19 @@ fn place_bar(data: [u8], pattern: u64, bar: u64, rate: u64, mut out: [i32], firs
             }
         }
     }
-    for i in (first * 2)..((first + frames) * 2) { out[i] = master(out[i], data[5].to_i32()) }
     frames
+}
+
+fn sustain_steps(data: [u8], pattern: u64, bar: u64, row: u64, step: u64, mode: u64, playlist: bool) -> u64 {
+    if mode <= 4 { return 1 }
+    let requested = mode - 3
+    for i in 1..requested {
+        let next = bar + (step + i) / 16
+        if playlist {
+            if next >= data[4].to_u64() { return i }
+        } else if next != bar { return i }
+        let p = if playlist { data[16 + next].to_u64() } else { pattern }
+        if data[cell(p, row, (step + i) % 16)] != 0 { return i }
+    }
+    requested
 }

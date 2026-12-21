@@ -49,6 +49,8 @@ async function checkStudio() {
   click("append")
   expect(document.querySelectorAll("#bars button").length === 2, "Playlist")
   change("hits", 3)
+  change("hold", 4)
+  expect(document.getElementById("hold").value==="4","Hold failed")
   change("velocity", 70)
   click("text")
   const input = document.getElementById("code")

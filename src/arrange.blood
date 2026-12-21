@@ -12,13 +12,15 @@ pub fn arrange(data: [u8], selection: u64, rate: u64, mut pcm: [i32], mut dry: [
     let frames = loop_frames(data, selection, rate)
     if frames == 0 || pcm.len() != 2 * frames || dry.len() < pcm.len() { return false }
     let bars = if selection == 8 { data[4].to_u64() } else { 1u64 }
+    for i in 0..pcm.len() { pcm[i] = 0 }
     let offset = 0u64
     for bar in 0..bars {
         let pattern = if selection == 8 { data[16 + bar].to_u64() } else { selection }
-        let count = place_bar(data, pattern, bar, rate, mut pcm, offset)
+        let count = place_bar(data, pattern, bar, rate, mut pcm, offset, selection == 8)
         if count == 0 { return false }
         offset += count
     }
+    for i in 0..pcm.len() { pcm[i] = master(pcm[i], data[5].to_i32()) }
     effects(data, rate, mut pcm, mut dry)
 }
 

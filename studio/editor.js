@@ -106,6 +106,14 @@ function configure() {
   control("detail","velocity","Velocity",[1,100],n => changeNote(1,n))
   control("detail","gate","Gate",[1,100],n => changeNote(2,n))
   control("detail","hits","Hits",[1,4],n => changeNote(3,n))
+  control("detail","hold","Hold steps",[1,252],()=>{})
+  $("hold").type="number"
+  $("hold").onchange = () => {
+    const n = Number($("hold").value)
+    if (Number.isInteger(n) && n>=1 && n<=252) changeNote(3,n===1 ? 1 : n+3)
+    else controls()
+  }
+  $("holdValue").hidden = true
   control("generator","pulses","Notes",[1,16],()=>{})
   control("generator","phase","Start",[1,16],()=>{})
   control("generator","scale","Scale",{0:"One key",1:"Major",2:"Minor",3:"Minor pentatonic"},()=>{})
@@ -124,7 +132,10 @@ function controls() {
   show("gain",data[base()+1])
   show("pan",data[base()+2])
   show("index",step + 1)
-  ;["pitch","velocity","gate","hits"].forEach((id,i)=>show(id,data[at()+i]))
+  ;["pitch","velocity","gate"].forEach((id,i)=>show(id,data[at()+i]))
+  const mode = data[at()+3]
+  show("hits",mode > 4 ? 1 : mode)
+  show("hold",mode > 4 ? mode - 3 : 1)
   $("toggle").textContent = data[at()] ? "Remove" : "Add"
   $("scale").disabled = $("up").disabled = $("down").disabled = kit()
   $("undo").disabled = !historyBack.length
@@ -204,7 +215,8 @@ function paint() {
       pad.classList.toggle("beat",i%4===0)
       pad.setAttribute("aria-pressed",!!key)
       pad.setAttribute("aria-label","Lane "+(r+1)+", step "+(i+1)+", "+(notes[key]||"rest"))
-      pad.dataset.hits=key ? "•".repeat(data[idx+3]) : ""
+      const value = data[idx+3]
+      pad.dataset.hits = key ? (value > 4 ? "↔" + (value - 3) : "•".repeat(value)) : ""
       pad.style.setProperty("--vel",data[idx+1]+"%")
     }
   }

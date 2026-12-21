@@ -4,7 +4,7 @@ namespace soundloom
 pub fn note_edit(mut data: [u8], pattern: u64, row: u64, step: u64, key: u8, velocity: u8, gate: u8, repeat: u8) -> bool {
     if data.len() != project_size() || pattern >= 8 || row >= 8 || step >= 16 { return false }
     if key != 0 && !valid_key(data[lane(row)], key) { return false }
-    if gate < 1 || gate > 100 || velocity < 1 || velocity > 100 || repeat < 1 || repeat > 4 { return false }
+    if gate < 1 || gate > 100 || velocity < 1 || velocity > 100 || repeat < 1 { return false }
     let i = cell(pattern, row, step)
     data[i] = key
     data[i + 1] = velocity

@@ -190,3 +190,5 @@ mise run run -- unpack low-tide.slp edit.slt
 2. `>ABCD` plays four bars in sequence. Letters A through H select stored patterns.
 3. The next eight lines give lane number, voice, volume, pan, default key, mute (0 or 1), attack, decay, sustain and release. Voice IDs from 1 to 10 select triangle, square, pulse, saw, pluck, drums, sine, organ, bell and pad in order.
 4. Each remaining line names a pattern and lane, such as `A4`, followed by sixteen steps. Dots denote rests. `F#4!80:75*2` plays F-sharp twice at velocity 80 with each gate held for 75 percent. Omit suffixes for velocity 90, gate 100 and one hit. Omitted rows are blank.
+
+Use `G4~4` or set **Hold steps** to 4 to sustain a single note for one beat. Holds range from 2 to 252 steps. They cross playlist bar boundaries until the next attack on that lane or the end of playback. Gate scales the resulting duration. Holds and repeated hits are mutually exclusive.
