@@ -8,47 +8,60 @@ copy struct Pcm {
     stride: u64,
 }
 
-fn little16(bytes: Vec<u8>, offset: u64) -> u64 {
+fn little16(bytes: [u8], offset: u64) -> u64 {
     bytes[offset].to_u64() + bytes[offset + 1].to_u64() * 256
 }
 
-fn pcm_format(fmt: Vec<u8>) -> Pcm fails { Invalid } {
-    if fmt.len() < 16 { fail Invalid { why: "truncated fmt chunk" } }
+fn pcm_status(fmt: [u8]) -> u64 {
+    if fmt.len() < 16 { return 1 }
     let code = little16(fmt, 0)
     let channels = little16(fmt, 2)
     let rate = little_read(fmt, 4)
     let stride = little16(fmt, 12)
     let bits = little16(fmt, 14)
-    if channels != 1 && channels != 2 { fail Invalid { why: "expected mono or stereo WAV" } }
-    if rate < 8000 || rate > 192000 { fail Invalid { why: "unsupported sample rate $rate" } }
-    if bits != 8 && bits != 16 && bits != 24 && bits != 32 {
-        fail Invalid { why: "unsupported sample width $bits" }
-    }
-    if stride != channels * bits / 8 || little_read(fmt, 8) != stride * rate {
-        fail Invalid { why: "invalid PCM frame stride or byte rate" }
-    }
-    let precision = bits
-    if code == 65534 {
-        if fmt.len() < 40 || little16(fmt, 16) < 22 || little16(fmt, 16) + 18 > fmt.len() {
-            fail Invalid { why: "truncated extensible WAV header" }
-        }
-        let pcm: Vec<u8> = [1,0,0,0,0,0,16,0,128,0,0,170,0,56,155,113]
-        for i in 0..16 {
-            if fmt[24 + i] != pcm[i] { fail Invalid { why: "expected extensible PCM" } }
-        }
-        let mask = little_read(fmt, 20)
-        if mask != 0 && !((channels == 1 && mask == 4) || (channels == 2 && mask == 3)) {
-            fail Invalid { why: "unsupported speaker positions" }
-        }
-        precision = little16(fmt, 18)
-        if precision == 0 || precision > bits { fail Invalid { why: "invalid valid-bit count" } }
-    } else if code != 1 {
-        fail Invalid { why: "expected integer PCM, found WAV format $code" }
-    }
-    Pcm { rate: rate, channels: channels, bits: bits, precision: precision, stride: stride }
+    if channels != 1 && channels != 2 { return 2 }
+    if rate < 8000 || rate > 192000 { return 3 }
+    if bits != 8 && bits != 16 && bits != 24 && bits != 32 { return 4 }
+    if stride != channels * bits / 8 || little_read(fmt, 8) != stride * rate { return 5 }
+    if code == 1 { return 0 }
+    if code != 65534 { return 6 }
+    if fmt.len() < 40 || little16(fmt, 16) < 22 || little16(fmt, 16) + 18 > fmt.len() { return 7 }
+    let pcm: [u8; 16] = [1,0,0,0,0,0,16,0,128,0,0,170,0,56,155,113]
+    for i in 0..16 { if fmt[24 + i] != pcm[i] { return 8 } }
+    let mask = little_read(fmt, 20)
+    if mask != 0 && !((channels == 1 && mask == 4) || (channels == 2 && mask == 3)) { return 9 }
+    let precision = little16(fmt, 18)
+    if precision == 0 || precision > bits { return 10 }
+    0
 }
 
-fn decode_pcm(bytes: Vec<u8>, offset: u64, bits: u64) -> i64 {
+fn pcm_layout(fmt: [u8]) -> Pcm {
+    let bits = little16(fmt, 14)
+    let precision = if little16(fmt, 0) == 65534 { little16(fmt, 18) } else { bits }
+    Pcm {
+        rate: little_read(fmt, 4), channels: little16(fmt, 2), bits: bits,
+        precision: precision, stride: little16(fmt, 12),
+    }
+}
+
+fn pcm_format(fmt: Vec<u8>) -> Pcm fails { Invalid } {
+    let status = pcm_status(fmt.view_of())
+    if status != 0 {
+        if status == 3 { fail Invalid { why: "unsupported sample rate ${little_read(fmt, 4)}" } }
+        if status == 4 { fail Invalid { why: "unsupported sample width ${little16(fmt, 14)}" } }
+        if status == 6 { fail Invalid { why: "expected integer PCM, found WAV format ${little16(fmt, 0)}" } }
+        let errors: Vec<str> = [
+            "", "truncated fmt chunk", "expected mono or stereo WAV", "unsupported sample rate",
+            "unsupported sample width", "invalid PCM frame stride or byte rate", "expected integer PCM",
+            "truncated extensible WAV header", "expected extensible PCM", "unsupported speaker positions",
+            "invalid valid-bit count",
+        ]
+        fail Invalid { why: errors[status] }
+    }
+    pcm_layout(fmt.view_of())
+}
+
+fn decode_pcm(bytes: [u8], offset: u64, bits: u64) -> i64 {
     if bits == 8 { return (bytes[offset].to_i64() - 128) * 16777216 }
     let raw = little16(bytes, offset)
     if bits >= 24 { raw += bytes[offset + 2].to_u64() << 16 }
