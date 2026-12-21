@@ -16,7 +16,6 @@ fn finish_track(mut out: Vec<u8>, ticks: u64) {
 
 fn midi_events(track: Track, channel: u8) -> Vec<u8> {
     let out: Vec<u8> = []
-    let velocity = (track.gain * 127 / 100).to_u8()
     let cursor = 0u64
     let notes = track.voice.notes
     let first = 0u64
@@ -29,7 +28,9 @@ fn midi_events(track: Track, channel: u8) -> Vec<u8> {
             cursor = start
             out.push(144u8 + channel)
             out.push(notes[next].key.to_u8())
-            out.push(velocity)
+            let velocity = track.gain * notes[next].velocity * 127 / 10000
+            if velocity == 0 && track.gain != 0 { velocity = 1 }
+            out.push(velocity.to_u8())
             next += 1
         }
         for i in first..next {

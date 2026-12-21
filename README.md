@@ -61,3 +61,5 @@ triangle 24 E2:48 A2:48
 A score can have 64 tracks, 65,536 notes and 1,000,000 ticks. Stored patterns share another 65,536 notes.
 
 Transpose a pattern by appending a semitone interval. For example, `@call^7` moves up a perfect fifth and `@call^-12` drops an octave.
+
+Event velocity scales the track volume. Use `A4:12!40` for a half-beat at 40% of the current level. The range is 1 to 100. Omit it for full volume.

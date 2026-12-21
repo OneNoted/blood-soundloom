@@ -24,13 +24,14 @@ pub fn render(song: Song, rate: u64) -> Vec<i64> fails { Invalid } {
             let start = frame(note.start, song.bpm, rate)
             let end = frame(note.end, song.bpm, rate)
             let hz = frequency(note.key)
+            let level = (track.gain * note.velocity).to_i64()
             for i in start..end {
                 let phase = (i - start) * hz * 65536 / (rate * 1000) % 65536
                 let sample = oscillator(track.instrument, phase)
                 if track.instrument == "pluck" {
                     sample = sample * rate.to_i64() / (rate + 16 * (i - start)).to_i64()
                 }
-                mix[i] += sample * track.gain.to_i64() * envelope(i - start, end - start, rate) / 100000
+                mix[i] += sample * level * envelope(i - start, end - start, rate) / 10000000
             }
         }
     }

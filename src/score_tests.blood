@@ -38,3 +38,15 @@ test "phrase repeats include rests and chord timing" {
         assert rejected
     }
 }
+
+test "velocity scales rendered notes and MIDI messages" {
+    let song = parse("tempo 120\nsquare 50 A4:3!40 A4:3")?
+    let pcm = render(song, 8000)?
+    assert pcm[40] == 6553 && pcm[540] == 16383
+    let events = midi_events(song.tracks[0], 0)
+    assert events[3] == 25 && events[11] == 63
+    for bad in ["A4!0", "-!80", "A4!90!80", "G3!101"] {
+        let rejected = try { sequence(bad)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}

@@ -4,6 +4,7 @@ struct Invalid { why: str }
 
 copy struct Note {
     key: u64,
+    velocity: u64 = 100,
     start: u64,
     end: u64,
 }
@@ -88,7 +89,11 @@ fn expand(line: str, patterns: Vec<Pattern>) -> Voice fails { Invalid } {
             origin = v.ticks
             continue
         }
-        let parts = token.split(":")
+        let dynamic = token.split("!")
+        if dynamic.len() > 2 { fail Invalid { why: "bad velocity in $token" } }
+        let velocity = if dynamic.len() == 2 { number(dynamic[1], 1, 100)? } else { 100u64 }
+        let parts = dynamic[0].split(":")
+        if parts[0] == "-" && dynamic.len() > 1 { fail Invalid { why: "rest with velocity" } }
         if parts.len() > 2 { fail Invalid { why: "bad duration in $token" } }
         let length = if parts.len() == 2 { number(parts[1], 1, 960)? } else { 24u64 }
         let end = v.ticks + length
@@ -101,7 +106,7 @@ fn expand(line: str, patterns: Vec<Pattern>) -> Voice fails { Invalid } {
                 if key == 0 { fail Invalid { why: "unknown pitch in $token" } }
                 if keys.contains(key) { fail Invalid { why: "duplicate pitch in $token" } }
                 keys.push(key)
-                v.notes.push(Note { key: key, start: v.ticks, end: end })
+                v.notes.push(Note { key: key, velocity: velocity, start: v.ticks, end: end })
             }
         }
         budget(v.notes.len(), end)?
