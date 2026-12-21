@@ -4,24 +4,25 @@ Write a score in a text file and render it to audio with a Blood synthesizer.
 
 ## Build
 
-Run `sh tools/bootstrap.sh` to build the pinned [Transfusion](https://github.com/AfkaraLP/transfusion) interpreter. You need Git, Cargo and Rust with the 2024 edition on Linux.
+Use [mise](https://mise.jdx.dev/) and Git on Linux. The first install builds the pinned [Transfusion](https://github.com/AfkaraLP/transfusion) interpreter with Rust.
 
 ```sh
-.tools/blood check
-.tools/blood test
-.tools/blood run -- --help
+mise trust
+mise install
+mise run test
+mise run run -- --help
 ```
 
 ## First render
 
 ```sh
-.tools/blood run -- inspect examples/lantern.loom
-.tools/blood run -- render examples/lantern.loom lantern.wav
-.tools/blood run -- midi examples/lantern.loom lantern.mid
-.tools/blood run -- pitch Db4
+mise run run -- inspect examples/lantern.loom
+mise run run -- render examples/lantern.loom lantern.wav
+mise run run -- midi examples/lantern.loom lantern.mid
+mise run run -- pitch Db4
 ```
 
-Choose a new output path each time. The interpreter checks for an existing file before writing. Run `python3 tools/verify.py` from the repository root for an independent check of PCM tuning, silence, levels, example renders and MIDI bytes.
+Choose a new output path each time. The interpreter checks for an existing file before writing. Run `mise run oracle` from the repository root for an independent check of PCM tuning, silence, levels, example renders and MIDI bytes.
 
 ## Score
 

@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 def run(*args, expected=0):
-    result = subprocess.run([".tools/blood", "run", "--", *args], capture_output=True)
+    result = subprocess.run(["transfusion", "run", "--", *args], capture_output=True)
     assert result.returncode == expected, result
     return result.stdout
 
