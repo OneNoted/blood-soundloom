@@ -9,16 +9,18 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         return 0u8
     }
     let output = std.sys.Env.arg(2) ?? ""
-    if (cmd == "render" || cmd == "midi") && output != "" && std.sys.Env.arg(3) is std.Option.None {
+    if (cmd == "render" || cmd == "midi" || cmd == "mix") && output != "" && std.sys.Env.arg(3) is std.Option.None {
         if std.sys.Fs.exists(output)? { fail Invalid { why: "choose a new output file" } }
+        if cmd == "mix" {
+            if std.sys.Fs.stat(name)?.len != project_size() { fail Invalid { why: "invalid project length" } }
+            let project = std.sys.Fs.read(name)?
+            save(output, studio_mix(project.view_of())?)?
+            return 0u8
+        }
         let song = parse(std.sys.Fs.read_text(name)?)?
         if cmd == "midi" {
             let bytes = midi(song)?
-            let fd = std.sys.Fs.open(output, .CreateNew)?
-            try { std.sys.Fs.write_all(fd, bytes.view_of())? } catch {
-                e => { let _ = try std.sys.Fs.close(move fd); fail e },
-            }
-            std.sys.Fs.close(move fd)?
+            save(output, bytes)?
             return 0u8
         }
         stream(song, song.rate, output)?
@@ -29,7 +31,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         std.sys.Stdio.println("${song.bpm} bpm, ${song.tracks.len()} tracks, ${song.notes} notes, ${position(song, song.ticks, 1000)} ms, ${song.rate} Hz")
         return 0u8
     }
-    std.sys.Stdio.eprintln("usage: soundloom pitch NOTE | inspect SCORE | render SCORE OUTPUT.wav | midi SCORE OUTPUT.mid")
+    std.sys.Stdio.eprintln("usage: soundloom pitch NOTE | inspect SCORE | render SCORE OUTPUT.wav | midi SCORE OUTPUT.mid | mix PROJECT.slp OUTPUT.wav")
     if cmd == "--help" { 0u8 } else { 2u8 }
 }
 
@@ -41,4 +43,12 @@ pub fn main() -> u8 {
             std.Malformed { at } => { std.sys.Stdio.eprintln("invalid text at $at"); 1u8 },
         }
     }
+}
+
+fn save(output: str, bytes: Vec<u8>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(output, .CreateNew)?
+    try { std.sys.Fs.write_all(fd, bytes.view_of())? } catch {
+        e => { let _ = try std.sys.Fs.close(move fd); fail e },
+    }
+    std.sys.Fs.close(move fd)?
 }

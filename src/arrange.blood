@@ -21,3 +21,14 @@ pub fn arrange(data: [u8], selection: u64, rate: u64, mut pcm: [i32], mut dry: [
     }
     effects(data, rate, mut pcm, mut dry)
 }
+
+pub fn studio_mix(data: [u8]) -> Vec<u8> fails { Invalid } {
+    let frames = loop_frames(data, 8, 24000)
+    if frames == 0 { fail Invalid { why: "invalid Studio project" } }
+    let pcm = Vec.filled(frames * 2, 0i32)
+    let dry = Vec.filled(frames * 2, 0i32)
+    if !arrange(data, 8, 24000, mut pcm, mut dry) { fail Invalid { why: "cannot mix project" } }
+    let bytes = Vec.filled(44 + frames * 4, 0u8)
+    if !loop_wave(pcm.view_of(), 24000, mut bytes) { fail Invalid { why: "cannot encode loop" } }
+    bytes
+}

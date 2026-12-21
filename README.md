@@ -77,3 +77,5 @@ Write `at 96 88` on a separate line to change to 88 BPM at tick 96. Enter change
 ## Drum kit
 
 Use a single `drums` track for percussion. It exports on MIDI channel 10. C2 is kick, D2 snare, D#2 clap, F#2 closed hat, A2 low tom and A#2 open hat. Duration gates the sound and velocity sets its level. Combine hits like `C2+F#2:12`. See [Afterglow](examples/afterglow.loom) for a stereo arrangement with a drum fill, transposed patterns and tempo changes.
+
+Mix a saved Studio project with `mise run run -- mix project.slp output.wav`. This renders the playlist in stereo at 24 kHz with the same effects as Studio.

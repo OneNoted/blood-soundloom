@@ -117,3 +117,9 @@ test "loop WAV writer agrees with stream header" {
     assert wave[50] == 255 && wave[51] == 255
     assert !loop_wave(samples, 4000, mut wave)
 }
+
+test "invalid projects cannot reach the mixer" {
+    let bad: [u8; 3] = [83, 76, 1]
+    let rejected = try { studio_mix(bad)?; false } catch { Invalid { .. } => true }
+    assert rejected
+}
