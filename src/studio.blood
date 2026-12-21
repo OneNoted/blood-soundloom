@@ -58,6 +58,8 @@ pub fn valid(data: [u8]) -> bool {
     for row in 0..8 {
         let base = lane(row)
         let kind = data[base]
+        let attenuation = data[base + 6].to_u64() / 16 + (data[base + 7].to_u64() & 7) * 16
+        if attenuation > 100 { return false }
         if kind < 1 || kind > 10 || !valid_key(kind, data[base + 3]) { return false }
         if data[base + 1] > 100 || data[base + 2] > 100 || data[base + 4] > 1 { return false }
         for pattern in 0..8 {

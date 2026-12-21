@@ -76,7 +76,18 @@ function toggle() {
   changeNote(0, data[at()] ? 0 : data[base() + 3])
 }
 
+const sliders = ["attack", "decay", "sustain", "release"]
+
 function configure() {
+  const shapeRanges = [[4,128],[0,508],[0,100],[4,128]]
+  sliders.forEach((id, i) => {
+    control("shape", id, ["Attack", "Decay", "Sustain", "Release"][i], shapeRanges[i], () => {
+      const values = sliders.map(name => BigInt($(name).value))
+      edit(() => call("setShape", BigInt(row), ...values))
+    })
+    $(id).step = i === 2 ? 1 : 4
+  })
+
   for (const [id,label,offset,low,high] of [
     ["bpm","BPM",3,60,220],["swing","Swing",6,0,40],["volume","Master",5,0,100],
     ["delay","Echo",7,0,100],["time","Echo steps",8,1,8],["tone","Darken",9,0,100],["drive","Drive",10,0,100]
@@ -103,6 +114,8 @@ function configure() {
 }
 
 function controls() {
+  sliders.forEach((id, i) => show(id, Number(call("shapeControl", BigInt(row), BigInt(i)))))
+
   for (const [id,n] of Object.entries({bpm:3,volume:5,swing:6,delay:7,time:8,tone:9,drive:10})) show(id,data[n])
   choices($("root"),kit() ? drums : pitches)
   choices($("pitch"),{0:"Rest",...(kit() ? drums : pitches)})
@@ -270,7 +283,7 @@ function bind(){
   $("help").onclick=()=>document.querySelector("dialog").showModal()
   $("mode").onchange=()=>refresh()
   $("play").onclick=play
-  $("listen").onclick=()=>audition(data[base()],data[at()]||data[base()+3])
+  $("listen").onclick=()=>audition(row,data[at()]||data[base()+3])
   $("toggle").onclick=toggle
   $("demo").onclick=()=>newProject("starter")
   $("empty").onclick=()=>newProject("reset")

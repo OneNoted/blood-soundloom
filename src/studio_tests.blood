@@ -190,3 +190,18 @@ test "Studio exports one conductor and eight parallel tracks" {
     assert pos == used
     assert perform(a, 0, mut out) < used
 }
+
+test "Studio envelope data roundtrips without shifting cells" {
+    let a: [u8; 4192] = [0; 4192]
+    assert starter(mut a)
+    let default_shape = lane_shape(a, 3)
+    assert default_shape.attack == 4 && default_shape.release == 4
+    assert default_shape.sustain == 100 && default_shape.decay == 0
+    assert set_shape(mut a, 3, 32, 500, 33, 72)
+    let custom = lane_shape(a, 3)
+    assert custom.attack == 32 && custom.release == 72
+    assert custom.sustain == 33 && custom.decay == 500
+    assert a[cell(0, 3, 0)] == 38 && valid(a)
+    assert !set_shape(mut a, 3, 31, 500, 33, 72)
+    assert lane_shape(a, 3).attack == 32
+}

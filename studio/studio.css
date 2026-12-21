@@ -53,7 +53,7 @@ canvas {background:var(--base); width:120px; min-width:70px; flex:1; height:56px
 .pad.chosen {outline:2px solid white;outline-offset:1px}
 .pad.muted {opacity:.46}
 .playing {background:white!important;color:#182e30!important;border-radius:4px}
-.controls {display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:10px;margin-top:12px}
+.controls {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:12px}
 .controls>div {display:flex;flex-direction:column;gap:10px;background:var(--surface);padding:13px 15px;border-radius:10px;min-width:0}
 #channel h2,#detail h2 {color:var(--lane)}
 .fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 15px}
@@ -67,7 +67,7 @@ input[type=range] {display:block;width:100%;accent-color:var(--lane);margin:7px 
 footer {justify-content:space-between;padding:15px 3px}
 dialog {width:min(90%,560px);background:#263e49;border:0;border-radius:12px;padding:24px;line-height:1.55}
 dialog::backdrop {background:#061418bb}
-@media(max-width:1100px){
+@media(max-width:1210px){
   .deck,header {flex-wrap:wrap}
   #clock {order:1;width:100%}
   #clock label {flex:1}

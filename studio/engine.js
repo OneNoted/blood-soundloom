@@ -77,11 +77,11 @@ function transport(samples) {
   started = context.currentTime - source.buffer.duration * fraction
 }
 
-function audition(kind, key) {
-  const count = rate / 4
-  if (wasm.audition(scratch, count, BigInt(kind), BigInt(key), BigInt(rate))) {
+function audition(row, key) {
+  const count = rate / 2
+  if (call("preview", BigInt(row), key, BigInt(rate), scratch, count)) {
     const preview = new Int32Array(wasm.memory.buffer, scratch, count)
-    playSamples(preview.map(value => value / 4), 1, 0, false)
+    playSamples(preview, 1, 0, false)
   }
 }
 

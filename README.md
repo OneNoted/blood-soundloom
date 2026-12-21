@@ -144,3 +144,5 @@ silk:17 24@45 D3+F3+A3:48 C3+E3+G3:48
 ```
 
 A patch gives a built-in voice its own envelope. Attack and release take 1 through 10,000 ms. Decay takes 0 through 10,000 ms. Sustain sets the level after decay from 0 to 100 percent. All stages fit inside each note. When they would exceed the gate length, the renderer shortens them proportionally. Patches affect audio. Use a MIDI program after the patch name to choose a sound for MIDI export.
+
+In Studio the **Envelope** section applies to one lane across all patterns. Attack and release range from 4 to 128 ms, decay from 0 to 508 ms, in 4 ms steps. Listen previews half a second at reduced level. Existing projects open with their original four-millisecond fades.
