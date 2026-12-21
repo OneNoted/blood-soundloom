@@ -14,3 +14,10 @@ test "invalid scores" {
         assert rejected
     }
 }
+
+test "score errors point to physical lines" {
+    let why = try { parse("; title\n\ntempo 98\nsaw 22 A4\npluck 24 G4 H6")?; "" } catch {
+        Invalid { why } => why
+    }
+    assert why == "line 5: unknown pitch in H6"
+}
