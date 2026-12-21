@@ -42,3 +42,5 @@ Each line after the tempo starts a parallel track at beat zero. Use spaces as se
 The longest track sets the duration, including trailing rests. The mixer sums voices with short attack and release ramps and clips at signed 16-bit limits. Output is mono PCM at 16 kHz, capped at 1,920,000 frames (two minutes). The oscillators can alias at high pitches.
 
 MIDI export writes format 1 with a tempo track and up to 15 melodic channels. Track volume controls note velocity. Assign instruments in your sequencer.
+
+A marker such as `x3` plays the preceding phrase three times total. It starts at the beginning of the track or just after the previous repeat marker. Counts run from 2 through 32.

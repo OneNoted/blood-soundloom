@@ -25,8 +25,28 @@ fn number(text: str, low: u64, high: u64) -> u64 fails { Invalid } {
 
 pub fn sequence(line: str) -> Voice fails { Invalid } {
     let v = Voice {}
+    let first = 0u64
+    let origin = 0u64
     for token in line.split(" ") {
         if token == "" || token == "|" { continue }
+        if token.starts_with("x") {
+            let count = number(token[1..token.len()], 2, 32)?
+            let span = v.ticks - origin
+            if span == 0 { fail Invalid { why: "empty phrase before $token" } }
+            let limit = v.notes.len()
+            for pass in 1..count {
+                for i in first..limit {
+                    let note = v.notes[i]
+                    note.start += span * pass
+                    note.end += span * pass
+                    v.notes.push(note)
+                }
+                v.ticks += span
+            }
+            first = v.notes.len()
+            origin = v.ticks
+            continue
+        }
         let parts = token.split(":")
         if parts.len() > 2 { fail Invalid { why: "bad duration in $token" } }
         let length = if parts.len() == 2 { number(parts[1], 1, 960)? } else { 24u64 }

@@ -26,3 +26,15 @@ test "chords advance only once" {
         assert rejected
     }
 }
+
+test "phrase repeats include rests and chord timing" {
+    let v = sequence("C4+E4:4 -:2 x3 D4 x2")?
+    assert v.notes.len() == 8
+    assert v.notes[0].start == 0
+    assert v.notes[4].start == 12
+    assert v.notes[7].start == 42 && v.ticks == 66
+    for s in ["x2", "A4 x1", "C4 x33", "A4 x2 x2"] {
+        let rejected = try { sequence(s)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}
