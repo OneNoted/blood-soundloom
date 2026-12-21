@@ -37,3 +37,29 @@ test "reject inconsistent loop coordinates and reserved data" {
     put_word(mut bytes, 20, 99)
     assert !valid_kit(bytes.view_of())
 }
+
+test "insert, replace and delete PCM in a packed bank" {
+    let source = example_kit(5, 120)
+    source[148] = 123
+    let out = Vec.filled(442, 0u8)
+    let pcm: Vec<u8> = [1,2,3,4,5,6]
+    assert replace_sample(source.view_of(), 2, pcm.view_of(), 45, mut out) == 442
+    assert valid_kit(out.view_of())
+    assert out[52] == 45 && out[76] == 1 && out[81] == 6 && out[154] == 123
+    let restored = Vec.filled(436, 0u8)
+    assert replace_sample(out.view_of(), 2, pcm[0..0], 0, mut restored) == 436
+    assert restored == source
+    assert replace_sample(source.view_of(), 0, pcm.view_of(), 45, mut restored) == 0
+    assert restored == source
+}
+
+test "trim and loop edits are atomic and retain the original audio" {
+    let kit = example_kit(1, 200)
+    let before = kit
+    assert !sample_edit(mut kit, 1, 57, 2, 1, 10, 190, 0, 110)
+    assert kit == before
+    assert sample_edit(mut kit, 1, 57, 2, 1, 10, 190, 30, 110)
+    assert kit[28] == 57 && kit[29] == 2 && kit[30] == 1
+    assert little_read(kit, 32) == 200 && little_read(kit, 44) == 30
+    assert valid_kit(kit.view_of())
+}

@@ -1,0 +1,54 @@
+namespace soundloom
+
+fn slot_header(mut bytes: [u8], pos: u64, root: u8, mode: u8, reverse: u8, count: u64, first: u64, end: u64, begin_loop: u64, end_loop: u64) {
+    bytes[pos] = root
+    bytes[pos + 1] = mode
+    bytes[pos + 2] = reverse
+    bytes[pos + 3] = 0
+    put_word(mut bytes, pos + 4, count)
+    put_word(mut bytes, pos + 8, first)
+    put_word(mut bytes, pos + 12, end)
+    put_word(mut bytes, pos + 16, begin_loop)
+    put_word(mut bytes, pos + 20, end_loop)
+}
+
+@export("sampleEdit")
+pub fn sample_edit(mut kit: [u8], row: u64, root: u8, mode: u8, reverse: u8, first: u64, end: u64, begin_loop: u64, end_loop: u64) -> bool {
+    let pos = sample_slot(kit, row)
+    if pos == 0 { return false }
+    let count = little_read(kit, pos + 4)
+    if !playable(count, root, mode, reverse, first, end, begin_loop, end_loop) { return false }
+    slot_header(mut kit, pos, root, mode, reverse, count, first, end, begin_loop, end_loop)
+    true
+}
+
+@export("replaceSample")
+pub fn replace_sample(kit: [u8], row: u64, pcm: [u8], root: u8, mut out: [u8]) -> u64 {
+    if row >= 8 || pcm.len() % 2 != 0 || pcm.len() > 240000 { return 0 }
+    if pcm.len() > 0 && (root < 12 || root > 107) { return 0 }
+    let count = pcm.len() / 2
+    let pos = 4 + row * 24
+    let size = 196 + pcm.len()
+    if kit.len() == 0 {
+        if out.len() < size { return 0 }
+        out[0] = 83
+        out[1] = 76
+        out[2] = 75
+        out[3] = 1
+        for i in 4..pos { out[i] = 0 }
+        for i in (pos + 24 + pcm.len())..size { out[i] = 0 }
+    } else {
+        if !valid_kit(kit) { return 0 }
+        pos = slot(kit, row)
+        let next = slot(kit, row + 1)
+        size = kit.len() - (next - pos) + 24 + pcm.len()
+        if out.len() < size { return 0 }
+        for i in 0..pos { out[i] = kit[i] }
+        let dest = pos + 24 + pcm.len()
+        for i in next..kit.len() { out[dest + i - next] = kit[i] }
+    }
+    let note = if count == 0 { 0u8 } else { root }
+    slot_header(mut out, pos, note, 0, 0, count, 0, count, 0, count)
+    for i in 0..pcm.len() { out[pos + 24 + i] = pcm[i] }
+    size
+}
