@@ -163,3 +163,5 @@ In MIDI, volume uses expression controller 11 and balance uses controller 10. Th
 ## Check levels
 
 Try `mise run run -- meter examples/icehouse.loom` on [Icehouse](examples/icehouse.loom), a five-part arrangement using custom envelopes and moving pan positions. The meter reports each channel separately. Peak is the largest absolute sample before clipping. RMS and DC offset use the signed 16-bit samples you would hear. A nonzero clip count means the sum exceeded that range. Turn down the loudest tracks before exporting.
+
+Use `mise run run -- normalize examples/chime.loom 90 balanced.wav` for two-pass peak normalization. Both channels receive the same gain before clipping. The target is 1 through 100 percent of 32,767. This changes peak level, not perceived loudness or dynamic range.

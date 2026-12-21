@@ -107,3 +107,8 @@ with tempfile.TemporaryDirectory() as directory:
     rms = math.isqrt(sum(x * x for x in chime) // len(chime))
     bias = int(sum(chime) / len(chime))
     assert measured == f"mono: peak {max(map(abs,chime))}, RMS {rms}, DC {bias}, clipped 0/{len(chime)}"
+    score.write_text("tempo 120\nsquare 100@25 A4:2\nsquare 100@25 A4:2\n")
+    normalized = score.with_name("normalized.wav")
+    run("normalize", score, 90, normalized)
+    signal = audio(normalized, 2)
+    assert min(signal[::2]) == -29490 and min(signal[1::2]) == -14745

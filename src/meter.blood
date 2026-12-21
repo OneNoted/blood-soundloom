@@ -61,3 +61,25 @@ fn report_meter(channel: str, m: Meter) needs { std.sys.Stdio } {
     let bias = m.sum / m.count.to_i64()
     std.sys.Stdio.println("$channel: peak ${m.peak}, RMS ${rms(m)}, DC $bias, clipped ${m.clips}/${m.count}")
 }
+
+copy struct OutputGain {
+    target: u64 = 1,
+    peak: u64 = 1,
+}
+
+fn normalization(song: Song, percent: u64) -> OutputGain fails { Invalid } {
+    if percent < 1 || percent > 100 { fail Invalid { why: "expected a peak from 1 to 100 percent" } }
+    let meters = measure(song)?
+    let peak = meters.left.peak
+    if meters.right.peak > peak { peak = meters.right.peak }
+    if peak == 0 { return OutputGain {} }
+    OutputGain { target: percent * 32767 / 100, peak: peak }
+}
+
+fn scaled_block(song: Song, offset: u64, length: u64, gain: OutputGain) -> Vec<i64> {
+    let raw = sum_block(song, song.rate, offset, length, song.stereo)
+    for i in 0..raw.len() {
+        raw[i] = limit_sample(raw[i] * gain.target.to_i64() / gain.peak.to_i64())
+    }
+    raw
+}

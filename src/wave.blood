@@ -41,7 +41,7 @@ fn append_pcm(mut out: Vec<u8>, samples: Vec<i64>) {
     }
 }
 
-pub fn stream(song: Song, path: str, begin: u64, end: u64) needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+pub fn stream(song: Song, path: str, begin: u64, end: u64, gain: OutputGain) needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     if begin >= end || end > song.ticks { fail Invalid { why: "invalid tick range" } }
     let rate = song.rate
     let first = position(song, begin, rate)
@@ -57,7 +57,7 @@ pub fn stream(song: Song, path: str, begin: u64, end: u64) needs { std.sys.Fs } 
             let left = count - offset
             let length = if left > 8192 { 8192u64 } else { left }
             let bytes: Vec<u8> = []
-            append_pcm(mut bytes, mix_block(song, rate, first + offset, length, song.stereo))
+            append_pcm(mut bytes, scaled_block(song, first + offset, length, gain))
             std.sys.Fs.write_all(fd, bytes.view_of())?
             offset += length
         }

@@ -148,3 +148,13 @@ test "meters distinguish saturation, stereo balance and silence" {
     observe(mut known, 4000)
     assert rms(known) == 3535 && known.sum == 1000
 }
+
+test "normalization recovers loud mixes without changing stereo balance" {
+    let source = "tempo 120\nsquare 100@25 A4:2\nsquare 100@25 A4:2"
+    let s = parse(source)?
+    let gain = normalization(s, 90)?
+    let pcm = scaled_block(s, 100, 1, gain)
+    assert pcm[0] == -29490 && pcm[1] == -14745
+    let bad = try { normalization(s, 101)?; false } catch { Invalid { .. } => true }
+    assert bad
+}

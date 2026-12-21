@@ -11,15 +11,20 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
     let arg = std.sys.Env.arg(2) ?? ""
     let next = std.sys.Env.arg(3) ?? ""
     let last = std.sys.Env.arg(4) ?? ""
-    if cmd == "stem" && next != "" && std.sys.Env.arg(4) is std.Option.None {
+    if (cmd == "stem" || cmd == "normalize") && next != "" && std.sys.Env.arg(4) is std.Option.None {
         let song = parse(std.sys.Fs.read_text(name)?)?
+        if cmd == "normalize" {
+            let gain = normalization(song, number(arg, 1, 100)?)?
+            stream(song, next, 0, song.ticks, gain)?
+            return 0u8
+        }
         let solo = isolate(song, number(arg, 1, song.tracks.len())?)?
-        stream(solo, next, 0, song.ticks)?
+        stream(solo, next, 0, song.ticks, OutputGain {})?
         return 0u8
     }
     if cmd == "slice" && last != "" && std.sys.Env.arg(5) is std.Option.None {
         let song = parse(std.sys.Fs.read_text(name)?)?
-        stream(song, last, number(arg, 0, song.ticks)?, number(next, 1, song.ticks)?)?
+        stream(song, last, number(arg, 0, song.ticks)?, number(next, 1, song.ticks)?, OutputGain {})?
         return 0u8
     }
     let output = arg
@@ -45,7 +50,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
             save(output, bytes)?
             return 0u8
         }
-        stream(song, output, 0, song.ticks)?
+        stream(song, output, 0, song.ticks, OutputGain {})?
         return 0u8
     }
     if cmd == "meter" && name != "" && std.sys.Env.arg(2) is std.Option.None {
@@ -65,6 +70,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
     std.sys.Stdio.eprintln("usage: soundloom COMMAND ...")
     std.sys.Stdio.eprintln("  pitch NOTE | inspect SCORE | meter SCORE | events SCORE OUTPUT.csv")
     std.sys.Stdio.eprintln("  render SCORE OUTPUT.wav | midi SCORE OUTPUT.mid")
+    std.sys.Stdio.eprintln("  normalize SCORE PEAK_PERCENT OUTPUT.wav")
     std.sys.Stdio.eprintln("  stem SCORE TRACK OUTPUT.wav | slice SCORE START END OUTPUT.wav")
     std.sys.Stdio.eprintln("  mix PROJECT.slp OUTPUT.wav | perform PROJECT.slp OUTPUT.mid")
     if cmd == "--help" { 0u8 } else { 2u8 }
