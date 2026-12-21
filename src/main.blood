@@ -13,11 +13,15 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         if std.sys.Fs.exists(output)? { fail Invalid { why: "choose a new output file" } }
         let song = parse(std.sys.Fs.read_text(name)?)?
         if cmd == "midi" {
-            std.sys.Fs.write(output, midi(song)?)?
+            let bytes = midi(song)?
+            let fd = std.sys.Fs.open(output, .CreateNew)?
+            try { std.sys.Fs.write_all(fd, bytes.view_of())? } catch {
+                e => { let _ = try std.sys.Fs.close(move fd); fail e },
+            }
+            std.sys.Fs.close(move fd)?
             return 0u8
         }
-        let samples = render(song, 16000)?
-        std.sys.Fs.write(output, wav(samples, 16000))?
+        stream(song, 16000, output)?
         return 0u8
     }
     if cmd == "inspect" && name != "" && std.sys.Env.arg(2) is std.Option.None {

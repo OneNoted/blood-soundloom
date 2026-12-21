@@ -10,3 +10,12 @@ test "signed PCM and RIFF sizes" {
     assert wave[46] == 0 && wave[47] == 0
     assert wave[48] == 255 && wave[49] == 127
 }
+
+test "long files only need a header up front" {
+    let head = header(28800000, 16000)
+    assert head.len() == 44
+    assert head[43] == 3
+    let out = header(1, 16000)
+    append_pcm(mut out, [500i64])
+    assert out == wav([500i64], 16000)
+}

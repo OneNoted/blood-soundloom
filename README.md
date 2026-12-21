@@ -22,7 +22,7 @@ mise run run -- midi examples/lantern.loom lantern.mid
 mise run run -- pitch Db4
 ```
 
-Choose a new output path each time. The interpreter checks for an existing file before writing. Run `mise run oracle` from the repository root for an independent check of PCM tuning, silence, levels, example renders and MIDI bytes.
+Choose a new output path each time. Both exporters require exclusive creation. Interrupted writes can leave partial files. Run `mise run oracle` from the repository root for an independent check of PCM tuning, silence, levels, example renders and MIDI bytes.
 
 ## Score
 
@@ -40,7 +40,7 @@ Each line after the tempo starts a parallel track at beat zero. Use spaces as se
 - Join up to eight simultaneous pitches with `+`. A dash is a rest. A standalone `|` helps group phrases and takes no time.
 - Each event lasts 24 ticks by default, one beat. Append `:1` through `:960` to change it. Eighth notes take 12 ticks, triplet eighths 8 and dotted eighths 18.
 
-The longest track sets the duration, including trailing rests. The mixer sums voices with short attack and release ramps and clips at signed 16-bit limits. Output is mono PCM at 16 kHz, capped at 1,920,000 frames (two minutes). The oscillators can alias at high pitches.
+The longest track sets the duration, including trailing rests. The mixer sums voices with short attack and release ramps and clips at signed 16-bit limits. Output is mono PCM at 16 kHz, streamed in blocks of 8,192 frames for up to 30 minutes. The oscillators can alias at high pitches.
 
 MIDI export writes format 1 with a tempo track and up to 15 melodic channels. Track volume controls note velocity. Assign instruments in your sequencer.
 
