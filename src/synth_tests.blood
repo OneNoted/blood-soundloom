@@ -35,3 +35,13 @@ test "plucks decay through the sustain" {
     let a = render(parse("tempo 120\npluck 100 A4:4")?, 8000)?
     assert a[100] > a[500] && a[500] > 0
 }
+
+test "seeking into a sustained chord is sample exact" {
+    let song = parse("tempo 137\npluck 22 A4+E4:4 -:1 D4:8\ntriangle 17 G2:9")?
+    let full = render(song, 8000)?
+    let cut = block(song, 8000, 390, 600)
+    assert cut.len() == 600
+    for i in 0..cut.len() { assert cut[i] == full[390 + i] }
+    let silence = block(song, 8000, 4000, 64)
+    for value in silence { assert value == 0 }
+}

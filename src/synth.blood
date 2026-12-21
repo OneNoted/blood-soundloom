@@ -17,21 +17,44 @@ fn oscillator(kind: str, phase: u64) -> i64 {
 pub fn render(song: Song, rate: u64) -> Vec<i64> fails { Invalid } {
     let count = frame(song.ticks, song.bpm, rate)
     if count > 1920000 { fail Invalid { why: "render exceeds 1920000 frames" } }
+    block(song, rate, 0, count)
+}
+
+fn first_active(voice: Voice, bpm: u64, rate: u64, offset: u64) -> u64 {
+    let low = 0u64
+    let high = voice.notes.len()
+    while low < high {
+        let mid = low + (high - low) / 2
+        if frame(voice.notes[mid].end, bpm, rate) <= offset {
+            low = mid + 1
+        } else {
+            high = mid
+        }
+    }
+    low
+}
+
+pub fn block(song: Song, rate: u64, offset: u64, count: u64) -> Vec<i64> {
     let mix = Vec.filled(count, 0i64)
     for track in song.tracks {
         if track.gain == 0 { continue }
-        for note in track.voice.notes {
+        let first = first_active(track.voice, song.bpm, rate, offset)
+        for index in first..track.voice.notes.len() {
+            let note = track.voice.notes[index]
             let start = frame(note.start, song.bpm, rate)
             let end = frame(note.end, song.bpm, rate)
+            if start >= offset + count { break }
+            let left = if start < offset { offset } else { start }
+            let right = if end > offset + count { offset + count } else { end }
             let hz = frequency(note.key)
             let level = (track.gain * note.velocity).to_i64()
-            for i in start..end {
+            for i in left..right {
                 let phase = (i - start) * hz * 65536 / (rate * 1000) % 65536
                 let sample = oscillator(track.instrument, phase)
                 if track.instrument == "pluck" {
                     sample = sample * rate.to_i64() / (rate + 16 * (i - start)).to_i64()
                 }
-                mix[i] += sample * level * envelope(i - start, end - start, rate) / 10000000
+                mix[i - offset] += sample * level * envelope(i - start, end - start, rate) / 10000000
             }
         }
     }
