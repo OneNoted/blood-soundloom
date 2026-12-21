@@ -215,7 +215,7 @@ Use `mise run run -- transcribe jetty.slp recovered.loom` to write the audible p
 
 ## Set lists
 
-Run `mise run run -- setlist examples/shore.set` to print cue positions as CSV. The last row gives total length. Times use a common 24 kHz stereo timeline. A line such as `LowTide 80 2 -250 low-tide.slt` plays the named section twice at 80% with a 250 ms crossfade from the previous section. Use a positive number for silence before the section or zero to join directly. File paths are relative to the set list. Use .loom, .slt or .slp sources. Counts run from 1 through 32 and each repeat gets a cue. Sets support 128 sections, 60-second gaps, five-second fades and a total duration up to one hour.
+Run `mise run run -- setlist examples/shore.set` to print cue positions as CSV. The last row gives total length. Times use a common 24 kHz stereo timeline. A line such as `LowTide 80 2 -250 low-tide.slt` plays the named section twice at 80% with a 250 ms crossfade from the previous section. Use a positive number for silence before the section or zero to join directly. File paths are relative to the set list. Use .loom, .slt, .slp or .wav sources. Counts run from 1 through 32 and each repeat gets a cue. Sets support 128 sections, 60-second gaps, five-second fades and a total duration up to one hour.
 
 Use `mise run run -- concert examples/shore.set show.wav` to write the set. WAV cue points and labels identify each start, including repeated takes. Transitions interpolate linearly from the outgoing section to the incoming one. The arranger renders scores in blocks and retains one complete Studio loop at a time. The previous section must have enough music left after its own fade-in to cover the next transition.
 
@@ -256,3 +256,19 @@ Use a steady single note for tuning. Include more than two full periods. Clarity
 * `quiet 48 80ms 10ms` requires both channels below −48 dBFS for 80 ms to split. Each take gets 10 ms of extra room where available. Overlapping margins divide a gap at its midpoint. Thresholds range from 1 to 144 dB below full scale. At most 4,096 detected takes fit.
 * `cues` partitions the recording by distinct cue positions and keeps any intro before the first cue.
 * `loops` copies each sampler loop in metadata order, preserving overlap. Each output contains a single pass in source order and keeps enclosed markers.
+
+## Change rates and sequence recordings
+
+`mise run run -- resample original.wav 48000 delivery.wav` changes the sample rate while keeping channel layout and valid bits. Rates range from 8,000 to 192,000 Hz. The duration and each marker position round independently to the nearest output frame. Collapsed loops disappear. Cues beyond the last sample after rounding move to that sample. Metadata follows the same rules as `edit`.
+
+Conversion uses a Blackman-windowed sinc filter with a cutoff at 89% of the lower Nyquist frequency. The support grows with the downsampling ratio. Table phases interpolate for uncommon rate pairs. Endpoint samples extend beyond the recording for filtering. Values round to the nearest representable sample with hard saturation and no dither. Filtering can raise peaks. Leave headroom and use `analyze` on the output. Matching rates bypass filtering.
+
+A set can also read WAV directly. Use a relative filename ending in `.wav`. Sections read in blocks and map source frames to 24 kHz. Mono goes to both sides. A selector before the path chooses a region on the **source** timeline.
+
+```text
+Room 80 1 0 @1s..3500ms live room.wav
+Return 90 2 -200 @cue:Chorus concert.wav
+Kick 65 4 0 @loop:1 kit.wav
+```
+
+A cue label must be unique and contain no spaces. The region stops at the next greater cue position or EOF. Sampler loop numbers start at one in file order. Sections read forward and follow the set's play count regardless of sampler flags. The concert export contains only section cues. See [the remix example](docs/releases/v0.11.0.md) for a complete session.
