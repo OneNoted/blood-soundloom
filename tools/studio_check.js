@@ -54,7 +54,22 @@ async function checkStudio() {
   const projectBytes = data.slice()
   const bytes = wavBytes()
   expect(bytes.length === 44 + 4 * Math.floor(24000 * 480 / 137), "Duration")
-  const midiText = btoa(String.fromCharCode(...midiBytes()))
+  const midi = midiBytes()
+  const midiText = btoa(String.fromCharCode(...midi))
+  async function load(bytes, name) {
+    const input = document.getElementById("file")
+    const transfer = new DataTransfer()
+    transfer.items.add(new File([bytes], name))
+    input.files = transfer.files
+    await input.onchange({target: input})
+  }
+  await load(midi.slice(0,39), "bad.mid")
+  expect(data.every((v,i)=>v===projectBytes[i]),"Invalid MIDI changed the pattern")
+  await load(midi,"roundtrip.mid")
+  expect(data[4]===2 && document.getElementById("notice").textContent.startsWith("MIDI"),"MIDI import")
+  await load(projectBytes,"roundtrip.slp")
+  expect(data.every((v,i)=>v===projectBytes[i]),"Project load failed")
+  expect(wavBytes().every((v,i)=>bytes[i]===v),"Audio changed on project load")
   const hash = await crypto.subtle.digest("SHA-256", bytes)
   const digest = Array.from(new Uint8Array(hash), x=>x.toString(16).padStart(2,"0")).join("")
   document.body.textContent = "PASS " + digest + " " + midiText + " " + btoa(String.fromCharCode(...projectBytes))

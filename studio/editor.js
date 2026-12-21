@@ -313,11 +313,19 @@ function bind(){
     const f=e.target.files[0]
     e.target.value=""
     if(!f) return
-    if(f.size!==size) return say("Invalid project size")
+    if(f.size>1048576) return say("File exceeds 1 MiB")
     try {
       const buf=new Uint8Array(await f.arrayBuffer())
-      pattern=bar=step=0
-      edit(()=>{data.set(buf);return true},"Opened "+f.name)
+      const error = readProject(buf)
+      if(error) return say(error)
+      pattern = bar = step = 0
+      changed = true
+      $("mode").selectedIndex = 0
+      if (buf[0] === 77) {
+        const [shifted, shortened] = new BigUint64Array(wasm.memory.buffer, scratch + 1048576, 2)
+        say("MIDI · " + shifted + " shifted starts · " + shortened + " shortened gates")
+      } else say("Opened " + f.name)
+      refresh()
     } catch {say("Could not read the file")}
   }
   window.addEventListener("beforeunload",e=>{

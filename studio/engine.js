@@ -104,3 +104,25 @@ function midiBytes() {
   if (!count) throw Error("Cannot encode this performance.")
   return new Uint8Array(wasm.memory.buffer, scratch, count).slice()
 }
+
+function readProject(buffer) {
+  const midi = buffer[0] === 77 && buffer[1] === 84
+  if (!midi) {
+    if (buffer.length !== size) return "Invalid project length"
+    return update(() => { data.set(buffer); return true }) ? "" : "Invalid project data"
+  }
+  const maxBytes = 1048576
+  if (buffer.length > maxBytes) return "MIDI exceeds 1 MiB"
+  const failures = [
+    "", "Invalid MIDI, expected format 0 or 1", "Use one tempo from 60 through 220 BPM",
+    "More than 16 bars", "Unsupported pitch or drum", "More than eight lanes",
+    "No notes", "More than eight distinct bars"
+  ]
+  new Uint8Array(wasm.memory.buffer, scratch, buffer.length).set(buffer)
+  let code
+  const ok = update(() => {
+    code = Number(wasm.importMidi(scratch, buffer.length, ...project, scratch + maxBytes, 2))
+    return code === 0
+  })
+  return ok ? "" : failures[code] || "Invalid performance"
+}

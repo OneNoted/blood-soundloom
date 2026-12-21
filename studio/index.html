@@ -11,7 +11,7 @@
   <span id="notice" role="status">Opening Studio…</span>
   <nav aria-label="Project">
     <button id="empty">New</button><button id="demo">Demo</button>
-    <button id="open">Open</button><input id="file" type="file" accept=".slp" hidden>
+    <button id="open">Open</button><input id="file" type="file" accept=".slp,.mid,.midi" hidden>
     <button id="save">Save project</button><button id="midi">MIDI ↓</button><button id="wav">Export WAV ↓</button>
   </nav>
 </header>
@@ -52,6 +52,7 @@
   <p>Each row plays an instrument. The sixteen steps run left to right in groups of four. Click a colored pad to remove a note, or shift-click it to adjust its pitch, strength, length or number of hits. On touchscreens, tap the lane name and use the step selector.</p>
   <p>Choose A through H to edit a pattern. Copy a pattern, select a destination and paste to create a variation. The plus button appends the current pattern to the playlist. Click a playlist bar to select it for removal or editing. Pattern mode loops only the selected pattern.</p>
   <p>Fill lane replaces a row with evenly spaced notes. Start controls rotation and Key sets the first note. Switching a melodic lane to drums remaps that lane throughout the project to the kick. Undo restores changes, including opening a different project.</p>
+  <p>Open accepts .slp projects and MIDI sketches up to sixteen bars. MIDI import rounds starts to sixteenths, shortens long notes to one step and approximates voices. Keep a project file to preserve all settings.</p>
   <p>Playback follows your edits. Export WAV renders the current loop mode. Save project downloads all eight patterns as a .slp file. Save before closing this page.</p>
   <form method="dialog"><button>Close</button></form>
 </dialog>
