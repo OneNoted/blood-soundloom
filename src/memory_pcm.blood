@@ -1,0 +1,26 @@
+namespace soundloom
+
+fn memory_pcm(bytes: [u8], pcm: Pcm, frames: u64, mut taps: [f64], mut plane: [f64], mut work: [i64], mut out: [u8]) -> bool {
+    let clock = rate_ratio(pcm.rate, 24000)
+    let count = bytes.len() / pcm.stride
+    if count == 0 || target_frame(clock, count) != frames { return false }
+    if work.len() < frames || out.len() < 2 * frames { return false }
+    if taps.len() < tap_count(clock) || plane.len() < count + clock.radius * 2 { return false }
+    filter_taps(clock, mut taps)
+    for channel in 0..pcm.channels {
+        fill_plane(bytes, pcm, channel, clock.radius, mut plane)
+        for i in 0..frames {
+            let time = i * pcm.rate
+            let sample = interpolate_phase(clock, taps, plane, time / 24000, time % 24000)
+            let value = sample.round().to_i64()
+            if channel == 0 { work[i] = value }
+            else { work[i] = (work[i] + value) / 2 }
+        }
+    }
+    for i in 0..frames {
+        let v = (down16(work[i]) + 65536).to_u64()
+        out[2 * i] = (v & 255).to_u8()
+        out[2 * i + 1] = ((v >> 8) & 255).to_u8()
+    }
+    true
+}

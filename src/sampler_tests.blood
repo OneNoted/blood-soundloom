@@ -204,3 +204,24 @@ test "Studio WAV memory importer accepts stereo markers and odd chunks" {
         assert scan_sample(copy.view_of(), 45, mut rejected) != 0
     }
 }
+
+test "memory sample rendering agrees with native block conversion" {
+    let source: Vec<u8> = []
+    for i in 0..96 {
+        source.push((i * 2).to_u8())
+        source.push(64u8)
+    }
+    let pcm = Pcm { channels: 2, rate: 48000, precision: 8, bits: 8, stride: 2 }
+    let bank = filter_bank(sample_clock(48000, 24000)?)
+    let values = rate_block(source, pcm, bank, 0, 0, 48)
+    let expected: Vec<u8> = []
+    downmix_sample(mut expected, values, 2)
+    let taps = Vec.filled(192, 0.0)
+    let plane = Vec.filled(192, 0.0)
+    let work = Vec.filled(48, 0i64)
+    let out = Vec.filled(96, 0u8)
+    assert memory_pcm(source.view_of(), pcm, 48, mut taps, mut plane, mut work, mut out)
+    assert out == expected
+    plane.clear()
+    assert !memory_pcm(source.view_of(), pcm, 48, mut taps, mut plane, mut work, mut out)
+}

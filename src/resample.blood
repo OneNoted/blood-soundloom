@@ -1,15 +1,14 @@
 namespace soundloom
 
-fn channel_plane(bytes: Vec<u8>, pcm: Pcm, channel: u64, radius: u64) -> Vec<f64> {
+fn fill_plane(bytes: [u8], pcm: Pcm, channel: u64, radius: u64, mut plane: [f64]) {
     let offset = channel * pcm.bits / 8
-    let first = decode_pcm(bytes, offset, pcm.bits).to_f64()
-    let plane = Vec.filled(radius - 1, first)
-    for i in 0..(bytes.len() / pcm.stride) {
-        plane.push(decode_pcm(bytes, offset + i * pcm.stride, pcm.bits).to_f64())
+    let frames = bytes.len() / pcm.stride
+    for i in 0..frames {
+        plane[radius - 1 + i] = decode_pcm(bytes, offset + i * pcm.stride, pcm.bits).to_f64()
     }
-    let last = plane[plane.len() - 1]
-    for i in 0..radius { plane.push(last) }
-    plane
+    for i in 0..(radius - 1) { plane[i] = plane[radius - 1] }
+    let end = radius - 1 + frames
+    for i in end..(end + radius) { plane[i] = plane[end - 1] }
 }
 
 fn rate_block(bytes: Vec<u8>, pcm: Pcm, bank: FilterBank, origin: u64, at: u64, count: u64) -> Vec<i64> {
@@ -22,7 +21,8 @@ fn rate_block(bytes: Vec<u8>, pcm: Pcm, bank: FilterBank, origin: u64, at: u64, 
         return result
     }
     for channel in 0..pcm.channels {
-        let plane = channel_plane(bytes, pcm, channel, clock.radius)
+        let plane = Vec.filled(bytes.len() / pcm.stride + 2 * clock.radius, 0.0)
+        fill_plane(bytes.view_of(), pcm, channel, clock.radius, mut plane)
         for i in 0..count {
             let time = (at + i) * clock.input
             let center = time / clock.output - origin
