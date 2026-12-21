@@ -8,6 +8,9 @@ const project = [wasm.blood_alloc(size, 8), size]
 const capacity = rate * 4 * 16 * 2
 const pcm = wasm.blood_alloc(capacity * 4, 8)
 const scratch = wasm.blood_alloc(capacity * 4, 8)
+const bankCapacity = Number(wasm.kitLimit())
+const bankAddress = wasm.blood_alloc(bankCapacity, 8)
+let sampleBank = new Uint8Array()
 const data = new Uint8Array(wasm.memory.buffer, ...project)
 const call = (name, ...args) => wasm[name](...project, ...args)
 const lane = row => Number(wasm.lane(BigInt(row)))
@@ -15,13 +18,39 @@ const cell = (pattern, row, step) => Number(wasm.cell(BigInt(pattern), BigInt(ro
 const historyBack = [], historyNext = []
 let context, source, started, frames, clockBpm, clockSwing, selection
 
+const bankArgs = () => [bankAddress, sampleBank.length]
+const samplePos = index => Number(wasm.sampleSlot(...bankArgs(), BigInt(index)))
+
+function installBank(bytes) {
+  if (bytes.length > bankCapacity) return false
+  sampleBank = bytes
+  new Uint8Array(wasm.memory.buffer, bankAddress, bytes.length).set(bytes)
+  return !bytes.length || wasm.validKit(...bankArgs())
+}
+
+function sessionBytes() {
+  const bytes = new Uint8Array(size + sampleBank.length)
+  bytes.set(data)
+  bytes.set(sampleBank, size)
+  return bytes
+}
+
+function snapshot() {
+  return {grid: data.slice(), bank: sampleBank}
+}
+
+function loadSnapshot(saved) {
+  data.set(saved.grid)
+  if (sampleBank !== saved.bank) installBank(saved.bank)
+}
+
 function update(edit) {
-  const snapshot = data.slice()
+  const saved = snapshot()
   if (!edit() || !call("valid")) {
-    data.set(snapshot)
+    loadSnapshot(saved)
     return false
   }
-  historyBack.push(snapshot)
+  historyBack.push(saved)
   if (historyBack.length > 100) historyBack.shift()
   historyNext.length = 0
   return true
@@ -29,8 +58,8 @@ function update(edit) {
 
 function restore(from, to) {
   if (!from.length) return
-  to.push(data.slice())
-  data.set(from.pop())
+  to.push(snapshot())
+  loadSnapshot(from.pop())
 }
 
 function mix(pattern) {
@@ -39,7 +68,7 @@ function mix(pattern) {
   clockSwing = BigInt(data[6])
   frames = Number(call("frames", selection, BigInt(rate)))
   const count = frames * 2
-  if (!frames || !call("arrange", selection, BigInt(rate), pcm, count, scratch, count)) {
+  if (!frames || !call("arrangeKit", ...bankArgs(), selection, BigInt(rate), pcm, count, scratch, count)) {
     throw Error("Cannot render this loop.")
   }
   return new Int32Array(wasm.memory.buffer, pcm, count)
@@ -79,7 +108,7 @@ function transport(samples) {
 
 function audition(row, key) {
   const count = rate / 2
-  if (call("preview", BigInt(row), key, BigInt(rate), scratch, count)) {
+  if (call("previewKit", ...bankArgs(), BigInt(row), key, BigInt(rate), scratch, count)) {
     const preview = new Int32Array(wasm.memory.buffer, scratch, count)
     playSamples(preview, 1, 0, false)
   }
@@ -106,11 +135,14 @@ function midiBytes() {
 }
 
 function readProject(buffer) {
-  if (buffer[0] === 83 && buffer[1] === 76 && buffer[2] === 49) return readTracker(buffer)
+  if (buffer[0] === 83 && buffer[1] === 76 && buffer[2] === 49) return readTracker(buffer, true)
   const midi = buffer[0] === 77 && buffer[1] === 84
   if (!midi) {
-    if (buffer.length !== size) return "Invalid project length"
-    return update(() => { data.set(buffer); return true }) ? "" : "Invalid project data"
+    if (buffer.length < size || buffer.length > size + bankCapacity) return "Invalid project length"
+    return update(() => {
+      data.set(buffer.subarray(0, size))
+      return installBank(buffer.slice(size))
+    }) ? "" : "Invalid project or sample bank"
   }
   const maxBytes = 1048576
   if (buffer.length > maxBytes) return "MIDI exceeds 1 MiB"
@@ -123,7 +155,7 @@ function readProject(buffer) {
   let code
   const ok = update(() => {
     code = Number(wasm.importMidi(scratch, buffer.length, ...project, scratch + maxBytes, 2))
-    return code === 0
+    return code === 0 && installBank(new Uint8Array())
   })
   return ok ? "" : failures[code] || "Invalid performance"
 }
@@ -134,13 +166,13 @@ function writeTracker() {
   return new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, scratch, count))
 }
 
-function readTracker(bytes) {
+function readTracker(bytes, replace = false) {
   if (bytes.length > 65536) return "Tracker text exceeds 64 KiB"
   new Uint8Array(wasm.memory.buffer, scratch, bytes.length).set(bytes)
   let line
   const ok = update(() => {
     line = Number(wasm.loadText(scratch, bytes.length, BigInt(bytes.length), ...project))
-    return line === 0
+    return line === 0 && (!replace || installBank(new Uint8Array()))
   })
   return ok ? "" : "Check tracker line " + line
 }

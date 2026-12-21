@@ -11,6 +11,11 @@ def project_bytes(path):
     commands = {".loom": "grid", ".slt": "pack", ".mid": "import", ".midi": "import"}
     with tempfile.TemporaryDirectory() as directory:
         project = Path(directory) / "session.slp"
+        if path.suffix.lower() == ".slb":
+            subprocess.run(
+                ["transfusion", "run", "--", "bank", path], stdout=subprocess.DEVNULL, check=True
+            )
+            return path.read_bytes()
         if path.suffix.lower() == ".slp":
             subprocess.run(
                 ["transfusion", "run", "--", "unpack", path, project.with_suffix(".slt")],
@@ -19,7 +24,7 @@ def project_bytes(path):
             return path.read_bytes()
         command = commands.get(path.suffix.lower())
         if not command:
-            raise SystemExit("Expected a .slp, .slt, .loom or .mid file")
+            raise SystemExit("Expected a .slp, .slb, .slt, .loom or .mid file")
         subprocess.run(["transfusion", "run", "--", command, path, project], check=True)
         return project.read_bytes()
 

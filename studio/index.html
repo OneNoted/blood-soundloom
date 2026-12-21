@@ -11,7 +11,7 @@
   <span id="notice" role="status">Opening Studio…</span>
   <nav aria-label="Project">
     <button id="empty">New</button><button id="demo">Demo</button>
-    <button id="open">Open</button><input id="file" type="file" accept=".slp,.mid,.midi,.slt" hidden>
+    <button id="open">Open</button><input id="file" type="file" accept=".slp,.slb,.mid,.midi,.slt" hidden>
     <button id="save">Save project</button><button id="midi">MIDI ↓</button><button id="wav">Export WAV ↓</button>
   </nav>
 </header>
@@ -63,8 +63,8 @@
   <p>Choose A through H to edit a pattern. Copy a pattern, select a destination and paste to create a variation. The plus button appends the current pattern to the playlist. Click a playlist bar to select it for removal or editing. Pattern mode loops only the selected pattern.</p>
   <p>Fill lane replaces a row with evenly spaced notes. Start controls rotation and Key sets the first note. Switching a melodic lane to drums remaps that lane throughout the project to the kick. Undo restores changes, including opening a different project.</p>
   <p>Play chromatic notes with A W S E D F T G Y H U J K, starting from the lane key. For drums, use A S D F G H. Record switches to Pattern playback and captures keys when you release them, snapping to the nearest step. Finish ends recording while leaving playback running.</p>
-  <p>Open accepts .slp projects and MIDI sketches up to sixteen bars. MIDI import rounds starts to sixteenths, preserves held notes up to 252 steps and approximates voices. Keep a project file to preserve all settings.</p>
-  <p>Playback follows your edits. Export WAV renders the current loop mode. Save project downloads all eight patterns as a .slp file. Save before closing this page.</p>
+  <p>Open accepts .slp projects, .slb sampled sessions and MIDI sketches up to sixteen bars. MIDI import rounds starts to sixteenths, preserves held notes up to 252 steps and approximates voices. Keep a project file to preserve all settings.</p>
+  <p>Playback follows your edits. Export WAV renders the current loop mode. Save project downloads all eight patterns as a .slp file or a .slb session if you use samples. Tracker edits preserve loaded samples. MIDI and tracker downloads contain notes and controls only. Save before closing this page.</p>
   <form method="dialog"><button>Close</button></form>
 </dialog>
 <dialog id="tracker">

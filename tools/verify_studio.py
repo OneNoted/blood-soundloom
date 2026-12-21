@@ -15,8 +15,28 @@ def exercise(root, viewport, project=None):
     if project:
         source = assemble(project)
         script = """
-        const snapshot = btoa(String.fromCharCode(...data))
-        document.body.textContent = "SESSION " + snapshot
+        async function verifySession() {
+          const loaded = sessionBytes()
+          const bytes = wavBytes()
+          const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))
+          if (sampleBank.length) {
+            if (!samplePos(0)) throw Error("missing sample")
+            $("empty").click()
+            if (sampleBank.length) throw Error("sample in empty project")
+            $("undo").click()
+            if (sessionBytes().length !== loaded.length) throw Error("undo dropped bank")
+            $("text").click()
+            $("apply").click()
+            if (!samplePos(0)) throw Error("tracker edit dropped bank")
+            if (!wavBytes().every((n,i)=>n===bytes[i])) throw Error("tracker changed audio")
+            const corrupt = loaded.slice()
+            corrupt[size] = 0
+            if (!readProject(corrupt) || !samplePos(0)) throw Error("corrupt bank accepted")
+          }
+          document.body.textContent = "SESSION " + btoa(String.fromCharCode(...loaded)) + " " +
+            Array.from(digest,x=>x.toString(16).padStart(2,"0")).join("")
+        }
+        verifySession().catch(e=>document.body.textContent="FAIL "+e.stack)
         """
     else:
         source = Path("build/soundloom.html").read_text()
@@ -36,9 +56,9 @@ def exercise(root, viewport, project=None):
         capture_output=True, text=True, timeout=30, check=True,
     )
     if project:
-        session = re.search(r"<body[^>]*>SESSION ([A-Za-z0-9+\/=]+)", result.stdout)
-        assert session, "Embedded session did not initialize"
-        return base64.b64decode(session.group(1))
+        session = re.search(r"<body[^>]*>SESSION ([A-Za-z0-9+\/=]+) ([0-9a-f]{64})", result.stdout)
+        assert session, result.stdout.partition("<body")[2][:500]
+        return base64.b64decode(session.group(1)), session.group(2)
     match = re.search(r"<body[^>]*>PASS ([0-9a-f]{64}) ([A-Za-z0-9+/=]+) ([A-Za-z0-9+/=]+)", result.stdout)
     if not match:
         raise AssertionError(result.stdout.partition("<body")[2][:500])
@@ -67,6 +87,27 @@ with tempfile.TemporaryDirectory() as folder:
     song = Path("examples/jetty.loom")
     expected = root / "jetty.slp"
     subprocess.run(["transfusion", "run", "--", "grid", song, expected], check=True)
-    assert exercise(root, "1360,960", song) == expected.read_bytes()
+    assert exercise(root, "1360,960", song)[0] == expected.read_bytes()
     assert assemble(song) == assemble(expected)
     print("Embedded Jetty project matches the CLI grid")
+    lane = root / "sampler.loom"
+    lane.write_text("tempo 120\nsine 80@50 C4:6 A4:6 C5:12\n")
+    grid = root / "sampler.slp"
+    sample = root / "sample.wav"
+    marked = root / "loop.wav"
+    bank = root / "sampler.slb"
+    rendered = root / "sampler.wav"
+    with wave.open(str(sample), "wb") as stream:
+        stream.setparams((1, 2, 24000, 0, "NONE", ""))
+        stream.writeframes(bytes(range(128)) * 4)
+    for args in [
+        ("grid", lane, grid),
+        ("edit", sample, marked, "root", "C4", "loop", "22", "197", "0"),
+        ("bind", grid, "1", "auto", marked, bank),
+        ("mix", bank, rendered),
+    ]:
+        subprocess.run(["transfusion", "run", "--", *args], check=True)
+    loaded, digest = exercise(root, "1360,960", bank)
+    assert loaded == bank.read_bytes()
+    assert digest == hashlib.sha256(rendered.read_bytes()).hexdigest()
+    print("Sample bank survives embedding, undo and tracker edits with byte-identical audio")

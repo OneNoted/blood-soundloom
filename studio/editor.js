@@ -201,7 +201,7 @@ function paint() {
     const offset=lane(r)
     const kind=data[offset]
     const notes=kind === 6 ? drums : pitches
-    $("name"+r).textContent=two(r+1)+"  "+(kind===6 ? notes[data[offset+3]] : instruments[kind])
+    $("name"+r).textContent=two(r+1)+"  "+(samplePos(r) ? "Sample" : kind===6 ? notes[data[offset+3]] : instruments[kind])
     $("name"+r).setAttribute("aria-pressed",r===row)
     const muted=!!data[offset+4]
     $("mute"+r).setAttribute("aria-pressed",muted)
@@ -290,7 +290,7 @@ function newProject(name) {
   disarm()
   pattern=bar=step=0
   row=3
-  edit(()=>call(name),name==="starter"?"Demo loaded":"Empty project")
+  edit(()=>call(name) && installBank(new Uint8Array()),name==="starter"?"Demo loaded":"Empty project")
 }
 
 function bind(){
@@ -345,7 +345,7 @@ function bind(){
   $("midi").onclick=()=>download(midiBytes(),"mid","audio/midi")
   $("wav").onclick=()=>download(wavBytes(),"wav","audio/wav")
   $("save").onclick=()=>{
-    download(data.slice(),"slp","application/octet-stream")
+    download(sessionBytes(),sampleBank.length ? "slb" : "slp","application/octet-stream")
     changed=false
     say("Project downloaded")
   }
@@ -354,7 +354,7 @@ function bind(){
     const f=e.target.files[0]
     e.target.value=""
     if(!f) return
-    if(f.size>1048576) return say("File exceeds 1 MiB")
+    if(f.size>size+bankCapacity) return say("File exceeds session capacity")
     try {
       const buf=new Uint8Array(await f.arrayBuffer())
       const error = readProject(buf)
@@ -397,8 +397,9 @@ function bind(){
 
 if(!call("starter")) throw Error("Invalid demo")
 if (embedded) {
-  data.set(Uint8Array.from(atob(embedded), c=>c.charCodeAt(0)))
-  if (!call("valid")) throw Error("Invalid embedded session")
+  const error = readProject(Uint8Array.from(atob(embedded), c=>c.charCodeAt(0)))
+  if (error) throw Error(error)
+  historyBack.length = 0
 }
 configure()
 makeGrid()
