@@ -115,3 +115,22 @@ test "patches reject shadowing, illegal times and unsupported voices" {
         assert rejected
     }
 }
+
+test "gain and pan travel between sample positions across tempo changes" {
+    let source = "tempo 120\nat 24 60\nsquare 100 A4:48\nvolume 1 0=0 24=100 48=0\npan 1 0=0 24=50 48=100"
+    let s = parse(source)?
+    assert s.stereo
+    let a = mix_block(s, 8000, 2000, 1, true)
+    assert a[0] == 16383 && a[1] == 8191
+    let b = mix_block(s, 8000, 8000, 1, true)
+    assert b[0] == 8191 && b[1] == 16383
+    let c = mix_block(s, 8000, 1990, 8020, true)
+    assert c[20] == a[0] && c[12021] == b[1]
+}
+
+test "automation rejects bad addresses and nonincreasing ticks" {
+    for spec in ["pan 0 0=10", "volume 2 0=40", "pan 1 0=120", "volume 1 24=80 0=90", "pan 1 0=60 0=40", "pan 1 0=20 96=30"] {
+        let rejected = try { parse("tempo 120\nsaw 30 C4\n$spec")?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}

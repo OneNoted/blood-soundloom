@@ -21,7 +21,7 @@ fn add_patch(mut patches: Vec<Patch>, text: str) fails { Invalid } {
     if fields.len() != 6 { fail Invalid { why: "expected patch NAME VOICE ATTACK DECAY SUSTAIN RELEASE" } }
     let name = fields[0]
     if !identifier(name) || instrument_id(name) != 0 { fail Invalid { why: "invalid patch name $name" } }
-    let reserved: Vec<str> = ["tempo", "rate", "at", "pattern", "let", "def", "patch"]
+    let reserved: Vec<str> = ["tempo", "rate", "at", "pattern", "let", "def", "patch", "volume", "pan"]
     if reserved.contains(name) { fail Invalid { why: "reserved patch name $name" } }
     for p in patches {
         if p.name == name { fail Invalid { why: "duplicate patch $name" } }

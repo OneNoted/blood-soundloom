@@ -58,8 +58,8 @@ fn mix_block(song: Song, rate: u64, offset: u64, count: u64, stereo: bool) -> Ve
     for track in song.tracks {
         if track.gain == 0 { continue }
         let kind = instrument_id(track.instrument)
-        let l = if track.pan > 50 { 100 - track.pan } else { 50u64 }
-        let r = if track.pan < 50 { track.pan } else { 50u64 }
+        let volume = control_values(song, track.volume, rate, offset, count)
+        let balance = control_values(song, track.balance, rate, offset, count)
         let first = first_active(track.voice, song, rate, offset)
         for index in first..track.voice.notes.len() {
             let note = track.voice.notes[index]
@@ -72,9 +72,13 @@ fn mix_block(song: Song, rate: u64, offset: u64, count: u64, stereo: bool) -> Ve
             let level = (track.gain * note.velocity).to_i64()
             for i in left..right {
                 let value = shaped_sample(track.shape, kind, note.key, hz, i - start, end - start, rate) * level / 10000000
+                if volume.len() > 0 { value = value * volume[i - offset] / 10000 }
                 if stereo {
-                    mix[(i - offset) * 2] += value * l.to_i64() / 50
-                    mix[(i - offset) * 2 + 1] += value * r.to_i64() / 50
+                    let pan = if balance.len() == 0 { track.pan.to_i64() * 100 } else { balance[i - offset] }
+                    let l = if pan > 5000 { 10000 - pan } else { 5000i64 }
+                    let r = if pan < 5000 { pan } else { 5000i64 }
+                    mix[(i - offset) * 2] += value * l / 5000
+                    mix[(i - offset) * 2 + 1] += value * r / 5000
                 } else {
                     mix[i - offset] += value
                 }

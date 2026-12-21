@@ -6,6 +6,8 @@ struct Track {
     program: u64 = 0,
     gain: u64,
     pan: u64 = 50,
+    balance: Vec<Point> = [],
+    volume: Vec<Point> = [],
     voice: Voice,
 }
 
@@ -35,6 +37,10 @@ pub fn parse(text: str) -> Song fails { Invalid } {
     }
     if song.notes == 0 { fail Invalid { why: "score needs at least one note" } }
     if song.tempos[song.tempos.len() - 1].tick >= song.ticks { fail Invalid { why: "tempo change beyond music" } }
+    for track in song.tracks {
+        if track.balance.len() > 0 && track.balance[track.balance.len()-1].tick > song.ticks { fail Invalid { why: "pan exceeds song" } }
+        if track.volume.len() > 0 && track.volume[track.volume.len()-1].tick > song.ticks { fail Invalid { why: "volume exceeds song" } }
+    }
     if song.rate == 0 { song.rate = 16000 }
     song
 }
@@ -45,6 +51,10 @@ fn parse_line(mut song: Song, mut patterns: Vec<Pattern>, mut defs: Vec<Definiti
         if head.before != "tempo" { fail Invalid { why: "expected tempo first" } }
         song.bpm = number(head.after.trim(), 30, 300)?
         song.tempos.push(Tempo { tick: 0, bpm: song.bpm, nanos: 0 })
+        return
+    }
+    if head.before == "volume" || head.before == "pan" {
+        automate(mut song, head.after, head.before == "pan")?
         return
     }
     if head.before == "patch" {
