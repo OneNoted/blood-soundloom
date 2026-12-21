@@ -1,0 +1,12 @@
+namespace soundloom
+
+test "signed PCM and RIFF sizes" {
+    let wave = wav([-32768i64, 0i64, 32767i64], 8000)
+    assert wave.len() == 50
+    assert wave[4] == 42
+    assert wave[24] == 64 && wave[25] == 31
+    assert wave[40] == 6
+    assert wave[44] == 0 && wave[45] == 128
+    assert wave[46] == 0 && wave[47] == 0
+    assert wave[48] == 255 && wave[49] == 127
+}

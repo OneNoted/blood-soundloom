@@ -1,0 +1,29 @@
+namespace soundloom
+
+fn little(mut out: Vec<u8>, value: u64, count: u64) {
+    for i in 0..count {
+        out.push(((value >> (i * 8)) & 255).to_u8())
+    }
+}
+
+pub fn wav(samples: Vec<i64>, rate: u64) -> Vec<u8> {
+    let size = samples.len() * 2
+    let out = std.text.to_bytes("RIFF")
+    little(mut out, 36 + size, 4)
+    out.push_str("WAVEfmt ")
+    little(mut out, 16, 4)
+    little(mut out, 1, 2)
+    little(mut out, 1, 2)
+    little(mut out, rate, 4)
+    little(mut out, rate * 2, 4)
+    little(mut out, 2, 2)
+    little(mut out, 16, 2)
+    out.push_str("data")
+    little(mut out, size, 4)
+    for sample in samples {
+        let word = (sample + 65536i64).to_u64()
+        out.push((word & 255).to_u8())
+        out.push(((word >> 8) & 255).to_u8())
+    }
+    out
+}
