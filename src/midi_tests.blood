@@ -43,3 +43,17 @@ test "MIDI instrument and balance precede notes" {
         assert rejected
     }
 }
+
+test "automation lands on a held chord before its note offs" {
+    let s = parse("tempo 120\ntriangle 75@10 A3+C4:4 -:4\nvolume 1 0=0 2=100\npan 1 0=0 2=100")?
+    let data = midi_events(s.tracks[0], 0)
+    assert data[1] == 176 && data[2] == 11 && data[3] == 0
+    assert data[5] == 176 && data[6] == 10 && data[7] == 0
+    assert data[9] == 144 && data[13] == 144
+    assert data[16] == 1 && data[19] == 64
+    assert data[20] == 0 && data[23] == 64
+    assert data[24] == 1 && data[27] == 127
+    assert data[32] == 2 && data[33] == 128
+    assert data[36] == 0 && data[37] == 128
+    assert data[40] == 4 && data.len() == 44
+}

@@ -1,0 +1,49 @@
+namespace soundloom
+
+struct Controls {
+    volume: Vec<Point>,
+    pan: Vec<Point>,
+    ve: u64 = 0,
+    pe: u64 = 0,
+    tick: u64 = 0,
+}
+
+fn sample_curve(curve: Vec<Point>, end: u64) -> Vec<Point> {
+    let samples: Vec<Point> = []
+    if curve.len() == 0 { return samples }
+    samples.push(curve[0])
+    for i in 1..curve.len() {
+        let a = curve[i - 1]
+        let b = curve[i]
+        let ticks = b.tick - a.tick
+        let steps = if ticks > 64 { 64u64 } else { ticks }
+        for j in 1..(steps + 1) {
+            let time = ticks * j / steps
+            if a.tick + time > end { return samples }
+            let value = (a.value * (ticks - time) + b.value * time + ticks / 2) / ticks
+            if value != samples[samples.len() - 1].value {
+                samples.push(Point { tick: a.tick + time, value: value })
+            }
+        }
+    }
+    samples
+}
+
+fn advance(mut out: Vec<u8>, mut controls: Controls, channel: u8, end: u64) {
+    loop {
+        let v = controls.ve < controls.volume.len()
+        let p = controls.pe < controls.pan.len()
+        if !v && !p { break }
+        let volume = v && (!p || controls.volume[controls.ve].tick <= controls.pan[controls.pe].tick)
+        let point = if volume { controls.volume[controls.ve] } else { controls.pan[controls.pe] }
+        if point.tick > end { break }
+        delta(mut out, point.tick - controls.tick)
+        controls.tick = point.tick
+        out.push(176u8 + channel)
+        out.push(if volume { 11u8 } else { 10u8 })
+        out.push(((point.value * 127 + 50) / 100).to_u8())
+        if volume { controls.ve += 1 } else { controls.pe += 1 }
+    }
+    delta(mut out, end - controls.tick)
+    controls.tick = end
+}

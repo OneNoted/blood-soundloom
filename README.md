@@ -157,3 +157,5 @@ pan 1 0=10 96=90
 ```
 
 Add a curve after the track it controls. The first number selects the track, starting at one. Use up to 512 increasing tick positions starting at zero. Volume multiplies the written level by a percentage and pan replaces the static position. The mixer interpolates in elapsed time and holds the last point. A pan curve enables stereo output.
+
+In MIDI, volume uses expression controller 11 and balance uses controller 10. The exporter approximates each ramp in tick space with up to 64 changes per segment. Put breakpoints at tempo changes to follow elapsed-time interpolation more closely.
