@@ -253,3 +253,20 @@ test "FFT autocorrelation matches a direct sum without wrapping" {
         assert (result[lag] - direct).abs() < 0.000001
     }
 }
+
+test "off-bin partials report frequency and peak level despite DC" {
+    let x: Vec<f64> = []
+    for i in 0..800 {
+        let t = i.to_f64() / 8000.0
+        x.push(0.1 + 0.5 * (6.283185307179586 * 442.0 * t).sin() + 0.25 * (6.283185307179586 * 884.0 * t).cos())
+    }
+    let tones = spectrum(x, 8000, 2)?
+    assert tones.len() == 2
+    assert (tones[0].hz - 442.0).abs() < 0.2 && (tones[1].hz - 884.0).abs() < 0.2
+    assert (tones[0].level - 0.5).abs() < 0.005 && (tones[1].level - 0.25).abs() < 0.005
+}
+
+test "constant windows do not produce spectral peaks" {
+    let x = Vec.filled(128, 0.3)
+    assert spectrum(x, 48000, 4)?.len() == 0
+}
