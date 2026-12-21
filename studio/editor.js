@@ -396,11 +396,15 @@ function bind(){
 }
 
 if(!call("starter")) throw Error("Invalid demo")
+if (embedded) {
+  data.set(Uint8Array.from(atob(embedded), c=>c.charCodeAt(0)))
+  if (!call("valid")) throw Error("Invalid embedded session")
+}
 configure()
 makeGrid()
 bindRoll()
 bindKeyboard()
 bind()
 refresh()
-say("Demo · Low tide")
+say(embedded ? "Session loaded" : "Demo · Low tide")
 progressLoop()

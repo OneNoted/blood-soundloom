@@ -8,9 +8,19 @@ import wave
 from pathlib import Path
 
 
-def exercise(root, viewport):
-    source = Path("build/soundloom.html").read_text()
-    script = Path("tools/studio_check.js").read_text()
+from build_studio import assemble
+
+
+def exercise(root, viewport, project=None):
+    if project:
+        source = assemble(project)
+        script = """
+        const snapshot = btoa(String.fromCharCode(...data))
+        document.body.textContent = "SESSION " + snapshot
+        """
+    else:
+        source = Path("build/soundloom.html").read_text()
+        script = Path("tools/studio_check.js").read_text()
     page = root / "exercise.html"
     page.write_text(source.replace("</body>", f"<script>{script}</script></body>"))
     result = subprocess.run(
@@ -25,6 +35,10 @@ def exercise(root, viewport):
         env={**os.environ, "XDG_CONFIG_HOME": str(root), "CHROMIUM_USER_FLAGS": ""},
         capture_output=True, text=True, timeout=30, check=True,
     )
+    if project:
+        session = re.search(r"<body[^>]*>SESSION ([A-Za-z0-9+\/=]+)", result.stdout)
+        assert session, "Embedded session did not initialize"
+        return base64.b64decode(session.group(1))
     match = re.search(r"<body[^>]*>PASS ([0-9a-f]{64}) ([A-Za-z0-9+/=]+) ([A-Za-z0-9+/=]+)", result.stdout)
     if not match:
         raise AssertionError(result.stdout.partition("<body")[2][:500])
@@ -50,3 +64,9 @@ with tempfile.TemporaryDirectory() as folder:
         assert stream.getparams()[:4] == (2, 2, 24000, 24000 * 480 // 137)
         assert any(stream.readframes(500))
     print("WebAssembly and CLI MIDI and WAV bytes match")
+    song = Path("examples/jetty.loom")
+    expected = root / "jetty.slp"
+    subprocess.run(["transfusion", "run", "--", "grid", song, expected], check=True)
+    assert exercise(root, "1360,960", song) == expected.read_bytes()
+    assert assemble(song) == assemble(expected)
+    print("Embedded Jetty project matches the CLI grid")

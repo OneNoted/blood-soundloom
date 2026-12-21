@@ -17,6 +17,8 @@ mise run run -- --help
 
 Run `mise run studio` and open `build/soundloom.html` in a browser. The file includes the WebAssembly engine, works offline and needs no server. Start with **Play** to hear Low tide. Toggle notes with a click, or shift-click to inspect a step. Open **Guide** for the keyboard and arrangement controls.
 
+To package your own editable arrangement, run `mise run studio -- examples/jetty.loom`. The output is `build/session.html`. Pass a Studio project, tracker text, grid-compatible score or MIDI sketch. The page embeds every pattern and lane in the converted project, including muted and unused material.
+
 **Save project** downloads all eight patterns as an editable `.slp` file. **Export WAV** writes the selected playback mode at 24 kHz. Save before closing. Studio projects and text scores are separate formats.
 
 For the browser checks, install Chromium and run `mise run test-studio`. Set `CHROMIUM` to an alternate executable if needed. This runs the editor with isolated profiles and compares the resulting waveform against a CLI render.
