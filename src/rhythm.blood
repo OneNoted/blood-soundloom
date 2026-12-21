@@ -1,0 +1,34 @@
+namespace soundloom
+
+fn degree(scale: u64, index: u64) -> u64 {
+    let major: [u64; 7] = [0, 2, 4, 5, 7, 9, 11]
+    let minor: [u64; 7] = [0, 2, 3, 5, 7, 8, 10]
+    let pentatonic: [u64; 5] = [0, 3, 5, 7, 10]
+    if scale == 1 { return major[index % 7] }
+    if scale == 2 { return minor[index % 7] }
+    if scale == 3 { return pentatonic[index % 5] }
+    0
+}
+
+@export("rhythm")
+pub fn rhythm(mut data: [u8], pattern: u64, row: u64, pulses: u64, phase: u64, root: u64, scale: u64) -> bool {
+    if !valid(data) || row >= 8 || pattern >= 8 || pulses > 16 || phase >= 16 { return false }
+    if root < 12 || root > 107 || scale > 3 { return false }
+    let kind = data[lane(row)]
+    if kind == 6 && (scale != 0 || !valid_key(kind, root.to_u8())) { return false }
+    for i in 0..pulses {
+        if root + degree(scale, i) > 107 { return false }
+    }
+    let index = 0u64
+    for i in 0..16 {
+        let step = (i + phase) % 16
+        let key = 0u8
+        if (i * pulses) % 16 < pulses {
+            key = (root + degree(scale, index)).to_u8()
+            index += 1
+        }
+        let velocity = if step % 4 == 0 { 100u8 } else { 78u8 }
+        note_edit(mut data, pattern, row, step, key, velocity, 90, 1)
+    }
+    true
+}

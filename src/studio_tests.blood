@@ -123,3 +123,19 @@ test "invalid projects cannot reach the mixer" {
     let rejected = try { studio_mix(bad)?; false } catch { Invalid { .. } => true }
     assert rejected
 }
+
+test "generate evenly spread rhythms and a C minor run" {
+    let a: [u8; 4192] = [0; 4192]
+    assert reset(mut a)
+    assert rhythm(mut a, 0, 3, 5, 1, 60, 2)
+    assert a[cell(0, 3, 1)] == 60
+    assert a[cell(0, 3, 5)] == 62
+    assert a[cell(0, 3, 8)] == 63
+    assert a[cell(0, 3, 11)] == 65
+    assert a[cell(0, 3, 14)] == 67
+    assert !rhythm(mut a, 0, 3, 16, 0, 100, 1)
+    assert a[cell(0, 3, 1)] == 60
+    assert rhythm(mut a, 0, 3, 0, 0, 60, 0)
+    assert a[cell(0, 3, 1)] == 0
+    assert valid(a)
+}
