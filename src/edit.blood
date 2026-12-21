@@ -1,0 +1,50 @@
+namespace soundloom
+
+@export("note")
+pub fn note_edit(mut data: [u8], pattern: u64, row: u64, step: u64, key: u8, velocity: u8, gate: u8, repeat: u8) -> bool {
+    if data.len() != project_size() || pattern >= 8 || row >= 8 || step >= 16 { return false }
+    if key != 0 && !valid_key(data[lane(row)], key) { return false }
+    if gate < 1 || gate > 100 || velocity < 1 || velocity > 100 || repeat < 1 || repeat > 4 { return false }
+    let i = cell(pattern, row, step)
+    data[i] = key
+    data[i + 1] = velocity
+    data[i + 2] = gate
+    data[i + 3] = repeat
+    true
+}
+
+@export("transpose")
+pub fn transpose(mut data: [u8], pattern: u64, row: u64, amount: i32) -> bool {
+    if data.len() != project_size() || pattern >= 8 || row >= 8 { return false }
+    if data[lane(row)] == 6 || amount < -95 || amount > 95 { return false }
+    for step in 0..16 {
+        let key = data[cell(pattern, row, step)]
+        if key == 0 { continue }
+        let shifted = key.to_i32() + amount
+        if shifted < 12 || shifted > 107 { return false }
+    }
+    for step in 0..16 {
+        let i = cell(pattern, row, step)
+        if data[i] != 0 { data[i] = (data[i].to_i32() + amount).to_u8() }
+    }
+    true
+}
+
+@export("rotate")
+pub fn rotate(mut data: [u8], pattern: u64, row: u64, steps: u64) -> bool {
+    if data.len() != project_size() || pattern >= 8 || row >= 8 || steps > 15 { return false }
+    let start = cell(pattern, row, 0)
+    let line: [u8; 64] = [0; 64]
+    for i in 0..64 { line[i] = data[start + i] }
+    for i in 0..64 { data[start + (i + steps * 4) % 64] = line[i] }
+    true
+}
+
+@export("copyPattern")
+pub fn copy_pattern(mut data: [u8], source: u64, target: u64) -> bool {
+    if data.len() != project_size() || source >= 8 || target >= 8 { return false }
+    let a = cell(source, 0, 0)
+    let b = cell(target, 0, 0)
+    for i in 0..512 { data[b + i] = data[a + i] }
+    true
+}
