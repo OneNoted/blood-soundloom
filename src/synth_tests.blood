@@ -13,6 +13,13 @@ test "audio starts and stops on clock boundaries" {
 test "clip after adding all voices" {
     let s = parse("tempo 120\nsquare 100 A4:1\nsquare 100 A4:1")?
     let pcm = render(s, 8000)?
-    assert pcm[3] == 32767
-    assert pcm[12] == -32768
+    assert pcm[40] == 32767
+    assert pcm[48] == -32768
+}
+
+test "smooth even a one tick note" {
+    let pcm = render(parse("tempo 300\nsquare 100 A4:1")?, 8000)?
+    assert pcm[0] == 0
+    assert pcm[1] > 0 && pcm[1] < pcm[2]
+    assert pcm[pcm.len() - 1] == 0
 }

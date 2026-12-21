@@ -21,7 +21,7 @@ pub fn render(song: Song, rate: u64) -> Vec<i64> fails { Invalid } {
             let hz = frequency(note.key)
             for i in start..end {
                 let phase = (i - start) * hz * 65536 / (rate * 1000) % 65536
-                mix[i] += oscillator(track.instrument, phase) * track.gain.to_i64() / 100
+                mix[i] += oscillator(track.instrument, phase) * track.gain.to_i64() * envelope(i - start, end - start, rate) / 100000
             }
         }
     }
@@ -30,4 +30,14 @@ pub fn render(song: Song, rate: u64) -> Vec<i64> fails { Invalid } {
         if mix[i] < -32768 { mix[i] = -32768 }
     }
     mix
+}
+
+fn envelope(age: u64, length: u64, rate: u64) -> i64 {
+    let edge = rate / 250
+    let ramp = if edge * 2 > length { length / 2 } else { edge }
+    if ramp == 0 { return 0 }
+    if age < ramp { return (age * 1000 / ramp).to_i64() }
+    let left = length - age - 1
+    if left < ramp { return (left * 1000 / ramp).to_i64() }
+    1000
 }
