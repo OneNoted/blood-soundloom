@@ -1,0 +1,47 @@
+namespace soundloom
+
+fn little_read(bytes: Vec<u8>, offset: u64) -> u64 {
+    let value = 0u64
+    for i in 0..4 {
+        value += bytes[offset + i].to_u64() << (8 * i)
+    }
+    value
+}
+
+fn write_cues(mut out: Vec<u8>, cues: Vec<Cue>) {
+    out.push_str("cue ")
+    little(mut out, 4 + cues.len() * 24, 4)
+    little(mut out, cues.len(), 4)
+    let labels = std.text.to_bytes("adtl")
+    for i in 0..cues.len() {
+        let c = cues[i]
+        little(mut out, i + 1, 4)
+        little(mut out, c.frame, 4)
+        out.push_str("data")
+        little(mut out, 0, 4)
+        little(mut out, 0, 4)
+        little(mut out, c.frame, 4)
+        labels.push_str("labl")
+        little(mut labels, c.label.len() + 5, 4)
+        little(mut labels, i + 1, 4)
+        labels.push_str(c.label)
+        labels.push(0u8)
+        if labels.len() % 2 == 1 { labels.push(0u8) }
+    }
+    out.push_str("LIST")
+    little(mut out, labels.len(), 4)
+    for byte in labels { out.push(byte) }
+}
+
+fn marked_header(frames: u64, rate: u64, channels: u64, cues: Vec<Cue>) -> Vec<u8> {
+    let out = wave_header(frames, rate, channels)
+    if cues.len() == 0 { return out }
+    for i in 0..8 { out.pop() }
+    write_cues(mut out, cues)
+    out.push_str("data")
+    let bytes = frames * channels * 2
+    little(mut out, bytes, 4)
+    let size = out.len() - 8 + bytes
+    for i in 0..4 { out[4 + i] = ((size >> (8 * i)) & 255).to_u8() }
+    out
+}

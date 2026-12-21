@@ -31,3 +31,18 @@ test "prevent three-way overlaps and timelines past one hour" {
         assert rejected
     }
 }
+
+test "RIFF cue points and label padding" {
+    let cues: Vec<Cue> = [Cue { label: "AB", frame: 0 }, Cue { label: "C", frame: 12000 }]
+    let head = marked_header(24000, 24000, 2, cues)
+    assert head[36] == 'c' && head[40] == 52 && head[44] == 2
+    assert head[48] == 1 && head[56] == 'd' && head[72] == 2
+    assert head[92] == 224 && head[93] == 46
+    assert head[96] == 'L' && head[100] == 34 && head[104] == 'a'
+    assert head[108] == 'l' && head[112] == 7 && head[116] == 1
+    assert head[120] == 'A' && head[121] == 'B' && head[123] == 0
+    assert head[124] == 'l' && head[138] == 'd'
+    assert head.len() == 146
+    assert little_read(head, 4) == 96138 && little_read(head, 142) == 96000
+    assert marked_header(100, 16000, 1, []) == wave_header(100, 16000, 1)
+}
