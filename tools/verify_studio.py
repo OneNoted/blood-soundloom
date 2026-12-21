@@ -25,23 +25,28 @@ def exercise(root, viewport):
         env={**os.environ, "XDG_CONFIG_HOME": str(root), "CHROMIUM_USER_FLAGS": ""},
         capture_output=True, text=True, timeout=30, check=True,
     )
-    match = re.search(r"<body[^>]*>PASS ([0-9a-f]{64}) ([A-Za-z0-9+/=]+)", result.stdout)
+    match = re.search(r"<body[^>]*>PASS ([0-9a-f]{64}) ([A-Za-z0-9+/=]+) ([A-Za-z0-9+/=]+)", result.stdout)
     if not match:
         raise AssertionError(result.stdout.partition("<body")[2][:500])
     print("Studio", viewport, "passed")
-    return match.group(1), base64.b64decode(match.group(2))
+    return match.group(1), base64.b64decode(match.group(2)), base64.b64decode(match.group(3))
 
 
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder)
-    digest, data = exercise(root, "1360,960")
-    assert exercise(root, "412,915") == (digest, data)
+    digest, midi, data = exercise(root, "1360,960")
+    assert exercise(root, "412,915") == (digest, midi, data)
     project = root / "take.slp"
     project.write_bytes(data)
+    mid = root / "take.mid"
+    subprocess.run(["transfusion", "run", "--", "perform", project, mid], check=True)
+    assert mid.read_bytes() == midi
+    assert midi.startswith(bytes.fromhex("4d546864 00000006 0001 0009 04b0"))
+    assert midi.count(b"MTrk") == 9
     wav = root / "take.wav"
     subprocess.run(["transfusion", "run", "--", "mix", project, wav], check=True)
     assert hashlib.sha256(wav.read_bytes()).hexdigest() == digest
     with wave.open(str(wav)) as stream:
         assert stream.getparams()[:4] == (2, 2, 24000, 24000 * 480 // 137)
         assert any(stream.readframes(500))
-    print("WebAssembly and CLI WAV bytes match")
+    print("WebAssembly and CLI MIDI and WAV bytes match")

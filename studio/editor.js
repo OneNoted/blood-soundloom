@@ -288,6 +288,7 @@ function bind(){
   $("clear").onclick=()=>fill(0)
   for(const [id,delta] of [["down",-12],["up",12]]) $(id).onclick=()=>edit(()=>call("transpose",BigInt(pattern),BigInt(row),delta))
   for(const [id,delta] of [["back",15n],["forward",1n]]) $(id).onclick=()=>edit(()=>call("rotate",BigInt(pattern),BigInt(row),delta))
+  $("midi").onclick=()=>download(midiBytes(),"mid","audio/midi")
   $("wav").onclick=()=>download(wavBytes(),"wav","audio/wav")
   $("save").onclick=()=>{
     download(data.slice(),"slp","application/octet-stream")

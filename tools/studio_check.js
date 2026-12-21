@@ -48,8 +48,9 @@ async function checkStudio() {
   const projectBytes = data.slice()
   const bytes = wavBytes()
   expect(bytes.length === 44 + 4 * Math.floor(24000 * 480 / 137), "Duration")
+  const midiText = btoa(String.fromCharCode(...midiBytes()))
   const hash = await crypto.subtle.digest("SHA-256", bytes)
   const digest = Array.from(new Uint8Array(hash), x=>x.toString(16).padStart(2,"0")).join("")
-  document.body.textContent = "PASS " + digest + " " + btoa(String.fromCharCode(...projectBytes))
+  document.body.textContent = "PASS " + digest + " " + midiText + " " + btoa(String.fromCharCode(...projectBytes))
 }
 checkStudio().catch(error=>{document.body.textContent = "FAIL " + error.stack})

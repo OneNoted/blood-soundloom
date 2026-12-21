@@ -98,3 +98,9 @@ function download(bytes, extension, type) {
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 5000)
 }
+
+function midiBytes() {
+  const count = Number(call("midi", selection, scratch, 100000))
+  if (!count) throw Error("Cannot encode this performance.")
+  return new Uint8Array(wasm.memory.buffer, scratch, count).slice()
+}

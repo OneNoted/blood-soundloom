@@ -172,3 +172,21 @@ test "MIDI lane durations, dynamics and swing" {
     assert lane_events(a, 0, 0, mut out, 0) == 5
     assert out[0] == 165 && out[1] == 64 && out[2] == 255
 }
+
+test "Studio exports one conductor and eight parallel tracks" {
+    let a: [u8; 4192] = [0; 4192]
+    assert starter(mut a)
+    let out: [u8; 100000] = [0; 100000]
+    let used = perform(a, 8, mut out)
+    assert used > 1000 && used < 100000
+    assert out[11] == 9 && out[12] == 4 && out[13] == 176
+    assert out[21] == 13 && out[23] == 255 && out[24] == 81
+    let pos = 14u64
+    for track in 0..9 {
+        assert out[pos] == 'M' && out[pos + 3] == 'k'
+        pos += 8 + out[pos + 6].to_u64() * 256 + out[pos + 7].to_u64()
+        assert out[pos - 3] == 255 && out[pos - 2] == 47
+    }
+    assert pos == used
+    assert perform(a, 0, mut out) < used
+}

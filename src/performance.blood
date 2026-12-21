@@ -64,3 +64,44 @@ fn lane_events(data: [u8], selection: u64, row: u64, mut out: [u8], offset: u64)
     i = delta_bytes(mut out, i, bars * 4800 - cursor)
     message(mut out, i, 255, 47, 0)
 }
+
+fn midi_size(mut out: [u8], offset: u64, length: u64) {
+    out[offset] = 'M'
+    out[offset + 1] = 'T'
+    out[offset + 2] = 'r'
+    out[offset + 3] = 'k'
+    for i in 0..4 {
+        out[offset + 4 + i] = ((length >> ((3 - i) * 8)) & 255).to_u8()
+    }
+}
+
+@export("midi")
+pub fn perform(data: [u8], selection: u64, mut out: [u8]) -> u64 {
+    if !valid(data) || selection > 8 || out.len() < 100000 { return 0 }
+    let head: [u8; 14] = [77, 84, 104, 100, 0, 0, 0, 6, 0, 1, 0, 9, 4, 176]
+    for i in 0..14 { out[i] = head[i] }
+    let bars = if selection == 8 { data[4].to_u64() } else { 1u64 }
+    let bpm = data[3].to_u64()
+    let us = (60000000 + bpm / 2) / bpm
+    out[22] = 0
+    message(mut out, 23, 255, 81, 3)
+    message(mut out, 26, (us >> 16).to_u8(), ((us >> 8) & 255).to_u8(), (us & 255).to_u8())
+    let i = delta_bytes(mut out, 29, bars * 4800)
+    i = message(mut out, i, 255, 47, 0)
+    midi_size(mut out, 14, i - 22)
+    for row in 0..8 {
+        let start = i
+        i = lane_events(data, selection, row, mut out, start + 8)
+        midi_size(mut out, start, i - start - 8)
+    }
+    i
+}
+
+pub fn studio_midi(data: [u8]) -> Vec<u8> fails { Invalid } {
+    let bytes = Vec.filled(100000, 0u8)
+    let used = perform(data, 8, mut bytes)
+    if used == 0 { fail Invalid { why: "invalid Studio project" } }
+    let file: Vec<u8> = []
+    for i in 0..used { file.push(bytes[i]) }
+    file
+}

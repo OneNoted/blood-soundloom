@@ -9,12 +9,16 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         return 0u8
     }
     let output = std.sys.Env.arg(2) ?? ""
-    if (cmd == "render" || cmd == "midi" || cmd == "mix") && output != "" && std.sys.Env.arg(3) is std.Option.None {
+    if (cmd == "render" || cmd == "midi" || cmd == "mix" || cmd == "perform") && output != "" && std.sys.Env.arg(3) is std.Option.None {
         if std.sys.Fs.exists(output)? { fail Invalid { why: "choose a new output file" } }
-        if cmd == "mix" {
+        if cmd == "mix" || cmd == "perform" {
             if std.sys.Fs.stat(name)?.len != project_size() { fail Invalid { why: "invalid project length" } }
             let project = std.sys.Fs.read(name)?
-            save(output, studio_mix(project.view_of())?)?
+            if cmd == "mix" {
+                save(output, studio_mix(project.view_of())?)?
+            } else {
+                save(output, studio_midi(project.view_of())?)?
+            }?
             return 0u8
         }
         let song = parse(std.sys.Fs.read_text(name)?)?
@@ -31,7 +35,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         std.sys.Stdio.println("${song.bpm} bpm, ${song.tracks.len()} tracks, ${song.notes} notes, ${position(song, song.ticks, 1000)} ms, ${song.rate} Hz")
         return 0u8
     }
-    std.sys.Stdio.eprintln("usage: soundloom pitch NOTE | inspect SCORE | render SCORE OUTPUT.wav | midi SCORE OUTPUT.mid | mix PROJECT.slp OUTPUT.wav")
+    std.sys.Stdio.eprintln("usage: soundloom pitch NOTE | inspect SCORE | render SCORE OUTPUT.wav | midi SCORE OUTPUT.mid | mix PROJECT.slp OUTPUT.wav | perform PROJECT.slp OUTPUT.mid")
     if cmd == "--help" { 0u8 } else { 2u8 }
 }
 
