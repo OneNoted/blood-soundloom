@@ -1,0 +1,32 @@
+namespace soundloom
+
+test "PCM and extensible PCM carry explicit sample layout" {
+    let mono: Vec<u8> = [1,0,1,0,128,62,0,0,0,125,0,0,2,0,16,0]
+    let m = pcm_format(mono)?
+    assert m.rate == 16000 && m.bits == 16 && m.channels == 1
+    let extended: Vec<u8> = [254,255,2,0,128,187,0,0,0,220,5,0,8,0,32,0,22,0,24,0,3,0,0,0,1,0,0,0,0,0,16,0,128,0,0,170,0,56,155,113]
+    let stereo = pcm_format(extended)?
+    assert stereo.rate == 48000 && stereo.channels == 2 && stereo.bits == 32 && stereo.precision == 24
+    for index in [8u64,12u64,16u64,18u64,20u64,24u64,37u64] {
+        let broken = extended
+        broken[index] = 45
+        let rejected = try { pcm_format(broken)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+    let short = try { pcm_format([1u8,0u8])?; false } catch { Invalid { .. } => true }
+    assert short
+}
+
+test "PCM integers decode on a shared signed 32-bit scale" {
+    let a: Vec<u8> = [0,128,255]
+    assert decode_pcm(a, 0, 8) == -2147483648i64
+    assert decode_pcm(a, 1, 8) == 0
+    assert decode_pcm(a, 2, 8) == 2130706432i64
+    let b: Vec<u8> = [0,0,128,255,255,255,255,255,127]
+    assert decode_pcm(b, 0, 24) == -2147483648i64
+    assert decode_pcm(b, 3, 24) == -256
+    assert decode_pcm(b, 6, 24) == 2147483392i64
+    assert decode_pcm(b, 3, 32) == -1
+    assert down16(2147483647) == 32767 && down16(-2147483648i64) == -32768
+    assert down16(-32768) == -1 && down16(32767) == 0
+}

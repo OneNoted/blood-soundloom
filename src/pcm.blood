@@ -1,0 +1,64 @@
+namespace soundloom
+
+copy struct Pcm {
+    rate: u64,
+    channels: u64,
+    bits: u64,
+    precision: u64,
+    stride: u64,
+}
+
+fn little16(bytes: Vec<u8>, offset: u64) -> u64 {
+    bytes[offset].to_u64() + bytes[offset + 1].to_u64() * 256
+}
+
+fn pcm_format(fmt: Vec<u8>) -> Pcm fails { Invalid } {
+    if fmt.len() < 16 { fail Invalid { why: "truncated fmt chunk" } }
+    let code = little16(fmt, 0)
+    let channels = little16(fmt, 2)
+    let rate = little_read(fmt, 4)
+    let stride = little16(fmt, 12)
+    let bits = little16(fmt, 14)
+    if channels != 1 && channels != 2 { fail Invalid { why: "expected mono or stereo WAV" } }
+    if rate < 8000 || rate > 192000 { fail Invalid { why: "unsupported sample rate $rate" } }
+    if bits != 8 && bits != 16 && bits != 24 && bits != 32 {
+        fail Invalid { why: "unsupported sample width $bits" }
+    }
+    if stride != channels * bits / 8 || little_read(fmt, 8) != stride * rate {
+        fail Invalid { why: "invalid PCM frame stride or byte rate" }
+    }
+    let precision = bits
+    if code == 65534 {
+        if fmt.len() < 40 || little16(fmt, 16) < 22 || little16(fmt, 16) + 18 > fmt.len() {
+            fail Invalid { why: "truncated extensible WAV header" }
+        }
+        let pcm: Vec<u8> = [1,0,0,0,0,0,16,0,128,0,0,170,0,56,155,113]
+        for i in 0..16 {
+            if fmt[24 + i] != pcm[i] { fail Invalid { why: "expected extensible PCM" } }
+        }
+        let mask = little_read(fmt, 20)
+        if mask != 0 && !((channels == 1 && mask == 4) || (channels == 2 && mask == 3)) {
+            fail Invalid { why: "unsupported speaker positions" }
+        }
+        precision = little16(fmt, 18)
+        if precision == 0 || precision > bits { fail Invalid { why: "invalid valid-bit count" } }
+    } else if code != 1 {
+        fail Invalid { why: "expected integer PCM, found WAV format $code" }
+    }
+    Pcm { rate: rate, channels: channels, bits: bits, precision: precision, stride: stride }
+}
+
+fn decode_pcm(bytes: Vec<u8>, offset: u64, bits: u64) -> i64 {
+    if bits == 8 { return (bytes[offset].to_i64() - 128) * 16777216 }
+    let raw = little16(bytes, offset)
+    if bits >= 24 { raw += bytes[offset + 2].to_u64() << 16 }
+    if bits == 32 { raw += bytes[offset + 3].to_u64() << 24 }
+    let scaled = (raw << (32 - bits)).to_i64()
+    if scaled >= 2147483648i64 { return scaled - 4294967296i64 }
+    scaled
+}
+
+fn down16(value: i64) -> i64 {
+    if value < 0 { return limit_sample((value - 32768) / 65536) }
+    limit_sample((value + 32768) / 65536)
+}
