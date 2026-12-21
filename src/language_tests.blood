@@ -1,0 +1,24 @@
+namespace soundloom
+
+test "calls compile from the inside out" {
+    let code = compile_expression("chain( base , shift(base,-12), rev(tag) )")?
+    assert code.len() == 7
+    assert code[0].word == "base"
+    assert code[2].word == "-12"
+    assert code[3].word == "shift" && code[3].args == 2
+    assert code[6].word == "chain" && code[6].args == 3
+}
+
+test "reject incomplete expressions and bad characters" {
+    for s in ["", "a,b", "f(x,)", "x(y", "x y", "x)", "(x)", "a.b", "f(,x)", "x(a b)"] {
+        let rejected = try { compile_expression(s)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}
+
+test "limit recursion before evaluating a score" {
+    let source = "x"
+    for i in 0..25 { source = "f($source)" }
+    let rejected = try { compile_expression(source)?; false } catch { Invalid { .. } => true }
+    assert rejected
+}
