@@ -326,3 +326,28 @@ test "downsampling retains valid marker positions" {
     let bad = try { source_window(clock, 40, 0, 11)?; false } catch { Invalid { .. } => true }
     assert bad
 }
+
+test "a half-rate filter rejects out-of-band content without changing DC" {
+    let bank = filter_bank(sample_clock(48000, 24000)?)
+    let unity = 0.0
+    let pass = 0.0
+    let stop = 0.0
+    for i in 0..(2 * bank.clock.radius) {
+        let w = bank.taps[i]
+        let t = (i.to_f64() + 1.0 - bank.clock.radius.to_f64()) * 6.283185307179586 / 48000.0
+        unity += w
+        pass += w * (t * 8000.0).cos()
+        stop += w * (t * 15000.0).cos()
+    }
+    assert (unity - 1.0).abs() < 1e-10
+    assert (pass - 1.0).abs() < 0.001 && stop.abs() < 0.0001
+}
+
+test "half-frame interpolation preserves a ramp and the phase table endpoint" {
+    let bank = filter_bank(sample_clock(24000, 48000)?)
+    let ramp: Vec<f64> = []
+    for i in 0..64 { ramp.push(i.to_f64()) }
+    assert (filtered(bank, ramp, 0, 24000) - 23.5).abs() < 1e-8
+    assert (filtered(bank, ramp, 0, 48000) - 24.0).abs() < 1e-8
+    assert (filtered(bank, ramp, 0, 12000) - 23.25).abs() < 0.0001
+}
