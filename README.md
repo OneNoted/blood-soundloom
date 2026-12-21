@@ -89,3 +89,15 @@ Use a single `drums` track for percussion. It exports on MIDI channel 10. C2 is 
 Mix a saved Studio project with `mise run run -- mix project.slp output.wav`. This renders the playlist in stereo at 24 kHz with the same effects as Studio.
 
 Studio exports MIDI for the active pattern or playlist. From the CLI run `mise run run -- perform project.slp output.mid` for the whole playlist. The file carries tempo, swing, repeated hits, gate times and per-lane velocities at 1,200 ticks per beat. Drum lanes share channel 10, so give each drum sound its own lane to avoid overlapping note-offs. Effects and master level apply to WAV only.
+
+## Composing phrases
+
+```text
+tempo 120
+pattern cell D4:8 F4:8 A4:8
+let answer = chain(shift(cell, 7), rest(24))
+let tune = repeat(chain(cell, answer), 4)
+pluck 35 @tune
+```
+
+A `let` binding computes a pattern from earlier names. Use letters, digits and underscores, beginning with a letter or underscore. A phrase expression has up to 256 operations and 24 levels of nesting. `chain` appends phrases, `shift` transposes by semitones, `rest` takes ticks and `repeat` plays a phrase 1 through 128 times.

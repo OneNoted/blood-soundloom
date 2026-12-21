@@ -65,3 +65,13 @@ fn compile_expression(text: str) -> Vec<Op> fails { Invalid } {
     if r.pos != text.len() { fail Invalid { why: "unexpected input at byte ${r.pos}" } }
     r.code
 }
+
+fn identifier(text: str) -> bool {
+    if text == "" { return false }
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if i == 0 && c >= '0' && c <= '9' { return false }
+        if c != '_' && !std.text.is_ascii_alnum(c) { return false }
+    }
+    true
+}

@@ -1,0 +1,89 @@
+namespace soundloom
+
+enum Value {
+    Music { voice: Voice },
+    Scalar { value: i64 },
+}
+
+fn music(arg: Value) -> Voice fails { Invalid } {
+    match arg {
+        Value.Music { voice } => voice,
+        Value.Scalar { .. } => fail Invalid { why: "expected a phrase" },
+    }
+}
+
+fn scalar(arg: Value, low: i64, high: i64) -> i64 fails { Invalid } {
+    match arg {
+        Value.Scalar { value } => {
+            if value < low || value > high { fail Invalid { why: "expected $low through $high" } }
+            value
+        },
+        Value.Music { .. } => fail Invalid { why: "expected an integer" },
+    }
+}
+
+fn resolve(word: str, patterns: Vec<Pattern>) -> Value fails { Invalid } {
+    let c = word.byte(0)
+    if c == '-' { return Value.Scalar { value: interval(word)? } }
+    if c >= '0' && c <= '9' {
+        let amount = number(word, 0, 1000000)?
+        return Value.Scalar { value: amount.to_i64() }
+    }
+    for p in patterns {
+        if p.name == word { return Value.Music { voice: p.voice } }
+    }
+    fail Invalid { why: "undefined phrase $word" }
+}
+
+fn combine(mut out: Voice, phrase: Voice, shift: i64) fails { Invalid } {
+    budget(out.notes.len() + phrase.notes.len(), out.ticks + phrase.ticks)?
+    for source in phrase.notes {
+        let note = source
+        let key = note.key.to_i64() + shift
+        if key < 12 || key > 107 { fail Invalid { why: "transposition exceeds C0 to B7" } }
+        note.key = key.to_u64()
+        note.start += out.ticks
+        note.end += out.ticks
+        out.notes.push(note)
+    }
+    out.ticks += phrase.ticks
+}
+
+fn builtin(name: str, args: Vec<Value>) -> Voice fails { Invalid } {
+    let result = Voice {}
+    if name == "chain" && args.len() > 0 {
+        for arg in args { combine(mut result, music(arg)?, 0)? }
+        return result
+    }
+    if name == "rest" && args.len() == 1 {
+        result.ticks = scalar(args[0], 1, 1000000)?.to_u64()
+        return result
+    }
+    if name == "repeat" && args.len() == 2 {
+        let phrase = music(args[0])?
+        let times = scalar(args[1], 1, 128)?.to_u64()
+        for i in 0..times { combine(mut result, phrase, 0)? }
+        return result
+    }
+    if name == "shift" && args.len() == 2 {
+        combine(mut result, music(args[0])?, scalar(args[1], -95, 95)?)?
+        return result
+    }
+    fail Invalid { why: "unknown function or wrong argument count for $name" }
+}
+
+fn evaluate(text: str, patterns: Vec<Pattern>) -> Voice fails { Invalid } {
+    let code = compile_expression(text)?
+    let stack: Vec<Value> = []
+    for op in code {
+        if !op.call {
+            stack.push(resolve(op.word, patterns)?)
+            continue
+        }
+        let args: Vec<Value> = []
+        for i in (stack.len() - op.args)..stack.len() { args.push(stack[i]) }
+        for i in 0..op.args { stack.pop() }
+        stack.push(Value.Music { voice: builtin(op.word, args)? })
+    }
+    music(stack[0])?
+}

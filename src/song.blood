@@ -53,12 +53,19 @@ fn parse_line(mut song: Song, mut patterns: Vec<Pattern>, line: str) fails { Inv
         song.rate = number(head.after.trim(), 8000, 48000)?
         return
     }
-    if head.before == "pattern" {
+    if head.before == "pattern" || head.before == "let" {
         let pair = head.after.trim().split_once(" ") ?? fail Invalid { why: "expected pattern name and music" }
         for item in patterns {
             if item.name == pair.before { fail Invalid { why: "duplicate pattern ${pair.before}" } }
         }
-        let phrase = expand(pair.after, patterns)?
+        let phrase = if head.before == "let" {
+            if !identifier(pair.before) { fail Invalid { why: "invalid binding name" } }
+            let body = pair.after.trim()
+            if !body.starts_with("=") { fail Invalid { why: "expected let NAME = expression" } }
+            evaluate(body[1..body.len()], patterns)?
+        } else {
+            expand(pair.after, patterns)?
+        }
         if phrase.ticks == 0 { fail Invalid { why: "empty pattern" } }
         let total = phrase.notes.len()
         for item in patterns { total += item.voice.notes.len() }

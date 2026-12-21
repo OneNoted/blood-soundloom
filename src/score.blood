@@ -53,17 +53,7 @@ fn expand(line: str, patterns: Vec<Pattern>) -> Voice fails { Invalid } {
             let found = false
             for pattern in patterns {
                 if pattern.name != name { continue }
-                budget(v.notes.len() + pattern.voice.notes.len(), v.ticks + pattern.voice.ticks)?
-                for source in pattern.voice.notes {
-                    let note = source
-                    let key = note.key.to_i64() + shift
-                    if key < 12 || key > 107 { fail Invalid { why: "$token exceeds C0 to B7" } }
-                    note.key = key.to_u64()
-                    note.start += v.ticks
-                    note.end += v.ticks
-                    v.notes.push(note)
-                }
-                v.ticks += pattern.voice.ticks
+                combine(mut v, pattern.voice, shift)?
                 found = true
                 break
             }
