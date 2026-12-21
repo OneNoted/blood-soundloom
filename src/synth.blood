@@ -1,12 +1,22 @@
 namespace soundloom
 
-fn oscillator(kind: str, phase: u64) -> i64 {
-    if kind == "saw" { return phase.to_i64() - 32768 }
-    if kind == "pulse" {
+fn instrument_id(name: str) -> u64 {
+    if name == "triangle" { return 1 }
+    if name == "square" { return 2 }
+    if name == "pulse" { return 3 }
+    if name == "saw" { return 4 }
+    if name == "pluck" { return 5 }
+    if name == "drums" { return 6 }
+    0
+}
+
+fn oscillator(kind: u64, phase: u64) -> i64 {
+    if kind == 4 { return phase.to_i64() - 32768 }
+    if kind == 3 {
         if phase < 16384 { return 32767i64 }
         return -10922i64
     }
-    if kind == "square" {
+    if kind == 2 {
         if phase < 32768 { return 32767i64 }
         return -32768i64
     }
@@ -43,6 +53,7 @@ fn mix_block(song: Song, rate: u64, offset: u64, count: u64, stereo: bool) -> Ve
     let mix = Vec.filled(count * channels, 0i64)
     for track in song.tracks {
         if track.gain == 0 { continue }
+        let kind = instrument_id(track.instrument)
         let l = if track.pan > 50 { 100 - track.pan } else { 50u64 }
         let r = if track.pan < 50 { track.pan } else { 50u64 }
         let first = first_active(track.voice, song, rate, offset)
@@ -56,13 +67,7 @@ fn mix_block(song: Song, rate: u64, offset: u64, count: u64, stereo: bool) -> Ve
             let hz = frequency(note.key)
             let level = (track.gain * note.velocity).to_i64()
             for i in left..right {
-                let phase = (i - start) * hz * 65536 / (rate * 1000) % 65536
-                let sample = oscillator(track.instrument, phase)
-                if track.instrument == "drums" { sample = drum(note.key, i - start, rate) }
-                if track.instrument == "pluck" {
-                    sample = sample * rate.to_i64() / (rate + 16 * (i - start)).to_i64()
-                }
-                let value = sample * level * envelope(i - start, end - start, rate) / 10000000
+                let value = voice_sample(kind, note.key, hz, i - start, end - start, rate) * level / 10000000
                 if stereo {
                     mix[(i - offset) * 2] += value * l.to_i64() / 50
                     mix[(i - offset) * 2 + 1] += value * r.to_i64() / 50
@@ -87,4 +92,26 @@ fn envelope(age: u64, length: u64, rate: u64) -> i64 {
     let left = length - age - 1
     if left < ramp { return (left * 1000 / ramp).to_i64() }
     1000
+}
+
+fn voice_sample(kind: u64, key: u64, hz: u64, age: u64, length: u64, rate: u64) -> i64 {
+    let gain = envelope(age, length, rate)
+    if kind == 6 { return drum(key, age, rate) * gain }
+    let phase = age * hz * 65536 / (rate * 1000) % 65536
+    let sample = oscillator(kind, phase)
+    if kind == 5 {
+        sample = sample * rate.to_i64() / (rate + 16 * age).to_i64()
+    }
+    sample * gain
+}
+
+@export("audition")
+pub fn audition(mut out: [i32], kind: u64, key: u64, rate: u64) -> bool {
+    if kind == 0 || kind > 6 || rate < 8000 || rate > 48000 { return false }
+    if key < 12 || key > 107 || out.len() > rate * 4 { return false }
+    let hz = frequency(key)
+    for i in 0..out.len() {
+        out[i] = (voice_sample(kind, key, hz, i, out.len(), rate) / 1000).to_i32()
+    }
+    true
 }

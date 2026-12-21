@@ -71,3 +71,8 @@ test "drum hits decay and survive seeking" {
         assert rejected
     }
 }
+
+test "numeric voice kernel agrees with the mixer" {
+    let a = render(parse("tempo 120\ntriangle 100 A4:2")?, 8000)?
+    assert voice_sample(1, 69, 440000, 40, 333, 8000) == a[40] * 1000
+}

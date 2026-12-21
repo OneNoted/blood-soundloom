@@ -70,7 +70,7 @@ fn parse_line(mut song: Song, mut patterns: Vec<Pattern>, line: str) fails { Inv
     if spec.len() > 2 { fail Invalid { why: "expected instrument:program" } }
     let kind = spec[0]
     let program = if spec.len() == 2 { number(spec[1], 1, 128)? } else { 0u64 }
-    if kind != "drums" && kind != "triangle" && kind != "square" && kind != "pulse" && kind != "saw" && kind != "pluck" { fail Invalid { why: "unknown instrument $kind" } }
+    if instrument_id(kind) == 0 { fail Invalid { why: "unknown instrument $kind" } }
     let body = head.after.trim().split_once(" ") ?? fail Invalid { why: "expected volume and notes" }
     let mix = body.before.split("@")
     if mix.len() > 2 { fail Invalid { why: "expected gain@pan" } }

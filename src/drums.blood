@@ -26,11 +26,11 @@ fn drum(key: u64, age: u64, rate: u64) -> i64 {
     if key == 36 || key == 45 {
         let root = if key == 36 { 52u64 } else { 107u64 }
         let cycles = age * 65536 * root / rate + age * 65536 * 145 / (rate + age * 50)
-        hit = oscillator("triangle", cycles % 65536)
+        hit = oscillator(1, cycles % 65536)
     } else {
         hit = noise(age + key * 997)
         if key == 38 {
-            let tone = oscillator("triangle", age * 190 * 65536 / rate % 65536)
+            let tone = oscillator(1, age * 190 * 65536 / rate % 65536)
             hit = (hit + tone) / 2
         }
         if key == 39 && ms < 45 && ms % 15 > 7 { hit = 0 }
