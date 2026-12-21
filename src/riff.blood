@@ -85,6 +85,10 @@ fn describe_wav(rec: Recording) needs { std.sys.Stdio, std.sys.Fs } fails { Inva
     let fmt = rec.pcm
     std.sys.Stdio.println("${fmt.channels} ch, ${fmt.rate} Hz, ${fmt.precision}-bit PCM in ${fmt.bits} bits")
     std.sys.Stdio.println("${rec.frames} frames, ${rec.frames * 1000 / fmt.rate} ms, PCM at byte ${rec.offset}")
+    if marks.sampler {
+        let cents = (marks.fraction * 10000 + 2147483648) / 4294967296
+        std.sys.Stdio.println("root MIDI ${marks.root} + $cents/10000 semitones")
+    }
     for cue in named_cues(marks) { std.sys.Stdio.println("cue ${cue.frame} ${cue.label}") }
     for item in marks.loops {
         std.sys.Stdio.println("loop ${item.start}..${item.end} type ${item.kind} plays ${item.plays}")

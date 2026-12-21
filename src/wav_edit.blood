@@ -3,6 +3,7 @@ namespace soundloom
 struct Job {
     range: Edit,
     clear: bool = false,
+    root: u64 = 0,
     cues: Vec<Cue> = [],
     loops: Vec<SampleLoop> = [],
 }
@@ -19,6 +20,10 @@ fn parse_edit(args: Vec<str>, frames: u64, rate: u64) -> Job fails { Invalid } {
             edit.range.backward = true
         } else if word == "clear" && !edit.clear {
             edit.clear = true
+        } else if word == "root" && edit.root == 0 && i < args.len() {
+            edit.root = pitch(args[i])
+            if edit.root == 0 { fail Invalid { why: "expected a root note from C0 through B7" } }
+            i += 1
         } else if word == "trim" && !trim && i + 2 <= args.len() {
             edit.range.start = time_value(args[i], rate)?
             edit.range.end = time_value(args[i + 1], rate)?
@@ -82,12 +87,17 @@ fn silence(fd: std.os.Fd, pcm: Pcm, frames: u64) needs { std.sys.Fs } fails { st
 
 fn edited_header(rec: Recording, job: Job, frames: u64) -> Vec<u8> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     let markers = if job.clear { Markers {} } else { load_markers(rec)? }
+    if job.root != 0 {
+        markers.sampler = true
+        markers.root = job.root
+        markers.fraction = 0
+    }
     let cues = relocate_cues(named_cues(markers), job.range)
     let loops = relocate_loops(markers.loops, job.range)
     for cue in job.cues { cues.push(cue) }
     for item in job.loops { loops.push(item) }
     if cues.len() > 4096 || loops.len() > 256 { fail Invalid { why: "too many markers" } }
-    audio_header(rec.format, frames, cues, loops, markers.root, markers.fraction)?
+    audio_header(rec.format, frames, cues, loops, markers.root, markers.fraction, markers.sampler)?
 }
 
 pub fn edit_audio(rec: Recording, path: str, job: Job) needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {

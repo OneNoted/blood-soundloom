@@ -65,6 +65,11 @@ def markers(folder):
     run("edit", file, out, "reverse", expected=1)
     run("edit", file, folder / "bad.wav", "cue", 32, "End", expected=2)
     assert not (folder / "bad.wav").exists()
+    hit = folder / "hit.wav"
+    run("edit", out, hit, "clear", "root", "A4")
+    desc = run("info", hit)
+    assert "root MIDI 69" in desc and "cue" not in desc and "loop" not in desc
+    assert struct.unpack_from("<I", hit.read_bytes(), 56)[0] == 69
 
 
 def cuts(folder):

@@ -59,7 +59,7 @@ fn write_loops(mut out: Vec<u8>, rate: u64, loops: Vec<SampleLoop>, root: u64, f
     }
 }
 
-fn audio_header(fmt: Vec<u8>, frames: u64, cues: Vec<Cue>, loops: Vec<SampleLoop>, root: u64, fraction: u64) -> Vec<u8> fails { Invalid } {
+fn audio_header(fmt: Vec<u8>, frames: u64, cues: Vec<Cue>, loops: Vec<SampleLoop>, root: u64, fraction: u64, sampler: bool) -> Vec<u8> fails { Invalid } {
     let pcm = pcm_format(fmt)?
     let bytes = frames * pcm.stride
     let out = std.text.to_bytes("RIFF")
@@ -69,7 +69,7 @@ fn audio_header(fmt: Vec<u8>, frames: u64, cues: Vec<Cue>, loops: Vec<SampleLoop
     for byte in fmt { out.push(byte) }
     if fmt.len() % 2 == 1 { out.push(0u8) }
     if cues.len() > 0 { write_cues(mut out, cues) }
-    if loops.len() > 0 { write_loops(mut out, pcm.rate, loops, root, fraction) }
+    if sampler || loops.len() > 0 { write_loops(mut out, pcm.rate, loops, root, fraction) }
     out.push_str("data")
     let size = out.len() - 4 + bytes + bytes % 2
     if size > 4294967295 { fail Invalid { why: "output exceeds RIFF size limit" } }

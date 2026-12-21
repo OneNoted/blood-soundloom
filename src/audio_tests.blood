@@ -106,7 +106,7 @@ test "writing sampler loops retains mode, endpoint and count" {
 
 test "edited headers count trailing padding outside the data chunk" {
     let fmt: Vec<u8> = [1,0,1,0,64,31,0,0,64,31,0,0,1,0,8,0]
-    let h = audio_header(fmt, 3, [], [], 60, 0)?
+    let h = audio_header(fmt, 3, [], [], 60, 0, false)?
     assert h.len() == 44 && little_read(h, 4) == 40
     assert little_read(h, 40) == 3
 }
@@ -127,4 +127,16 @@ test "edit options validate final coordinates" {
         let rejected = try { parse_edit([bad], 10, 8000)?; false } catch { Invalid { .. } => true }
         assert rejected
     }
+}
+
+test "one-shot samples retain tuning without a loop" {
+    let tune = parse_edit(["root","Db4"], 20, 8000)?
+    assert tune.root == 61
+    let fmt: Vec<u8> = [1,0,1,0,64,31,0,0,64,31,0,0,1,0,8,0]
+    let h = audio_header(fmt, 20, [], [], 61, 2147483648, true)?
+    let m = Markers {}
+    read_sampler(h[44..80], 20, mut m)?
+    assert m.sampler && m.root == 61 && m.fraction == 2147483648
+    let bad = try { parse_edit(["root","Cb0"], 20, 8000)?; false } catch { Invalid { .. } => true }
+    assert bad
 }

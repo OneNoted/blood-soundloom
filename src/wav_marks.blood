@@ -18,6 +18,7 @@ copy struct SampleLoop {
 }
 
 struct Markers {
+    sampler: bool = false,
     root: u64 = 60,
     fraction: u64 = 0,
     labels: Vec<Label> = [],
@@ -71,6 +72,7 @@ fn read_labels(data: [u8], mut marks: Markers) fails { Invalid } {
 
 fn read_sampler(data: [u8], frames: u64, mut marks: Markers) fails { Invalid } {
     if data.len() < 36 { fail Invalid { why: "short sampler header" } }
+    marks.sampler = true
     marks.root = little_read(data, 12)
     marks.fraction = little_read(data, 16)
     let count = little_read(data, 28)
