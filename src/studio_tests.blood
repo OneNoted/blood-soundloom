@@ -224,3 +224,22 @@ test "sustained notes span a bar without retriggering" {
     let n = write_row(a, 0, 3, mut text, 0)
     assert text[n - 3] == '~' && text[n - 2] == '4'
 }
+
+test "piano roll drag replaces a region and move preserves dynamics" {
+    let a: [u8; 4192] = [0; 4192]
+    assert reset(mut a)
+    assert note_edit(mut a, 0, 3, 0, 53, 48, 86, 1)
+    assert draw_note(mut a, 0, 3, 2, 4, 60)
+    assert draw_note(mut a, 0, 3, 0, 5, 65)
+    assert a[cell(0, 3, 2)] == 0
+    assert visible_steps(a, 0, 3, 0) == 5
+    assert draw_note(mut a, 0, 3, 4, 2, 64)
+    assert visible_steps(a, 0, 3, 0) == 4
+    assert !move_note(mut a, 0, 3, 0, 4, 69)
+    assert move_note(mut a, 0, 3, 0, 8, 69)
+    assert a[cell(0,3,8)+1] == 48 && a[cell(0,3,8)+2] == 86
+    assert a[cell(0,3,0)] == 0 && a[cell(0,3,8)] == 69
+    assert visible_steps(a, 0, 3, 8) == 5
+    assert !draw_note(mut a, 0, 3, 13, 5, 72)
+    assert valid(a)
+}

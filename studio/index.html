@@ -25,14 +25,23 @@
 </section>
 <section class="arranger">
   <div class="strip"><h2>Patterns</h2><div id="patterns"></div>
-    <button id="text">Tracker</button><button id="copy">Copy</button><button id="paste" disabled>Paste</button>
+    <button id="switch">Piano roll</button><button id="text">Tracker</button><button id="copy">Copy</button><button id="paste" disabled>Paste</button>
   </div>
   <div class="strip"><h2>Playlist</h2><div id="bars"></div>
     <button id="append" title="Append selected pattern">+ A</button>
     <button id="remove" title="Remove selected bar">−</button>
   </div>
 </section>
-<section class="grid" tabindex="0" aria-label="Step sequencer">
+<section id="roll" hidden>
+  <div class="strip">
+    <select id="rollLane" aria-label="Lane"></select>
+    <button id="lower">− Octave</button><button id="higher">+ Octave</button>
+    <span id="offscreen"></span>
+  </div>
+  <div class="grid"><div id="keys"></div></div>
+  <p>Drag to draw. Tap a note to remove it. Shift-drag to move. A lane plays one pitch at a time.</p>
+</section>
+<section class="grid" id="steps" tabindex="0" aria-label="Step sequencer">
   <div id="grid"></div>
 </section>
 <section class="controls">

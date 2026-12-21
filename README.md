@@ -192,3 +192,7 @@ mise run run -- unpack low-tide.slp edit.slt
 4. Each remaining line names a pattern and lane, such as `A4`, followed by sixteen steps. Dots denote rests. `F#4!80:75*2` plays F-sharp twice at velocity 80 with each gate held for 75 percent. Omit suffixes for velocity 90, gate 100 and one hit. Omitted rows are blank.
 
 Use `G4~4` or set **Hold steps** to 4 to sustain a single note for one beat. Holds range from 2 to 252 steps. They cross playlist bar boundaries until the next attack on that lane or the end of playback. Gate scales the resulting duration. Holds and repeated hits are mutually exclusive.
+
+## Piano roll
+
+Choose a lane and open **Piano roll**. The keys on the left preview the lane voice. Click an empty square to place a note, drag horizontally to sustain it, or click a painted note to erase it. Shift-drag moves a note while preserving its gate and velocity. Drawing across existing starts replaces them. Each lane plays one pitch at a time. Use several lanes for chords.

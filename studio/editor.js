@@ -242,6 +242,7 @@ function refresh(remix=true) {
   strips()
   controls()
   paint()
+  if (!$("roll").hidden) renderRoll()
   if(remix){
     rendered=mix(mode())
     draw(rendered)
@@ -269,6 +270,9 @@ function progressLoop(){
     }
   }
   const b=Math.floor(current/16)
+  if (!$("roll").hidden) {
+    for(let i=0;i<16;i++) $("rollTick"+i).classList.toggle("playing",!!source && i===current%16)
+  }
   $("position").textContent=two(b+1)+"."+two(current%16+1)
   for(let i=0;i<16;i++) $("tick"+i).classList.toggle("playing",!!source && i===current%16)
   Array.from($("bars").children).forEach((el,i)=>el.classList.toggle("playing",!!source&&mode()===8&&i===b))
@@ -378,7 +382,7 @@ function bind(){
       $(e.shiftKey?"redo":"undo").click()
       return
     }
-    if(!e.target.closest(".grid")) return
+    if(!e.target.closest("#steps")) return
     if(e.key==="ArrowLeft") step=(step+15)%16
     else if(e.key==="ArrowRight") step=(step+1)%16
     else if(e.key==="ArrowUp") row=(row+7)%8
@@ -386,7 +390,7 @@ function bind(){
     else if(e.key==="Enter"&&!e.target.matches("button")) toggle()
     else return
     e.preventDefault()
-    document.querySelector(".grid").focus()
+    $("steps").focus()
     refresh(false)
     $("pad"+row+"-"+step).scrollIntoView({block:"nearest",inline:"nearest"})
   })
@@ -395,6 +399,7 @@ function bind(){
 if(!call("starter")) throw Error("Invalid demo")
 configure()
 makeGrid()
+bindRoll()
 bind()
 refresh()
 say("Demo · Low tide")

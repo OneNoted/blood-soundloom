@@ -52,6 +52,24 @@ async function checkStudio() {
   change("hold", 4)
   expect(document.getElementById("hold").value==="4","Hold failed")
   change("velocity", 70)
+  click("switch")
+  function gesture(key, first, last, shiftKey=false) {
+    const start = document.getElementById("key-"+key+"-"+first)
+    const end = document.getElementById("key-"+key+"-"+last)
+    end.scrollIntoView({block:"center",inline:"center"})
+    const r = end.getBoundingClientRect()
+    const options = {pointerId:6,shiftKey,bubbles:true,clientX:r.left+r.width/2,clientY:r.top+10}
+    start.dispatchEvent(new PointerEvent("pointerdown",options))
+    end.dispatchEvent(new PointerEvent("pointermove",options))
+    end.dispatchEvent(new PointerEvent("pointerup",options))
+  }
+  gesture(73,5,7)
+  expect(document.getElementById("hold").value==="3","Piano roll drag failed")
+  gesture(73,5,6,true)
+  expect(document.getElementById("key-73-6").classList.contains("onset"),"Roll move failed")
+  click("undo")
+  click("undo")
+  click("switch")
   click("text")
   const input = document.getElementById("code")
   const original = input.value
