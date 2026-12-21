@@ -184,3 +184,28 @@ test "selection analysis reports source positions and crest" {
     assert text == "peak 0.00 dBFS at 126, RMS -6.02 dBFS, crest 6.02 dB, DC 25.00%, rails 1, longest 1"
     assert summarize(Signal {}, 5, 0) == "peak -inf dBFS at 0, RMS -inf dBFS, crest undefined, DC 0.00%, rails 0, longest 0"
 }
+
+test "stereo gate waits for both channels and ignores brief pauses" {
+    let gate = take_gate(6, 3, 0)?
+    let stereo = Pcm { channels: 2, rate: 24000, precision: 8, bits: 8, stride: 2 }
+    take_block(mut gate, stereo, [128,128,192,128,128,255,128,128,128,128])?
+    take_block(mut gate, stereo, [0,128,128,128,128,128])?
+    take_block(mut gate, stereo, [128,128,193,128,128,128])?
+    let ranges = take_ranges(gate)
+    assert ranges.len() == 2
+    assert ranges[0].start == 2 && ranges[0].end == 6
+    assert ranges[1].start == 9 && ranges[1].end == 10
+}
+
+test "take margins share a small gap and clamp at file ends" {
+    let gate = take_gate(60, 2, 20)?
+    let pcm = Pcm { channels: 1, rate: 24000, precision: 8, bits: 8, stride: 1 }
+    take_block(mut gate, pcm, [128,128])?
+    assert take_ranges(gate).len() == 0
+    take_block(mut gate, pcm, [1,128,128,128,255])?
+    let ranges = take_ranges(gate)
+    assert ranges[0].start == 0 && ranges[0].end == 4
+    assert ranges[1].start == 4 && ranges[1].end == 7
+    let bad = try { take_gate(20, 0, 0)?; false } catch { Invalid { .. } => true }
+    assert bad
+}

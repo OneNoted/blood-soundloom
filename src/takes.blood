@@ -1,0 +1,51 @@
+namespace soundloom
+
+struct TakeGate {
+    threshold: i64,
+    gap: u64,
+    margin: u64,
+    frames: u64 = 0,
+    ranges: Vec<Edit> = [],
+}
+
+fn take_gate(db: u64, gap: u64, margin: u64) -> TakeGate fails { Invalid } {
+    if db < 1 || db > 144 || gap == 0 { fail Invalid { why: "expected 1..144 dB below full scale and a positive gap" } }
+    let level = 2147483648.0 * 10.0.pow(-db.to_f64() / 20.0)
+    TakeGate { threshold: level.ceil().to_i64(), gap: gap, margin: margin }
+}
+
+fn take_block(mut gate: TakeGate, pcm: Pcm, samples: Vec<u8>) fails { Invalid } {
+    for frame in 0..(samples.len() / pcm.stride) {
+        let start = frame * pcm.stride
+        let peak = decode_pcm(samples, start, pcm.bits).abs()
+        if pcm.channels > 1 {
+            let other = decode_pcm(samples, start + pcm.bits / 8, pcm.bits).abs()
+            if other > peak { peak = other }
+        }
+        let at = gate.frames
+        gate.frames += 1
+        if peak < gate.threshold { continue }
+        let n = gate.ranges.len()
+        if n == 0 || at - gate.ranges[n - 1].end >= gate.gap {
+            if n == 4096 { fail Invalid { why: "more than 4096 takes, increase the gap" } }
+            gate.ranges.push(Edit { start: at, end: at + 1 })
+        } else {
+            gate.ranges[n - 1].end = at + 1
+        }
+    }
+}
+
+fn take_ranges(gate: TakeGate) -> Vec<Edit> {
+    let ranges: Vec<Edit> = []
+    for i in 0..gate.ranges.len() {
+        let cut = gate.ranges[i]
+        let first = 0u64
+        let last = gate.frames
+        if i > 0 { first = (gate.ranges[i - 1].end + cut.start) / 2 }
+        if i + 1 < gate.ranges.len() { last = (cut.end + gate.ranges[i + 1].start) / 2 }
+        let start = if cut.start - first > gate.margin { cut.start - gate.margin } else { first }
+        let end = if last - cut.end > gate.margin { cut.end + gate.margin } else { last }
+        ranges.push(Edit { start: start, end: end })
+    }
+    ranges
+}
