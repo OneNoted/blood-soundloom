@@ -180,3 +180,27 @@ test "memory PCM status agrees with the file decoder" {
     }
     assert pcm_status(fmt[0..15]) != 0
 }
+
+test "Studio WAV memory importer accepts stereo markers and odd chunks" {
+    let source = wave_header(48, 48000, 2)
+    let fmt: Vec<u8> = []
+    fmt.push_bytes(source[20..36])
+    let loops: Vec<SampleLoop> = [SampleLoop { start: 5, end: 29, kind: 2, plays: 0 }]
+    let wav = audio_header(fmt, 48, [], loops, 67, 0, true)?
+    for i in 0..192 { wav.push(0u8) }
+    wav.push_str("JUNK")
+    little(mut wav, 1, 4)
+    little(mut wav, 1, 2)
+    put_word(mut wav, 4, wav.len() - 8)
+    let info = SampleFile {}
+    assert scan_sample(wav.view_of(), 45, mut info) == 0
+    assert info.root == 67 && info.frames == 24 && info.mode == 1 && info.reverse == 1
+    assert info.loop_start == 3 && info.loop_end == 15
+    assert info.offset == 112 && info.size == 192
+    for i in [0u64,5u64,8u64,16u64,20u64,40u64,56u64,104u64,110u64] {
+        let copy = wav
+        copy[i] = 255
+        let rejected = SampleFile {}
+        assert scan_sample(copy.view_of(), 45, mut rejected) != 0
+    }
+}

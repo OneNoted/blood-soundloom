@@ -11,6 +11,10 @@ fn sample_clock(input: u64, output: u64) -> SampleClock fails { Invalid } {
     if input < 8000 || input > 192000 || output < 8000 || output > 192000 {
         fail Invalid { why: "expected a rate of 8000..192000 Hz" }
     }
+    rate_ratio(input, output)
+}
+
+fn rate_ratio(input: u64, output: u64) -> SampleClock {
     let a = input
     let b = output
     while b != 0 {
