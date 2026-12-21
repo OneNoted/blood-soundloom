@@ -1,0 +1,57 @@
+namespace soundloom
+
+copy struct Edit {
+    start: u64 = 0,
+    end: u64,
+    before: u64 = 0,
+    after: u64 = 0,
+    backward: bool = false,
+}
+
+fn time_value(token: str, rate: u64) -> u64 fails { Invalid } {
+    if token.ends_with("ms") {
+        let amount = number(token[0..token.len() - 2], 0, 4294967295)?
+        return amount * rate / 1000
+    }
+    if token.ends_with("s") {
+        let amount = number(token[0..token.len() - 1], 0, 4294967295)?
+        return amount * rate
+    }
+    number(token, 0, 4294967295)?
+}
+
+fn edit_length(edit: Edit, input: u64, stride: u64) -> u64 fails { Invalid } {
+    if edit.end > input || edit.start >= edit.end { fail Invalid { why: "empty or out-of-range cut" } }
+    let length = edit.end - edit.start + edit.before + edit.after
+    if length * stride > 4294967295 { fail Invalid { why: "edit exceeds RIFF data limit" } }
+    length
+}
+
+fn relocate_cues(cues: Vec<Cue>, edit: Edit) -> Vec<Cue> {
+    let out: Vec<Cue> = []
+    for c in cues {
+        if c.frame < edit.start || c.frame >= edit.end { continue }
+        let offset = if edit.backward { edit.end - c.frame - 1 } else { c.frame - edit.start }
+        out.push(Cue { label: c.label, frame: offset + edit.before })
+    }
+    out
+}
+
+fn relocate_loops(loops: Vec<SampleLoop>, edit: Edit) -> Vec<SampleLoop> {
+    let out: Vec<SampleLoop> = []
+    for item in loops {
+        if item.start < edit.start || item.end > edit.end { continue }
+        let moved = item
+        if edit.backward {
+            moved.start = edit.end - item.end + edit.before
+            moved.end = edit.end - item.start + edit.before
+            if item.kind == 0 { moved.kind = 2 }
+            if item.kind == 2 { moved.kind = 0 }
+        } else {
+            moved.start = item.start - edit.start + edit.before
+            moved.end = item.end - edit.start + edit.before
+        }
+        out.push(moved)
+    }
+    out
+}

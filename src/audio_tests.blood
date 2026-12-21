@@ -67,3 +67,27 @@ test "sampler loop endpoints become half-open ranges" {
     let rejected = try { read_sampler(data.view_of(), 31, mut marks)?; false } catch { Invalid { .. } => true }
     assert rejected
 }
+
+test "reverse and pad move points and inclusive loop edges" {
+    let edit = Edit { start: 5, end: 25, before: 3, after: 9, backward: true }
+    let cues: Vec<Cue> = [Cue { label: "cut", frame: 2 }, Cue { label: "in", frame: 5 }, Cue { label: "out", frame: 24 }]
+    let positions = relocate_cues(cues, edit)
+    assert positions.len() == 2 && positions[0].frame == 22 && positions[1].frame == 3
+    let loops: Vec<SampleLoop> = [
+        SampleLoop { start: 8, end: 12, kind: 0, plays: 4 },
+        SampleLoop { start: 3, end: 9, kind: 1, plays: 0 },
+    ]
+    let moved = relocate_loops(loops, edit)
+    assert moved.len() == 1 && moved[0].start == 16 && moved[0].end == 20
+    assert moved[0].kind == 2 && moved[0].plays == 4
+    assert edit_length(edit, 25, 4)? == 32
+}
+
+test "trim bounds use frames or whole milliseconds" {
+    assert time_value("250ms", 44100)? == 11025
+    assert time_value("2s", 16000)? == 32000
+    assert time_value("123", 44100)? == 123
+    let cut = Edit { start: 4, end: 3 }
+    let bad = try { edit_length(cut, 40, 4)?; false } catch { Invalid { .. } => true }
+    assert bad
+}
