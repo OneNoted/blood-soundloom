@@ -21,6 +21,7 @@ pub fn reset(mut data: [u8]) -> bool {
     data[3] = 120
     data[4] = 1
     data[5] = 80
+    data[8] = 3
     let kinds: [u8; 8] = [6, 6, 6, 1, 5, 5, 3, 4]
     let keys: [u8; 8] = [36, 38, 42, 38, 62, 65, 69, 74]
     for row in 0..8 {
@@ -50,6 +51,7 @@ pub fn valid(data: [u8]) -> bool {
     if data[0] != 83 || data[1] != 76 || data[2] != 1 { return false }
     if data[3] < 60 || data[3] > 220 || data[4] < 1 || data[4] > 16 || data[5] > 100 { return false }
     if data[6] > 40 { return false }
+    if data[7] > 100 || data[8] < 1 || data[8] > 8 || data[9] > 100 || data[10] > 100 { return false }
     for i in 16..32 {
         if data[i] > 7 { return false }
     }
