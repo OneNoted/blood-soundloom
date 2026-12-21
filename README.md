@@ -177,6 +177,8 @@ Open the resulting project in Studio to edit it, or use **Open** on the MIDI fil
 
 ## Tracker text
 
+In Studio, choose **Tracker** to edit the current project as text. **Apply** updates the grid and live loop, or highlights the line to fix. **Save text** downloads the current draft. Use **Open** to load it again.
+
 ```sh
 mise run run -- pack examples/low-tide.slt low-tide.slp
 mise run run -- unpack low-tide.slp edit.slt

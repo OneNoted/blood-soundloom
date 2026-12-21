@@ -280,6 +280,33 @@ function newProject(name) {
 }
 
 function bind(){
+  $("text").onclick = () => {
+    $("code").value = writeTracker()
+    $("issue").textContent = ""
+    $("tracker").showModal()
+  }
+  $("cancel").onclick = () => $("tracker").close()
+  $("saveText").onclick = () => download($("code").value, "slt", "text/plain")
+  $("apply").onclick = () => {
+    const error = readTracker(new TextEncoder().encode($("code").value))
+    $("issue").textContent = error
+    if (error) {
+      const match = error.match(/line (\d+)/)
+      if (match) {
+        const lines = $("code").value.split("\n")
+        const n = Number(match[1]) - 1
+        const start = lines.slice(0,n).join("\n").length + (n > 0 ? 1 : 0)
+        $("code").focus()
+        $("code").setSelectionRange(start, start + (lines[n] || "").length)
+      }
+      return
+    }
+    changed = true
+    $("tracker").close()
+    say("Tracker updated")
+    refresh()
+  }
+
   $("help").onclick=()=>document.querySelector("dialog").showModal()
   $("mode").onchange=()=>refresh()
   $("play").onclick=play
@@ -332,7 +359,7 @@ function bind(){
     if(changed) {e.preventDefault();e.returnValue=true}
   })
   document.addEventListener("keydown",e=>{
-    if(document.querySelector("dialog").open||e.target.matches("input,select")) return
+    if(document.querySelector("dialog[open]")||e.target.matches("input,select")) return
     if(e.code==="Space"){e.preventDefault();if(!e.repeat) play();return}
     if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"){
       e.preventDefault()

@@ -106,6 +106,7 @@ function midiBytes() {
 }
 
 function readProject(buffer) {
+  if (buffer[0] === 83 && buffer[1] === 76 && buffer[2] === 49) return readTracker(buffer)
   const midi = buffer[0] === 77 && buffer[1] === 84
   if (!midi) {
     if (buffer.length !== size) return "Invalid project length"
@@ -125,4 +126,21 @@ function readProject(buffer) {
     return code === 0
   })
   return ok ? "" : failures[code] || "Invalid performance"
+}
+
+function writeTracker() {
+  const count = Number(call("trackerText", scratch, 20000))
+  if (!count) throw Error("Invalid project")
+  return new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, scratch, count))
+}
+
+function readTracker(bytes) {
+  if (bytes.length > 65536) return "Tracker text exceeds 64 KiB"
+  new Uint8Array(wasm.memory.buffer, scratch, bytes.length).set(bytes)
+  let line
+  const ok = update(() => {
+    line = Number(wasm.loadText(scratch, bytes.length, BigInt(bytes.length), ...project))
+    return line === 0
+  })
+  return ok ? "" : "Check tracker line " + line
 }

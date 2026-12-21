@@ -11,7 +11,7 @@
   <span id="notice" role="status">Opening Studio…</span>
   <nav aria-label="Project">
     <button id="empty">New</button><button id="demo">Demo</button>
-    <button id="open">Open</button><input id="file" type="file" accept=".slp,.mid,.midi" hidden>
+    <button id="open">Open</button><input id="file" type="file" accept=".slp,.mid,.midi,.slt" hidden>
     <button id="save">Save project</button><button id="midi">MIDI ↓</button><button id="wav">Export WAV ↓</button>
   </nav>
 </header>
@@ -25,7 +25,7 @@
 </section>
 <section class="arranger">
   <div class="strip"><h2>Patterns</h2><div id="patterns"></div>
-    <button id="copy">Copy</button><button id="paste" disabled>Paste</button>
+    <button id="text">Tracker</button><button id="copy">Copy</button><button id="paste" disabled>Paste</button>
   </div>
   <div class="strip"><h2>Playlist</h2><div id="bars"></div>
     <button id="append" title="Append selected pattern">+ A</button>
@@ -55,6 +55,20 @@
   <p>Open accepts .slp projects and MIDI sketches up to sixteen bars. MIDI import rounds starts to sixteenths, shortens long notes to one step and approximates voices. Keep a project file to preserve all settings.</p>
   <p>Playback follows your edits. Export WAV renders the current loop mode. Save project downloads all eight patterns as a .slp file. Save before closing this page.</p>
   <form method="dialog"><button>Close</button></form>
+</dialog>
+<dialog id="tracker">
+  <h2>Tracker text</h2>
+  <p>Each row starts with a pattern letter and lane number. Type sixteen pitches or dots for rests. Use <code>C4!80:75*2</code> for velocity 80, gate 75% and two hits.</p>
+  <details>
+    <summary>Header and lane settings</summary>
+    <p>SL1 sets tempo, master, swing, echo, echo length, darken and drive. The second line sets playback order. Lane lines set lane number, voice, volume, pan, key, mute, attack, decay, sustain and release.</p>
+    <p>Voices 1–10 are triangle, square, pulse, saw, pluck, drums, sine, organ, bell and pad.</p>
+  </details>
+  <textarea id="code" aria-label="Project text" spellcheck="false" wrap="off"></textarea>
+  <p id="issue" role="status"></p>
+  <div class="group">
+    <button id="apply">Apply</button><button id="saveText">Save text</button><button id="cancel">Close</button>
+  </div>
 </dialog>
 <script>const moduleBytes="STUDIO_WASM"</script>
 <script>STUDIO_JS</script>
