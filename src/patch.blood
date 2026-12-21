@@ -1,0 +1,58 @@
+namespace soundloom
+
+copy struct Shape {
+    attack: u64 = 4,
+    decay: u64 = 0,
+    sustain: u64 = 100,
+    release: u64 = 4,
+}
+
+struct Patch {
+    name: str,
+    voice: str,
+    shape: Shape,
+}
+
+fn add_patch(mut patches: Vec<Patch>, text: str) fails { Invalid } {
+    let fields: Vec<str> = []
+    for token in text.split(" ") {
+        if token != "" { fields.push(token) }
+    }
+    if fields.len() != 6 { fail Invalid { why: "expected patch NAME VOICE ATTACK DECAY SUSTAIN RELEASE" } }
+    let name = fields[0]
+    if !identifier(name) || instrument_id(name) != 0 { fail Invalid { why: "invalid patch name $name" } }
+    let reserved: Vec<str> = ["tempo", "rate", "at", "pattern", "let", "def", "patch"]
+    if reserved.contains(name) { fail Invalid { why: "reserved patch name $name" } }
+    for p in patches {
+        if p.name == name { fail Invalid { why: "duplicate patch $name" } }
+    }
+    if instrument_id(fields[1]) == 0 { fail Invalid { why: "unknown patch voice ${fields[1]}" } }
+    let shape = Shape {
+        attack: number(fields[2], 1, 10000)?,
+        decay: number(fields[3], 0, 10000)?,
+        sustain: number(fields[4], 0, 100)?,
+        release: number(fields[5], 1, 10000)?,
+    }
+    patches.push(Patch { name: name, voice: fields[1], shape: shape })
+}
+
+fn shape_gain(shape: Shape, age: u64, length: u64, rate: u64) -> i64 {
+    let attack = shape.attack * rate / 1000
+    let decay = shape.decay * rate / 1000
+    let release = shape.release * rate / 1000
+    let total = attack + decay + release
+    if length < total {
+        attack = attack * length / total
+        decay = decay * length / total
+        release = release * length / total
+    }
+    if age == 0 || age + 1 >= length { return 0 }
+    if age < attack { return (age * 1000 / attack).to_i64() }
+    let sustain = shape.sustain * 10
+    if age < attack + decay {
+        return (1000 - (1000 - sustain) * (age - attack) / decay).to_i64()
+    }
+    let left = length - age - 1
+    if left < release { return (left * sustain / release).to_i64() }
+    sustain.to_i64()
+}

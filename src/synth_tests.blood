@@ -94,3 +94,24 @@ test "sine quadrants, organ harmonics and falling bell amplitude" {
     let b = voice_sample(9, 69, 440000, 6100, 8000, 16000)
     assert a < b && b < 0
 }
+
+test "named patches shape notes across seeks" {
+    let source = "tempo 120\npatch silk square 10 20 40 30\nsilk:12 100 C4"
+    let s = parse(source)?
+    let gain = s.tracks[0].shape
+    assert shape_gain(gain, 0, 4000, 8000) == 0
+    assert shape_gain(gain, 40, 4000, 8000) == 500
+    assert shape_gain(gain, 80, 4000, 8000) == 1000
+    assert shape_gain(gain, 240, 4000, 8000) == 400
+    assert shape_gain(gain, 3999, 4000, 8000) == 0
+    let seek = block(s, 8000, 1000, 1)
+    assert seek[0] == 13106 || seek[0] == -13107
+    assert shape_gain(gain, 12, 13, 8000) == 0
+}
+
+test "patches reject shadowing, illegal times and unsupported voices" {
+    for spec in ["square square 4 0 100 4", "p square 0 0 100 4", "p organ 2 3 105 3", "p fog 4 4 4 4", "p pad 10 1"] {
+        let rejected = try { parse("tempo 120\npatch $spec\nsaw 30 C4")?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}

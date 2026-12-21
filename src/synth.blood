@@ -71,7 +71,7 @@ fn mix_block(song: Song, rate: u64, offset: u64, count: u64, stereo: bool) -> Ve
             let hz = frequency(note.key)
             let level = (track.gain * note.velocity).to_i64()
             for i in left..right {
-                let value = voice_sample(kind, note.key, hz, i - start, end - start, rate) * level / 10000000
+                let value = shaped_sample(track.shape, kind, note.key, hz, i - start, end - start, rate) * level / 10000000
                 if stereo {
                     mix[(i - offset) * 2] += value * l.to_i64() / 50
                     mix[(i - offset) * 2 + 1] += value * r.to_i64() / 50
@@ -88,18 +88,12 @@ fn mix_block(song: Song, rate: u64, offset: u64, count: u64, stereo: bool) -> Ve
     mix
 }
 
-fn envelope(age: u64, length: u64, rate: u64) -> i64 {
-    let edge = rate / 250
-    let ramp = if edge * 2 > length { length / 2 } else { edge }
-    if ramp == 0 { return 0 }
-    if age < ramp { return (age * 1000 / ramp).to_i64() }
-    let left = length - age - 1
-    if left < ramp { return (left * 1000 / ramp).to_i64() }
-    1000
+fn voice_sample(kind: u64, key: u64, hz: u64, age: u64, length: u64, rate: u64) -> i64 {
+    shaped_sample(Shape {}, kind, key, hz, age, length, rate)
 }
 
-fn voice_sample(kind: u64, key: u64, hz: u64, age: u64, length: u64, rate: u64) -> i64 {
-    let gain = envelope(age, length, rate)
+fn shaped_sample(shape: Shape, kind: u64, key: u64, hz: u64, age: u64, length: u64, rate: u64) -> i64 {
+    let gain = shape_gain(shape, age, length, rate)
     if kind == 6 { return drum(key, age, rate) * gain }
     let period = rate * 1000
     let phase = (age * hz % period) * 65536 / period

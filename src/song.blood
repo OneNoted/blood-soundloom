@@ -2,6 +2,7 @@ namespace soundloom
 
 struct Track {
     instrument: str,
+    shape: Shape = Shape {},
     program: u64 = 0,
     gain: u64,
     pan: u64 = 50,
@@ -20,6 +21,7 @@ struct Song {
 
 pub fn parse(text: str) -> Song fails { Invalid } {
     let song = Song {}
+    let patches: Vec<Patch> = []
     let defs: Vec<Definition> = []
     let patterns: Vec<Pattern> = []
     let index = 0u64
@@ -27,7 +29,7 @@ pub fn parse(text: str) -> Song fails { Invalid } {
         index += 1
         let line = raw.trim()
         if line == "" || line.starts_with(";") { continue }
-        try { parse_line(mut song, mut patterns, mut defs, line)? } catch {
+        try { parse_line(mut song, mut patterns, mut defs, mut patches, line)? } catch {
             Invalid { why } => fail Invalid { why: "line $index: $why" }
         }
     }
@@ -37,12 +39,16 @@ pub fn parse(text: str) -> Song fails { Invalid } {
     song
 }
 
-fn parse_line(mut song: Song, mut patterns: Vec<Pattern>, mut defs: Vec<Definition>, line: str) fails { Invalid } {
+fn parse_line(mut song: Song, mut patterns: Vec<Pattern>, mut defs: Vec<Definition>, mut patches: Vec<Patch>, line: str) fails { Invalid } {
     let head = line.split_once(" ") ?? fail Invalid { why: "incomplete line: $line" }
     if song.bpm == 0 {
         if head.before != "tempo" { fail Invalid { why: "expected tempo first" } }
         song.bpm = number(head.after.trim(), 30, 300)?
         song.tempos.push(Tempo { tick: 0, bpm: song.bpm, nanos: 0 })
+        return
+    }
+    if head.before == "patch" {
+        add_patch(mut patches, head.after)?
         return
     }
     if head.before == "def" {
@@ -81,6 +87,14 @@ fn parse_line(mut song: Song, mut patterns: Vec<Pattern>, mut defs: Vec<Definiti
     let spec = head.before.split(":")
     if spec.len() > 2 { fail Invalid { why: "expected instrument:program" } }
     let kind = spec[0]
+    let shape = Shape {}
+    for patch in patches {
+        if patch.name == kind {
+            shape = patch.shape
+            kind = patch.voice
+            break
+        }
+    }
     let program = if spec.len() == 2 { number(spec[1], 1, 128)? } else { 0u64 }
     if instrument_id(kind) == 0 { fail Invalid { why: "unknown instrument $kind" } }
     let body = head.after.trim().split_once(" ") ?? fail Invalid { why: "expected volume and notes" }
@@ -102,5 +116,5 @@ fn parse_line(mut song: Song, mut patterns: Vec<Pattern>, mut defs: Vec<Definiti
     song.notes += voice.notes.len()
     budget(song.notes, song.ticks)?
     if song.tracks.len() >= 64 { fail Invalid { why: "more than 64 tracks" } }
-    song.tracks.push(Track { instrument: kind, program: program, gain: gain, pan: pan, voice: voice })
+    song.tracks.push(Track { instrument: kind, shape: shape, program: program, gain: gain, pan: pan, voice: voice })
 }

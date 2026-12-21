@@ -134,3 +134,13 @@ mise run run -- slice examples/chime.loom 6 36 middle.wav
 ```
 
 Stems keep the full duration and channel layout so all tracks align on import. The slice command extracts a half-open tick range from the full mix. Crossing notes retain their oscillator phase and envelope, so an excerpt can begin or end above zero.
+
+## Instrument patches
+
+```text
+tempo 90
+patch silk organ 65 200 60 140
+silk:17 24@45 D3+F3+A3:48 C3+E3+G3:48
+```
+
+A patch gives a built-in voice its own envelope. Attack and release take 1 through 10,000 ms. Decay takes 0 through 10,000 ms. Sustain sets the level after decay from 0 to 100 percent. All stages fit inside each note. When they would exceed the gate length, the renderer shortens them proportionally. Patches affect audio. Use a MIDI program after the patch name to choose a sound for MIDI export.
