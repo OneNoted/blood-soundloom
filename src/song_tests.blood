@@ -31,3 +31,15 @@ test "named patterns expand nested phrases" {
         assert rejected
     }
 }
+
+test "transpose a call independently in each register" {
+    let source = "tempo 120\npattern p Db4+F4:6 -:3\nsaw 30 "
+    let s = parse("${source}@p^12 @p^-1 @p")?
+    assert s.tracks[0].voice.notes[0].key == 73
+    assert s.tracks[0].voice.notes[2].key == 60
+    assert s.tracks[0].voice.notes[4].key == 61
+    for bad in ["@p^", "@p^12^3", "@p^-50", "@p^43"] {
+        let rejected = try { parse("$source$bad")?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}
