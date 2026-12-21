@@ -1,0 +1,47 @@
+namespace soundloom
+
+@export("kitLimit")
+pub fn kit_limit() -> u64 { 196 + 8 * 2 * 120000 }
+
+fn playable(count: u64, root: u8, mode: u8, reverse: u8, first: u64, end: u64, begin_loop: u64, end_loop: u64) -> bool {
+    if count == 0 || count > 120000 || root < 12 || root > 107 || mode > 2 || reverse > 1 { return false }
+    if first >= end || end > count || begin_loop < first || end_loop > end || end_loop <= begin_loop { return false }
+    mode != 2 || end_loop - begin_loop > 1
+}
+
+fn slot(kit: [u8], row: u64) -> u64 {
+    let pos = 4u64
+    for i in 0..row { pos += 24 + 2 * little_read(kit, pos + 4) }
+    pos
+}
+
+fn valid_slot(kit: [u8], pos: u64) -> bool {
+    if pos + 24 > kit.len() { return false }
+    let count = little_read(kit, pos + 4)
+    if count == 0 {
+        for i in 0..24 { if kit[pos + i] != 0 { return false } }
+        return true
+    }
+    if pos + 24 + 2 * count > kit.len() || kit[pos + 3] != 0 { return false }
+    playable(count, kit[pos], kit[pos + 1], kit[pos + 2], little_read(kit, pos + 8), little_read(kit, pos + 12), little_read(kit, pos + 16), little_read(kit, pos + 20))
+}
+
+@export("validKit")
+pub fn valid_kit(kit: [u8]) -> bool {
+    if kit.len() < 196 || kit.len() > kit_limit() { return false }
+    if kit[0] != 83 || kit[1] != 76 || kit[2] != 75 || kit[3] != 1 { return false }
+    let pos = 4u64
+    for i in 0..8 {
+        if !valid_slot(kit, pos) { return false }
+        pos += 24 + 2 * little_read(kit, pos + 4)
+    }
+    pos == kit.len()
+}
+
+@export("sampleSlot")
+pub fn sample_slot(kit: [u8], row: u64) -> u64 {
+    if row >= 8 || !valid_kit(kit) { return 0 }
+    let pos = slot(kit, row)
+    if kit[pos] == 0 { return 0 }
+    pos
+}

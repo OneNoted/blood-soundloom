@@ -1,0 +1,39 @@
+namespace soundloom
+
+fn example_kit(row: u64, frames: u64) -> Vec<u8> {
+    let bytes = Vec.filled(196 + frames * 2, 0u8)
+    bytes[0] = 83
+    bytes[1] = 76
+    bytes[2] = 75
+    bytes[3] = 1
+    let pos = 4 + row * 24
+    bytes[pos] = 60
+    put_word(mut bytes, pos + 4, frames)
+    put_word(mut bytes, pos + 12, frames)
+    put_word(mut bytes, pos + 20, frames)
+    bytes
+}
+
+test "packed slots use variable lengths and strict bounds" {
+    let kit = example_kit(3, 32)
+    assert valid_kit(kit.view_of())
+    assert slot(kit.view_of(), 3) == 76 && slot(kit.view_of(), 4) == 164
+    assert slot(kit.view_of(), 8) == 260
+    assert !valid_kit(kit[0..259])
+    kit.push(0u8)
+    assert !valid_kit(kit.view_of())
+}
+
+test "reject inconsistent loop coordinates and reserved data" {
+    let bytes = example_kit(0, 100)
+    for i in [3u64,4u64,5u64,6u64,7u64,8u64,12u64,16u64,20u64,24u64,228u64] {
+        let copy = bytes
+        copy[i] = 250
+        assert !valid_kit(copy.view_of())
+    }
+    bytes[5] = 2
+    put_word(mut bytes, 20, 98)
+    assert valid_kit(bytes.view_of())
+    put_word(mut bytes, 20, 99)
+    assert !valid_kit(bytes.view_of())
+}
