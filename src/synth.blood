@@ -1,6 +1,11 @@
 namespace soundloom
 
 fn oscillator(kind: str, phase: u64) -> i64 {
+    if kind == "saw" { return phase.to_i64() - 32768 }
+    if kind == "pulse" {
+        if phase < 16384 { return 32767i64 }
+        return -10922i64
+    }
     if kind == "square" {
         if phase < 32768 { return 32767i64 }
         return -32768i64
@@ -21,7 +26,11 @@ pub fn render(song: Song, rate: u64) -> Vec<i64> fails { Invalid } {
             let hz = frequency(note.key)
             for i in start..end {
                 let phase = (i - start) * hz * 65536 / (rate * 1000) % 65536
-                mix[i] += oscillator(track.instrument, phase) * track.gain.to_i64() * envelope(i - start, end - start, rate) / 100000
+                let sample = oscillator(track.instrument, phase)
+                if track.instrument == "pluck" {
+                    sample = sample * rate.to_i64() / (rate + 16 * (i - start)).to_i64()
+                }
+                mix[i] += sample * track.gain.to_i64() * envelope(i - start, end - start, rate) / 100000
             }
         }
     }

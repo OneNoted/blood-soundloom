@@ -25,7 +25,7 @@ pub fn parse(text: str) -> Song fails { Invalid } {
             continue
         }
         let kind = head.before
-        if kind != "triangle" && kind != "square" { fail Invalid { why: "unknown instrument $kind" } }
+        if kind != "triangle" && kind != "square" && kind != "pulse" && kind != "saw" && kind != "pluck" { fail Invalid { why: "unknown instrument $kind" } }
         let body = head.after.trim().split_once(" ") ?? fail Invalid { why: "expected volume and notes" }
         let gain = number(body.before, 0, 100)?
         let voice = sequence(body.after)?

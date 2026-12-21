@@ -23,3 +23,15 @@ test "smooth even a one tick note" {
     assert pcm[1] > 0 && pcm[1] < pcm[2]
     assert pcm[pcm.len() - 1] == 0
 }
+
+test "pulse and saw differ from a held square" {
+    let a = render(parse("tempo 120\npulse 100 A4:1")?, 8000)?
+    let b = render(parse("tempo 120\nsaw 100 A4:1")?, 8000)?
+    assert a[43] < 0 && b[43] < 0
+    assert a[43] < b[43]
+}
+
+test "plucks decay through the sustain" {
+    let a = render(parse("tempo 120\npluck 100 A4:4")?, 8000)?
+    assert a[100] > a[500] && a[500] > 0
+}
