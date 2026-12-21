@@ -48,6 +48,7 @@ pub fn import_song(bytes: [u8], mut data: [u8], mut stats: [u64]) -> u64 {
     let bpm = 0u64
     let bars = 1u64
     for track in 0..r.tracks {
+        grid.current_track = track
         if !begin_track(bytes, mut r) { return 1 }
         while !r.ended {
             if !read_event(bytes, mut r) { return 1 }
@@ -70,6 +71,7 @@ pub fn import_song(bytes: [u8], mut data: [u8], mut stats: [u64]) -> u64 {
         }
         let count = (r.tick + 4 * r.division - 1) / (4 * r.division)
         if count > bars { bars = count }
+        for row in 0..8 { grid.active[row] = false }
         for i in 0..2048 { grid.held[i] = 0 }
     }
     if r.offset != bytes.len() { return 1 }
@@ -88,6 +90,7 @@ fn import_message(code: u64) -> str {
     if code == 4 { return "note outside C0 to B7 or unsupported drum" }
     if code == 5 { return "performance needs more than eight lanes" }
     if code == 6 { return "no notes in MIDI" }
+    if code == 8 { return "overlapping copies of the same pitch" }
     if code == 7 { return "more than eight distinct bars" }
     "expected a valid format 0 or 1 MIDI file"
 }

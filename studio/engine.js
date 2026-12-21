@@ -117,7 +117,7 @@ function readProject(buffer) {
   const failures = [
     "", "Invalid MIDI, expected format 0 or 1", "Use one tempo from 60 through 220 BPM",
     "More than 16 bars", "Unsupported pitch or drum", "More than eight lanes",
-    "No notes", "More than eight distinct bars"
+    "No notes", "More than eight distinct bars", "Overlapping copies of the same pitch"
   ]
   new Uint8Array(wasm.memory.buffer, scratch, buffer.length).set(buffer)
   let code
