@@ -48,13 +48,22 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         stream(song, output, 0, song.ticks)?
         return 0u8
     }
+    if cmd == "meter" && name != "" && std.sys.Env.arg(2) is std.Option.None {
+        let song = parse(std.sys.Fs.read_text(name)?)?
+        let meters = measure(song)?
+        if song.stereo {
+            report_meter("left", meters.left)
+            report_meter("right", meters.right)
+        } else { report_meter("mono", meters.left) }
+        return 0u8
+    }
     if cmd == "inspect" && name != "" && std.sys.Env.arg(2) is std.Option.None {
         let song = parse(std.sys.Fs.read_text(name)?)?
         std.sys.Stdio.println("${song.bpm} bpm, ${song.tracks.len()} tracks, ${song.notes} notes, ${position(song, song.ticks, 1000)} ms, ${song.rate} Hz")
         return 0u8
     }
     std.sys.Stdio.eprintln("usage: soundloom COMMAND ...")
-    std.sys.Stdio.eprintln("  pitch NOTE | inspect SCORE | events SCORE OUTPUT.csv")
+    std.sys.Stdio.eprintln("  pitch NOTE | inspect SCORE | meter SCORE | events SCORE OUTPUT.csv")
     std.sys.Stdio.eprintln("  render SCORE OUTPUT.wav | midi SCORE OUTPUT.mid")
     std.sys.Stdio.eprintln("  stem SCORE TRACK OUTPUT.wav | slice SCORE START END OUTPUT.wav")
     std.sys.Stdio.eprintln("  mix PROJECT.slp OUTPUT.wav | perform PROJECT.slp OUTPUT.mid")

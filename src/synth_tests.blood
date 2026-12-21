@@ -134,3 +134,17 @@ test "automation rejects bad addresses and nonincreasing ticks" {
         assert rejected
     }
 }
+
+test "meters distinguish saturation, stereo balance and silence" {
+    let source = "tempo 120\nsquare 100@0 A4:2\nsquare 100@0 A4:2"
+    let s = parse(source)?
+    let m = measure(s)?
+    assert m.left.peak == 65536 && m.left.clips > 0
+    assert m.right.peak == 0 && m.right.clips == 0
+    assert m.left.count == 666 && m.right.count == 666
+    assert rms(m.left) > 28000 && rms(m.right) == 0
+    let known = Meter {}
+    observe(mut known, -3000)
+    observe(mut known, 4000)
+    assert rms(known) == 3535 && known.sum == 1000
+}

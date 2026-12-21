@@ -53,6 +53,18 @@ pub fn block(song: Song, rate: u64, offset: u64, count: u64) -> Vec<i64> {
 }
 
 fn mix_block(song: Song, rate: u64, offset: u64, count: u64, stereo: bool) -> Vec<i64> {
+    let mix = sum_block(song, rate, offset, count, stereo)
+    for i in 0..mix.len() { mix[i] = limit_sample(mix[i]) }
+    mix
+}
+
+fn limit_sample(value: i64) -> i64 {
+    if value > 32767 { return 32767 }
+    if value < -32768 { return -32768 }
+    value
+}
+
+fn sum_block(song: Song, rate: u64, offset: u64, count: u64, stereo: bool) -> Vec<i64> {
     let channels = if stereo { 2u64 } else { 1u64 }
     let mix = Vec.filled(count * channels, 0i64)
     for track in song.tracks {
@@ -84,10 +96,6 @@ fn mix_block(song: Song, rate: u64, offset: u64, count: u64, stereo: bool) -> Ve
                 }
             }
         }
-    }
-    for i in 0..mix.len() {
-        if mix[i] > 32767 { mix[i] = 32767 }
-        if mix[i] < -32768 { mix[i] = -32768 }
     }
     mix
 }

@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory() as directory:
     for example in sorted(Path("examples").glob("*.loom")):
         path = Path(directory) / example.with_suffix(".wav").name
         run("render", example, path)
-        channels = 2 if example.stem in ("afterglow", "estuary") else 1
+        channels = 2 if example.stem in ("afterglow", "estuary", "icehouse") else 1
         data = audio(path, channels)
         assert 0 < max(data) < 32767 and -32768 < min(data) < 0
         print(example.name, len(data) // channels, "frames", max(map(abs, data)), "peak")
@@ -103,3 +103,7 @@ with tempfile.TemporaryDirectory() as directory:
         else:
             assert magnitude(middle, 438) > fundamental * 0.3
             assert magnitude(middle, 442) > fundamental * 0.3
+    measured = run("meter", "examples/chime.loom").decode().strip()
+    rms = math.isqrt(sum(x * x for x in chime) // len(chime))
+    bias = int(sum(chime) / len(chime))
+    assert measured == f"mono: peak {max(map(abs,chime))}, RMS {rms}, DC {bias}, clipped 0/{len(chime)}"

@@ -1,0 +1,29 @@
+tempo 90
+at 384 106
+at 672 82
+patch glass bell 8 250 64 160
+patch reed organ 90 220 65 100
+patch haze pad 280 350 60 290
+patch sub sine 32 80 82 140
+
+pattern air E3+B3+F#4:96 D3+A3+E4:96
+pattern glint -:12 B4:12 E5:18 F#5:6 -:24 B5:12 G5:12!78
+pattern bass E2:36 B2:12 -:12 E2:36 D2:48 F#2:12 A2:12 -:24
+pattern beat C2:12 F#2:12!60 D2:12 F#2:12!72 C2:12 A2:12 D2+F#2:24
+
+def descent(x) = chain(x,shift(x,-5))
+def echo(x) = chain(x,level(reverse(x),60))
+let ground = descent(air)
+let melody = descent(echo(glint))
+let bottom = descent(bass)
+let response = chain(rest(96), crop(melody,0,288))
+haze:90 11@50 @ground x2
+sub:39 24 @bottom x2
+glass:15 28@25 @melody @melody^5
+reed:17 17@80 @response^-12 @response^-7
+drums 18 -:384 @beat @beat @beat C2:24 D2:12 A2:12 C2+A#2:48
+
+volume 1 0=0 96=100 624=92 768=0
+pan 3 0=10 192=72 384=30 576=90 768=50
+pan 4 0=92 192=46 384=80 576=15 768=50
+volume 4 0=20 384=75 672=100 768=0

@@ -1,0 +1,63 @@
+namespace soundloom
+
+copy struct Meter {
+    count: u64 = 0,
+    peak: u64 = 0,
+    clips: u64 = 0,
+    squares: u64 = 0,
+    sum: i64 = 0,
+}
+
+struct Meters {
+    left: Meter = Meter {},
+    right: Meter = Meter {},
+}
+
+fn observe(mut meter: Meter, raw: i64) {
+    let magnitude = if raw < 0 { (0i64 - raw).to_u64() } else { raw.to_u64() }
+    if magnitude > meter.peak { meter.peak = magnitude }
+    let value = limit_sample(raw)
+    if value != raw { meter.clips += 1 }
+    meter.squares += (value * value).to_u64()
+    meter.sum += value
+    meter.count += 1
+}
+
+fn rms(meter: Meter) -> u64 {
+    if meter.count == 0 { return 0 }
+    let mean = meter.squares / meter.count
+    let low = 0u64
+    let high = 32769u64
+    while low + 1 < high {
+        let mid = low + (high - low) / 2
+        if mid * mid > mean { high = mid } else { low = mid }
+    }
+    low
+}
+
+pub fn measure(song: Song) -> Meters fails { Invalid } {
+    let total = position(song, song.ticks, song.rate)
+    if total > song.rate * 1800 { fail Invalid { why: "meter exceeds 30 minutes" } }
+    let meters = Meters {}
+    let offset = 0u64
+    while offset < total {
+        let left = total - offset
+        let count = if left > 8192 { 8192u64 } else { left }
+        let mix = sum_block(song, song.rate, offset, count, song.stereo)
+        for i in 0..count {
+            if song.stereo {
+                observe(mut meters.left, mix[i * 2])
+                observe(mut meters.right, mix[i * 2 + 1])
+            } else {
+                observe(mut meters.left, mix[i])
+            }
+        }
+        offset += count
+    }
+    meters
+}
+
+fn report_meter(channel: str, m: Meter) needs { std.sys.Stdio } {
+    let bias = m.sum / m.count.to_i64()
+    std.sys.Stdio.println("$channel: peak ${m.peak}, RMS ${rms(m)}, DC $bias, clipped ${m.clips}/${m.count}")
+}
