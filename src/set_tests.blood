@@ -46,3 +46,12 @@ test "RIFF cue points and label padding" {
     assert little_read(head, 4) == 96138 && little_read(head, 142) == 96000
     assert marked_header(100, 16000, 1, []) == wave_header(100, 16000, 1)
 }
+
+test "score and grid sources share the arrangement time base" {
+    let source = "tempo 120\nrate 44100\nsine 24 A4:96"
+    let score = from_score(source)?
+    let grid = from_grid(to_studio(score.song)?)?
+    assert score.frames == 48000 && grid.frames == 48000
+    let bad = try { from_grid([1u8, 2u8])?; false } catch { Invalid { .. } => true }
+    assert bad
+}
