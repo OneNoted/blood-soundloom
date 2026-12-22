@@ -53,3 +53,29 @@ test "move, copy and remove do not disturb other tracks" {
     assert moved.gain == 45 && moved.track == 0 && moved.first == 50
     assert valid_layout(layout.view_of())
 }
+
+test "region edge drags keep existing material in sync" {
+    let image = small_layout()?
+    assert drag_clip(mut image, 3, 1, 1, 3800, 0)
+    let cut = read_region(image.view_of(), 3)
+    assert cut.at == 3800 && cut.first == 1800 && cut.end == 10000
+    assert drag_clip(mut image, 3, 2, 1, 10100, 6)
+    assert read_region(image.view_of(), 3).end == 8000
+    assert drag_clip(mut image, 3, 3, 1, 700, 0)
+    let slipped = read_region(image.view_of(), 3)
+    assert slipped.first == 700 && slipped.end == 6900 && slipped.at == cut.at
+    assert drag_clip(mut image, 3, 0, 0, 32200, 8)
+    let moved = read_region(image.view_of(), 3)
+    assert moved.track == 0 && moved.at == 33333
+    assert !resize_mix(mut image, 32000)
+    assert resize_mix(mut image, 40000)
+}
+
+test "snapping resolves exact repeated ticks at fractional tempo" {
+    for tick in 0..128 {
+        let grid = tick * 8 * 60000 / 137
+        assert snap_frame(137, grid + 3, 8) == grid
+    }
+    assert snap_frame(120, 6000, 24) == 12000
+    assert snap_frame(120, 6666, 0) == 6666
+}
