@@ -34,6 +34,10 @@ fn sheet_style(mut out: Vec<u8>) {
 }
 
 pub fn sheet_html(score: CheckedScore, title: str, part: str) -> Vec<u8> fails { Invalid } {
+    sheet_document(score,title,part,false)?
+}
+
+fn sheet_document(score: CheckedScore, title: str, part: str, practice: bool) -> Vec<u8> fails { Invalid } {
     let book = book_layout(score,part)?
     let name = xml_text(title)
     let group = if part == "" { "Full score" } else { part }
@@ -51,6 +55,8 @@ pub fn sheet_html(score: CheckedScore, title: str, part: str) -> Vec<u8> fails {
         draw_system(mut out,book,score,start,end)
         start = end
     }
-    out.push_str("<footer>Accidentals are written at the notes. Diamond notes and numbered rests use exact tick lengths. One quarter note lasts 24 ticks.</footer></main></body></html>")
+    out.push_str("<footer>Accidentals are written at the notes. Diamond notes and numbered rests use exact tick lengths. One quarter note lasts 24 ticks.</footer></main>")
+    if practice { embed_practice(mut out,score,part)? }
+    out.push_str("</body></html>")
     out
 }

@@ -56,3 +56,22 @@ test "slower playback preserves pitch and accented clicks fall on scaled beats" 
     assert !practice_block(plan.view_of(),[0],10,0,0,mut b)
     assert !practice_block(plan.view_of(),[0],100,0,7800,mut b)
 }
+
+test "the practice document holds all playable parts even on a single printed line" {
+    let checked = proof_score()?
+    let doc = practice_html(checked,"test","Low")?
+    let html = std.text.from_utf8_slice(doc.view_of()) ?? ""
+    assert html.contains("<template id='plan'>1 48000 16000 1 2")
+    assert html.contains("data-names='Air Low'") && html.contains("data-selection='Low'")
+    assert !html.contains("<script") && !html.contains(">Air</text>")
+}
+
+test "practice export headers preserve mono and stereo metadata" {
+    let bytes: [u8;44] = [0;44]
+    for channels in [1u64,2u64] {
+        assert practice_header(mut bytes,24000,channels,1234)
+        let expected = wave_header(1234,24000,channels)
+        for i in 0..44 { assert expected[i] == bytes[i] }
+    }
+    assert !practice_header(mut bytes,24000,3,200)
+}

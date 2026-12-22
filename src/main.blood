@@ -69,8 +69,11 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         save(last,motion_table(read_checked(name)?,arg,next)?)?
         return 0u8
     }
-    if cmd == "sheet" && name != "" && arg != "" && std.sys.Env.arg(4) is std.Option.None {
-        save(arg,sheet_html(read_checked(name)?,sheet_name(name),next)?)?
+    if (cmd == "sheet" || cmd == "practice") && name != "" && arg != "" && std.sys.Env.arg(4) is std.Option.None {
+        let checked = read_checked(name)?
+        let title = sheet_name(name)
+        let page = if cmd == "practice" { practice_html(checked,title,next)? } else { sheet_html(checked,title,next)? }
+        save(arg,page)?
         return 0u8
     }
     if cmd == "response" && arg != "" && std.sys.Env.arg(4) is std.Option.None {
@@ -197,7 +200,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         return 0u8
     }
     std.sys.Stdio.eprintln("usage: soundloom COMMAND ...")
-    std.sys.Stdio.eprintln("  sheet SCORE.staff OUTPUT.html [PART]")
+    std.sys.Stdio.eprintln("  (sheet | practice) SCORE.staff OUTPUT.html [PART]")
     std.sys.Stdio.eprintln("  voice TEMPLATE.choir OUTPUT.staff")
     std.sys.Stdio.eprintln("  chart SCORE.staff OUTPUT.csv")
     std.sys.Stdio.eprintln("  motion SCORE.staff UPPER LOWER OUTPUT.csv")
