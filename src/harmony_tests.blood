@@ -1,0 +1,23 @@
+namespace soundloom
+
+test "chord roots and inversions track enharmonic equivalence" {
+    let a = chord_symbol("Bbmaj7/D")?
+    assert a.root == 10 && a.bass == 2 && a.name == "Bbmaj7/D"
+    assert a.tones == chord_symbol("A#maj7")?.tones
+    assert a.tones == tone_mask([10,14,17,21],0)
+    assert chord_symbol("F#m7/A")?.tones == tone_mask([6,9,1,4],0)
+    assert chord_symbol("G7/B")?.bass == 11
+    assert chord_symbol("-")?.tones == 0
+    assert class_names(chord_symbol("Cm7b5")?.tones) == "C D# F# A#"
+}
+
+test "all supported chords have a root, no malformed slash bass slips through" {
+    for name in ["C","Cm","Caug","Cdim","Csus2","Csus4","C5","C6","Cm6","C7","Cm7","Cmaj7","Cdim7","Cm7b5","CmMaj7","Cadd9","C9","Cmaj9","Cm9"] {
+        let c = chord_symbol(name)?
+        assert c.tones & 1 == 1 && c.bass == 0
+    }
+    for name in ["", "c","C7/F#","C#m/","C/F/G","Amaj","Bbb","C3","♭","/","Bbmaj7/F4","-7"] {
+        let bad = try { chord_symbol(name)?; false } catch { Invalid { .. } => true }
+        assert bad
+    }
+}

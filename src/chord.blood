@@ -1,0 +1,74 @@
+namespace soundloom
+
+struct ChordSymbol {
+    name: str,
+    root: u64,
+    bass: u64,
+    tones: u64,
+}
+
+fn class_name(value: u64) -> str {
+    let labels = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"]
+    labels[value % 12]
+}
+
+fn class_names(mask: u64) -> str {
+    let out: Vec<u8> = []
+    for i in 0..12 {
+        if mask & (1u64 << i) == 0 { continue }
+        if out.len() > 0 { out.push(32u8) }
+        out.push_str(class_name(i))
+    }
+    std.text.from_utf8_slice(out.view_of()) ?? ""
+}
+
+fn tone_mask(intervals: [u64], root: u64) -> u64 {
+    let tones = 0u64
+    for i in 0..intervals.len() {
+        tones |= 1u64 << ((intervals[i]+root)%12)
+    }
+    tones
+}
+
+fn chord_tones(quality: str, root: u64) -> u64 fails { Invalid } {
+    if quality == "" { return tone_mask([0,4,7],root) }
+    if quality == "m" { return tone_mask([0,3,7],root) }
+    if quality == "dim" { return tone_mask([0,3,6],root) }
+    if quality == "aug" { return tone_mask([0,4,8],root) }
+    if quality == "sus2" { return tone_mask([0,2,7],root) }
+    if quality == "sus4" { return tone_mask([0,5,7],root) }
+    if quality == "5" { return tone_mask([0,7],root) }
+    if quality == "6" { return tone_mask([0,4,7,9],root) }
+    if quality == "m6" { return tone_mask([0,3,7,9],root) }
+    if quality == "7" { return tone_mask([0,4,7,10],root) }
+    if quality == "m7" { return tone_mask([0,3,7,10],root) }
+    if quality == "maj7" { return tone_mask([0,4,7,11],root) }
+    if quality == "dim7" { return tone_mask([0,3,6,9],root) }
+    if quality == "m7b5" { return tone_mask([0,3,6,10],root) }
+    if quality == "mMaj7" { return tone_mask([0,3,7,11],root) }
+    if quality == "add9" { return tone_mask([0,4,7,14],root) }
+    if quality == "9" { return tone_mask([0,4,7,10,14],root) }
+    if quality == "maj9" { return tone_mask([0,4,7,11,14],root) }
+    if quality == "m9" { return tone_mask([0,3,7,10,14],root) }
+    fail Invalid { why: "unknown chord suffix '$quality', try m, 7, maj7 or sus4" }
+}
+
+fn chord_symbol(name: str) -> ChordSymbol fails { Invalid } {
+    if name == "-" { return ChordSymbol { name: name, root: 0, bass: 0, tones: 0 } }
+    let parts = name.split("/")
+    let base = parts[0]
+    if parts.len() > 2 || base.len() == 0 || base.byte(0) < 'A' || base.byte(0) > 'G' { fail Invalid { why: "write a chord such as C or Dm/F" } }
+    let n = 1u64
+    if base.len() > 1 && (base.byte(1) == '#' || base.byte(1) == 'b') { n = 2 }
+    let key = pitch("${base[0..n]}4")
+    if key == 0 { fail Invalid { why: "expected a chord root in $name" } }
+    let tones = chord_tones(base[n..base.len()],key%12)?
+    let bass = key
+    if parts.len() == 2 {
+        bass = pitch("${parts[1]}4")
+        if bass == 0 || tones & (1u64 << (bass%12)) == 0 {
+            fail Invalid { why: "choose a bass for $name from ${class_names(tones)}" }
+        }
+    }
+    ChordSymbol { name: name, root: key%12, bass: bass%12, tones: tones }
+}
