@@ -58,3 +58,7 @@ Files can contain up to 1 MiB and share the score engine's limits. Malformed dec
 Use the optional [voice-leading rules](counterpoint.md) to check melodic leaps, two-part motion, dissonance treatment and selected cadences.
 
 Use a [harmony group](harmony.md) to check a chord progression against the sounding notes of chosen parts. Chart and MIDI exports keep chord changes aligned to the score.
+
+## Ties
+
+Write `~:12` to continue the previous attack for another eighth note. Use `~` for 24 ticks. Plain scores and patterns use the same syntax. A continuation can begin a bar when a note sounds at the end of the preceding bar. A rest or an explicit repeat boundary (`x2`) ends eligibility. Written continuations count toward the staff limit of 65,536 pitched heads and each displayed pitch counts toward the sheet limit. The performance and origins table keep one attack per pitch. See [Late Light and ties](releases/v0.26.0.md).

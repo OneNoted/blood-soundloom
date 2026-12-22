@@ -10,7 +10,7 @@ Choose Glass House. Click the first printed note. Its preview sounds, the editor
 
 Use Add to join a pitch to a written chord. Remove deletes only the selected pitch, leaving a rest when the last note goes. Rest replaces the entire chord. Set a tick count and choose Split here to reattack at that point. Both pieces keep the original velocity. The total length stays the same. A written rest also accepts a pitch. Timings produced by pattern expressions may contain implicit gaps.
 
-When a note comes from a pattern, choose Expand this pattern call first. The other occurrences keep referring to the original pattern. The expansion spells out the notes, chords, gaps and velocities in that one call. A note held beyond the ordinary 960-tick limit needs manual revision.
+When a note comes from a pattern, choose Expand this pattern call first. The other occurrences keep referring to the original pattern. The expansion spells out the notes, chords, gaps and velocities in that one call. A note held beyond the ordinary 960-tick limit expands to tied values.
 
 ## Work through a rehearsal problem
 
@@ -30,3 +30,7 @@ Use **Save text** for the editable score or an unfinished draft. Undo and redo r
 The **Voice** button realizes [four-part templates](voicing.md). Select Cloister template, choose Voice, then edit the resulting notes. Undo restores the template. The selected part menu switches the printed line and its solo. MIDI exports the entire checked staff. Player downloads a standalone [rehearsal page](notation.md) for the visible score, with all parts available. It opens with default practice settings. Use Save WAV to take your current mix, selected bars, click and speed.
 
 The editor accepts up to 1 MiB of source and uses the same notation and practice limits as the standalone player. Local processing has a 16-second limit per operation. Split large works into movements if needed. `mise run test-rehearse` exercises the editor on desktop and mobile layouts with an isolated headless Chromium profile.
+
+## Ties
+
+Choose **Late Light** and select a held note in the second bar. Use Find attack to change its pitch or Reattack to separate the two written notes. A Tied split divides a note rhythmically while keeping the envelope open. On the command line the corresponding `adjust` actions are `tie`, `detach` and `divide TICKS`. See [ties](releases/v0.26.0.md).

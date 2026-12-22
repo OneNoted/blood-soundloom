@@ -49,3 +49,5 @@ Run `mise run run -- musicxml examples/staff/sunroom.staff build/horn.musicxml H
 ## Opening an existing part
 
 Choose Open in the [rehearsal editor](rehearsal.md) or run `mise run run -- fromxml examples/staff/rain-glass.musicxml build/rain.staff`. The [import guide](releases/v0.25.0.md) covers supported MusicXML, timing and conversion limits.
+
+Since 0.26 the [tie editor](releases/v0.26.0.md) supports complete pitched chords across barlines in both MusicXML directions.
