@@ -5,6 +5,7 @@ struct XmlHeader {
     meter: StaffMeter,
     keyed: bool = false,
     metered: bool = false,
+    cues: Vec<XmlCue> = [],
     speeds: Vec<u64> = [],
 }
 
@@ -62,14 +63,19 @@ fn read_speed(mut h: XmlHeader, doc: Vec<XmlNode>, node: u64, tick: u64, divisio
     }
     let speed = (bpm+500)/1000
     if speed < 30 || speed > 300 { fail Invalid { why: "expected tempo between 30 and 300 quarter notes per minute" } }
+    let at = xml_offset(doc,node,tick,divisions)?
+    h.speeds.push(at*512+speed.to_u64())
+}
+
+fn xml_offset(doc: Vec<XmlNode>, node: u64, tick: u64, divisions: u64) -> u64 fails { Invalid } {
     let at = tick
     let offset = content(doc,node,"offset")
     if offset.starts_with("-") {
         let earlier = xml_ticks(offset[1..offset.len()],divisions)?
-        if earlier > at { fail Invalid { why: "tempo cue before start of score" } }
+        if earlier > at { fail Invalid { why: "cue before start of score" } }
         at -= earlier
     } else if offset != "" { at += xml_ticks(offset,divisions)? }
-    h.speeds.push(at*512+speed.to_u64())
+    at
 }
 
 fn xml_prelude(header: XmlHeader, pickup: u64) -> Vec<u8> fails { Invalid } {

@@ -80,6 +80,7 @@ pub fn import_musicxml(source: str) -> Vec<u8> fails { Invalid } {
     let first = lines[0].bars[0].ticks
     if first < h.meter.ticks { h.meter.pickup = first }
     let out = xml_prelude(h,h.meter.pickup)?
+    write_xml_cues(mut out,h,lines[0].bars.len())?
     for line in lines { write_xml_line(mut out,h,line)? }
     let text = std.text.from_utf8_slice(out.view_of()) ?? fail Invalid { why: "invalid score text" }
     check_staff(text)?

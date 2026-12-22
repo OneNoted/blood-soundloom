@@ -199,3 +199,26 @@ test "MusicXML validates identity and requires an actual score" {
         assert failed
     }
 }
+
+test "MusicXML keeps chart offsets and inversion in an extracted part" {
+    let source = "tempo 110\nkey F major\nmeter 4/4\nharmony chart\nchords Bbadd9/D:48 D7/F#\nchords Gm9:24 -\npart Air mono C4 C6 sine 20\n| G4 A4 C5:48\n| D5:96"
+    let bytes = musicxml(check_staff(source)?,"Air","Air")?
+    let recovered = import_musicxml(std.text.from_utf8_slice(bytes.view_of()) ?? "")?
+    let text = std.text.from_utf8_slice(recovered.view_of()) ?? ""
+    assert text.contains("harmony chart\nchords Bbadd9/D:48 D7/F#\nchords Gm9:24 -\n")
+    assert check_staff(text)?.chart.len() == 4
+}
+
+test "MusicXML sparse chord cues carry forward and duplicate entries collapse" {
+    let h = xml_header()?
+    h.cues.push(XmlCue { at: 24, name: "Dm" })
+    h.cues.push(XmlCue { at: 120, name: "F" })
+    h.cues.push(XmlCue { at: 24, name: "Dm" })
+    let bytes: Vec<u8> = []
+    write_xml_cues(mut bytes,h,2)?
+    let text = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+    assert text == "harmony chart\nchords -:24 Dm\nchords Dm:24 F\n"
+    h.cues.push(XmlCue { at: 24, name: "G" })
+    let bad = try { write_xml_cues(mut bytes,h,2)?; false } catch { Invalid { .. } => true }
+    assert bad
+}

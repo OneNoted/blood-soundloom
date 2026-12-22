@@ -1,0 +1,80 @@
+namespace soundloom
+
+struct XmlCue {
+    at: u64,
+    name: str,
+}
+
+fn xml_chord_name(doc: Vec<XmlNode>, node: u64, role: str) -> str fails { Invalid } {
+    let base = child(doc,node,role)
+    if base == 0 { fail Invalid { why: "expected a chord $role" } }
+    let letter = content(doc,base,"${role}-step")
+    let accidental = content(doc,base,"${role}-alter")
+    if letter.len() != 1 || pitch("${letter}4") == 0 { fail Invalid { why: "invalid $role pitch" } }
+    if accidental == "" || accidental == "0" { return letter }
+    if accidental == "1" { return "$letter#" }
+    if accidental == "-1" { return "${letter}b" }
+    fail Invalid { why: "unsupported $role alteration" }
+}
+
+fn xml_chord_suffix(doc: Vec<XmlNode>, node: u64) -> str fails { Invalid } {
+    let kind = content(doc,node,"kind")
+    let degrees = children(doc,node,"degree")
+    if degrees.len() != 0 {
+        let d = degrees[0]
+        if kind == "major" && degrees.len() == 1 && content(doc,d,"degree-value") == "9" && content(doc,d,"degree-alter") == "0" && content(doc,d,"degree-type") == "add" { return "add9" }
+        fail Invalid { why: "unsupported altered chord, simplify the harmony first" }
+    }
+    for q in ["","m","dim","aug","sus2","sus4","5","6","m6","7","m7","maj7","dim7","m7b5","mMaj7","9","maj9","m9"] {
+        if xml_kind(q) == kind { return q }
+    }
+    fail Invalid { why: "unsupported chord kind $kind" }
+}
+
+fn read_xml_cue(mut h: XmlHeader, doc: Vec<XmlNode>, node: u64, tick: u64, divisions: u64) fails { Invalid } {
+    let at = xml_offset(doc,node,tick,divisions)?
+    let name = "-"
+    if content(doc,node,"kind") != "none" {
+        if children(doc,node,"kind").len() != 1 { fail Invalid { why: "expected one chord per cue" } }
+        let root = xml_chord_name(doc,node,"root")?
+        let quality = xml_chord_suffix(doc,node)?
+        name = "$root$quality"
+        if child(doc,node,"bass") != 0 {
+            let bass = xml_chord_name(doc,node,"bass")?
+            name = "$name/$bass"
+        } else if child(doc,node,"inversion") != 0 && content(doc,node,"inversion") != "0" {
+            fail Invalid { why: "spell out the inversion bass" }
+        }
+        chord_symbol(name)?
+    }
+    if h.cues.len() >= 65536 { fail Invalid { why: "too many harmony cues" } }
+    h.cues.push(XmlCue { at: at, name: name })
+}
+
+fn write_xml_cues(mut out: Vec<u8>, h: XmlHeader, count: u64) fails { Invalid } {
+    if h.cues.len() == 0 { return }
+    let order: Vec<u64> = []
+    for i in 0..h.cues.len() { order.push(h.cues[i].at*65536+i) }
+    order.sort()
+    let index = 0u64
+    let at = 0u64
+    let name = "-"
+    out.push_str("harmony chart\n")
+    for bar in 0..count {
+        let end = at+bar_ticks(h.meter,bar,count)?
+        out.push_str("chords")
+        while index < order.len() && order[index]/65536 < end {
+            let cue = h.cues[order[index]%65536]
+            if cue.at > at { out.push_str(" $name:${cue.at-at}") }
+            at = cue.at
+            name = cue.name
+            while index < order.len() && order[index]/65536 == at {
+                if h.cues[order[index]%65536].name != name { fail Invalid { why: "conflicting chords at tick $at" } }
+                index += 1
+            }
+        }
+        out.push_str(" $name\n")
+        at = end
+    }
+    if index != order.len() { fail Invalid { why: "harmony after end of music" } }
+}

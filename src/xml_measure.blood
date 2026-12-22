@@ -32,6 +32,7 @@ fn read_measure(mut h: XmlHeader, doc: Vec<XmlNode>, node: u64, mut divisions: u
             if gap == 0 { fail Invalid { why: "empty forward movement" } }
             append_attack(mut bar,xml_attack(XmlTone { duration: gap })?)?
         } else if tag == "backup" { fail Invalid { why: "export independent voices as separate parts" } }
+        else if tag == "harmony" { read_xml_cue(mut h,doc,id,tick,divisions)? }
         else if tag == "direction" || tag == "sound" {
             read_speed(mut h,doc,id,tick,divisions)?
         } else if tag == "barline" && (child(doc,id,"repeat") != 0 || child(doc,id,"ending") != 0) {
