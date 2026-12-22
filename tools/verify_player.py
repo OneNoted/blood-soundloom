@@ -37,6 +37,16 @@ def compare(root):
     assert desktop == (wave(staff,"render"),wave(staff,"stem","1"),wave(staff,"slice","48","96"))
     selected = playback(root, package(document(staff,"Air")), "1360,960")
     assert selected[0] == desktop[1]
+    tied = root / "tied.staff"
+    tied.write_text(
+        "tempo 117\nrate 24000\nat 96 89\nkey C major\nmeter 4/4\n"
+        "part Air 2 G3 A5 triangle 28@35\n| E4+G4:72!65 ~:24\n| ~:72 F4:24\n"
+        "part Bass mono C2 C4 pluck 20@60\n| C3:96\n| ~:96\n"
+    )
+    direct = root / "direct.loom"
+    direct.write_text("tempo 117\nrate 24000\nat 96 89\ntriangle 28@35 E4+G4:168!65 F4:24\npluck 20@60 C3:192\n")
+    tied_hash = playback(root, package(document(tied)), "1360,960")
+    assert tied_hash == (wave(direct,"render"),wave(direct,"stem","1"),wave(direct,"slice","96","192"))
     mono = root / "mono.staff"
     mono.write_text("tempo 120\nkey C major\nmeter 1/4\npart Tune mono C4 C6 sine 20\n| A4\n| B4")
     assert playback(root, package(document(mono)), "1360,960")[0] == wave(mono,"render")

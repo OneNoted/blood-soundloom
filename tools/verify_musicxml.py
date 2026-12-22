@@ -142,5 +142,6 @@ with tempfile.TemporaryDirectory() as folder:
     check(root, "sunroom", [96]*16, [(0,112),(768,116),(1344,104)])
     check(root, "sunroom", [96]*16, [(0,112),(768,116),(1344,104)], "Horn")
     check(root, "blue-hour", [96]*8, [(0,90),(384,96),(672,82)])
+    check(root, "late-light", [120]*12, [(0,96),(480,102),(960,90),(1320,83)])
     check_fixture(root)
     print("MusicXML timing, pitch, velocity, hand-written input, restored events and MIDI bytes matched")

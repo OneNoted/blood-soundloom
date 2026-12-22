@@ -1,0 +1,82 @@
+tempo 96
+rate 24000
+at 480 102
+at 960 90
+at 1320 83
+key A minor
+meter 5/4
+patch reed organ 38 115 56 120
+patch soft sine 54 100 52 114
+patch wood triangle 26 160 54 145
+patch crystal bell 8 103 43 112
+rule leap Air 7
+rule spacing Air Bass 10 40
+harmony chart
+chords Am9
+chords Fmaj7
+chords C
+chords G6
+chords Am7
+chords Dm9
+chords Fmaj7
+chords E7
+chords Am
+chords Dm7
+chords E7
+chords Am9
+
+part Air mono A3 A5 reed:69 20@44
+| -:24 E4:12 G4:12 A4:48!90 B4:24!70
+| ~:24 A4:24 G4:24 F4:36 E4:12
+| G4:48 E4:24 D4:24 C4:24
+| D4:36 E4:12 G4:48 A4:24
+| ~:48 E4:24 C4:24 -:24
+| D4:24 F4:12 A4:12 C5:36 B4:12 A4:24
+| G4:24 E4:24 F4:36 E4:12 D4:24
+| ~:24 E4:24 ?G#4:24 B4:24 E5:24
+| ~:24 C5:24 B4:12 A4:12 E4:48
+| F4:48 A4:24 D5:36 C5:12
+| B4:36 ?G#4:12 E4:24 D4:36 E4:12
+| A4:72 ~:48
+
+part Keys 3 E3 G5 soft:5 16@60
+| C4+E4+B4:48 ~:72
+| A3+C4+E4:72 -:24 G3+C4:24
+| ~:48 E4+G4:72
+| B3+D4+E4:72 ~:48
+| ~:24 A3+C4+G4:96
+| F3+A3+C4:72 E4+A4:48
+| ~:48 C4+E4:72
+| ?G#3+B3+D4:72 ~:48
+| A3+C4+E4:72 ~:48
+| F3+A3+C4:72 A3+C4+F4:48
+| ?G#3+B3+D4:72 ~:48
+| A3+C4+E4:72 ~:48
+
+part Bass mono E1 G3 wood:44 26@51
+| A2:72 E2:48
+| F2:72 ~:48
+| C3:72 G2:48
+| ~:72 D2:48
+| A2:72 ~:48
+| D2:72 A2:48
+| F2:72 ~:48
+| E2:72 ~:48
+| ~:24 A2:96
+| D2:72 A2:48
+| E2:72 ~:48
+| A2:72 ~:48
+
+part Bell mono A4 E6 crystal:11 10@75
+| -:72 -:48
+| -:72 E5:24 C5:24
+| ~:24 -:96
+| -:72 B4:24 D5:24
+| -:72 -:48
+| -:72 A5:24 E5:24
+| ~:48 -:72
+| -:72 -:48
+| -:72 C5:24 B4:24
+| -:72 -:48
+| -:72 B4:24 E5:24
+| ~:48 C5:24 B4:48

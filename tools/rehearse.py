@@ -15,6 +15,7 @@ EXAMPLES = {
     "Glass House": "glass-house.staff",
     "Copper Steps": "copper-steps.staff",
     "Blue Hour": "blue-hour.staff",
+    "Late Light": "late-light.staff",
     "Sunroom": "sunroom.staff",
     "Cloister template": "cloister.choir",
     "Exercise · Pitch and meter": "unrehearsed.staff",
