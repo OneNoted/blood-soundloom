@@ -55,6 +55,10 @@ fn check_melody(score: CheckedScore, index: u64, rule: MelodyRule, source: u64, 
 
 fn apply_rule(score: CheckedScore, fields: Vec<str>, line: u64, mut report: StaffReport) fails { Invalid } {
     if fields.len() < 3 { fail Invalid { why: "expected rule NAME PART ..." } }
+    if fields[1] == "cadence" {
+        check_cadence(score,fields,line,mut report)?
+        return
+    }
     if fields[1] == "spacing" || fields[1] == "parallels" || fields[1] == "consonance" {
         check_duet(score,fields,line,mut report)?
         return

@@ -221,3 +221,27 @@ test "accent checks align with the end of a pickup and inspect held dissonances"
     assert issue.contains("1 staff violations") && issue.contains("second") && issue.contains("absolute tick 48")
     assert check_staff("${prefix}| D4:12\n| E4:24 D4:12 E4:36\n| G4:60\n$low")?.song.ticks == 144
 }
+
+test "authentic endings check the moving bass and tonic resolution in major and minor" {
+    let source = "tempo 110\nkey D minor\nmeter 2/4\nrule cadence Air Low authentic\npart Air mono C4 G6 sine 30\n"
+    let low = "part Low mono G1 D5 bell 15\n| A2 D3"
+    assert check_staff("${source}| ?C#5 D5\n$low")?.song.notes == 4
+    assert check_staff("${source}| E5 D5\n$low")?.song.notes == 4
+    for ending in ["C5 D5","?C#5 F5","- D5","?C#5:12 D5:36","?C#5 D5:12 -:12"] {
+        let issue = try { check_staff("${source}| $ending\n$low")?; "" } catch { Invalid { why } => why }
+        assert issue.contains("authentic")
+    }
+}
+
+test "half ending on an internal bar can lead into a plagal ending" {
+    let prefix = "tempo 110\nkey C major\nmeter 2/4\nrule cadence Air Low half 1\nrule cadence Air Low plagal\npart Air mono C4 G6 sine 30\n| C5 B4\n| F4 E4\npart Low mono G1 D5 bell 15\n"
+    assert check_staff("${prefix}| D3 G2\n| F2 C3")?.song.notes == 8
+    let bad = try { check_staff("${prefix}| D3 A2\n| G2 C3")?; "" } catch { Invalid { why } => why }
+    assert bad.contains("half") && bad.contains("plagal")
+}
+
+test "a cadence cannot be inferred from silence at the specified boundary" {
+    let source = "tempo 110\nkey C major\nmeter 2/4\nrule cadence Air Low authentic 2\npart Air mono C4 G6 sine 30\n| B4 C5\n| -:48\npart Low mono G1 D5 bell 15\n| G2 C3\n| -:48"
+    let bad = try { check_staff(source)?; "" } catch { Invalid { why } => why }
+    assert bad.contains("bar 2") && bad.contains("sustain")
+}
