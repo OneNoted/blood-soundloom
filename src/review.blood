@@ -1,0 +1,42 @@
+namespace soundloom
+
+fn fallback_site(why: str) -> ScoreSite {
+    let site = ScoreSite { line: 1, column: 1, bar: 0, tick: 0 }
+    let parts = why.split(":")
+    if why.starts_with("line ") {
+        site.line = std.text.parse_u64(parts[0][5..parts[0].len()]) ?? 1
+    } else if parts.len() > 1 {
+        site.line = std.text.parse_u64(parts[0]) ?? 1
+        site.column = std.text.parse_u64(parts[1].split(" ")[0]) ?? 1
+    }
+    site
+}
+
+fn review_issues(report: StaffReport, why: str) -> Vec<u8> {
+    let out = std.text.to_bytes("<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Review</title></head><body>")
+    let count = if report.total == 0 { 1u64 } else { report.total }
+    out.push_str("<section id='issues' data-total='$count'><h2>Check the score</h2>")
+    let n = if report.errors.len() == 0 { 1u64 } else { report.errors.len() }
+    for i in 0..n {
+        let detail = if report.errors.len() == 0 { why } else { report.errors[i] }
+        let site = if report.sites.len() > i { report.sites[i] } else { fallback_site(detail) }
+        out.push_str("<section class='issue' data-line='${site.line}' data-column='${site.column}'>")
+        out.push_str("<button class='jump'>${xml_text(detail)}</button>")
+        for fix in report.repairs {
+            if fix.issue != i { continue }
+            out.push_str("<button class='fix' data-action='${fix.action}' data-key='${fix.key}' data-value='${fix.value}'>${xml_text(fix.title)}</button>")
+        }
+        out.push_str("</section>")
+    }
+    if count > n { out.push_str("<p>Showing the first $n of $count diagnostics.</p>") }
+    out.push_str("</section></body></html>")
+    out
+}
+
+fn review_staff(text: str, title: str, part: str) -> Vec<u8> {
+    let report = StaffReport {}
+    try {
+        let score = compile_staff(text,mut report)?
+        practice_html(score,title,part)?
+    } catch { Invalid { why } => review_issues(report,why) }
+}

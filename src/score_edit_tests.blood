@@ -95,3 +95,22 @@ test "expanded patterns offer expansion and rule errors retain locations" {
     let failed = try { compile_staff("tempo 110\nkey C major\nmeter 2/4\nrule leap A 3\npart A mono C4 C6 sine 20\n| C4 G4",mut rules)?; false } catch { Invalid { .. } => true }
     assert failed && rules.sites[0].line == 6 && rules.sites[0].column == 6 && rules.repairs.len() == 0
 }
+
+test "the review document presents structured repairs instead of audio for invalid music" {
+    let source = "tempo 110\nkey C major\nmeter 2/4\npart Air mono C4 C6 sine 20\n| C#4 D4:12"
+    let page = review_staff(source,"air","")
+    let html = std.text.from_utf8_slice(page.view_of()) ?? ""
+    assert html.contains("id='issues'") && !html.contains("id='plan'")
+    assert html.contains("data-line='5' data-column='3'") && html.contains("data-action='pitch'")
+    assert html.contains("data-action='borrow'") && html.contains("data-action='fill'")
+    let repaired = review_staff("tempo 110\nkey C major\nmeter 2/4\npart Air mono C4 C6 sine 20\n| C4 D4","air","")
+    let valid = std.text.from_utf8_slice(repaired.view_of()) ?? ""
+    assert valid.contains("id='plan'") && !valid.contains("id='issues'")
+}
+
+test "parse failures are escaped and link to written lines" {
+    let source = "tempo 110\nkey C major\nmeter 2/4\npart Air mono C4 C6 sine 20\n| <name> D4"
+    let page = review_staff(source,"air","")
+    let html = std.text.from_utf8_slice(page.view_of()) ?? ""
+    assert html.contains("data-line='5'") && html.contains("&lt;name&gt;") && !html.contains("<name>")
+}
