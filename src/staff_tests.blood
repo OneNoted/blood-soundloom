@@ -99,3 +99,26 @@ test "staff declarations need an explicit key, meter and nonempty named parts" {
         assert rejected
     }
 }
+
+test "the checked score pairs every rendered note with a bar and source column" {
+    let source = "tempo 110\nkey F major\nmeter 3/4 pickup 12\npattern cell F4 A4 C5\npart Air mono F4 C5 sine 30\n| G4:12\n  | @cell\n| ?B4:12 A4 F4\npart Low mono F2 F3 organ 18\n| -:12\n| F2:72\n| C3 F2:36"
+    let checked = check_staff(source)?
+    assert checked.song.ticks == 144 && checked.song.notes == 10
+    let site = checked.maps[0].sites[2]
+    assert site.line == 7 && site.column == 5 && site.bar == 2 && site.tick == 24
+    assert checked.maps[0].sites.len() == checked.song.tracks[0].voice.notes.len()
+    let text = std.text.from_utf8_slice(checked.loom.view_of()) ?? ""
+    assert !text.contains("?") && text.contains("@cell") && parse(text)?.notes == 10
+}
+
+test "staff diagnostics report multiple local errors with targeted fixes" {
+    let source = "tempo 120\nkey C major\nmeter 2/4\npart Air mono F4 F5 sine 20\n|   F#4 G4:12\n| F4:36 A4\npart Low mono C2 C4 pluck 12\n| C1:48"
+    let problem = try { check_staff(source)?; "" } catch { Invalid { why } => why }
+    assert problem.contains("5:5 Air bar 1 tick 0") && problem.contains("try F4")
+    assert problem.contains("add -:12") && problem.contains("shorten by 12")
+    assert problem.contains("expected 2 bars") && problem.contains("C1 in C1:48 outside C2..C4")
+}
+
+test "free scores still allow arbitrary bar lengths and chromaticism" {
+    assert parse("tempo 120\nsine 20 Eb4:13 | F#4:24")?.ticks == 37
+}
