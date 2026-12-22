@@ -26,11 +26,10 @@ fn process_next(input: std.os.Fd, rec: Recording, recipe: Recipe, mut state: Cha
     samples
 }
 
-fn prepare_gain(input: std.os.Fd, rec: Recording, recipe: Recipe) -> f64 needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
-    if recipe.target.peak == 0.0 { return 1.0 }
+fn measure_chain(input: std.os.Fd, rec: Recording, recipe: Recipe) -> LevelStats needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     let state = start_chain(recipe)
     while state.frames < rec.frames { let _ = process_next(input, rec, recipe, mut state)? }
-    normal_gain(recipe.target, state.levels)
+    state.levels
 }
 
 fn deliver(input: std.os.Fd, rec: Recording, recipe: Recipe, gain: f64, format: Pcm, output: Option<view std.os.Fd>) -> ProcessReport needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
@@ -54,11 +53,26 @@ pub fn process_recording(rec: Recording, recipe: Recipe, path: str) -> ProcessRe
     if path != "" && std.sys.Fs.exists(path)? { fail Invalid { why: "choose a new output file" } }
     let fmt = delivery_format(rec.format, recipe.depth)?
     let pcm = pcm_format(fmt)?
+    let header = delivery_header(rec, fmt)?
+    let gain = 1.0
+    if recipe.target.peak != 0.0 { gain = normal_gain(recipe.target, measure_file(rec, recipe)?) }
+    render_recipe(rec, recipe, path, gain, pcm, header)?
+}
+
+fn measure_file(rec: Recording, recipe: Recipe) -> LevelStats needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let input = std.sys.Fs.open(rec.path, .Read)?
+    defer { let _ = try std.sys.Fs.close(move input) }
+    measure_chain(input, rec, recipe)?
+}
+
+fn delivery_header(rec: Recording, fmt: Vec<u8>) -> Vec<u8> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     let marks = load_markers(rec)?
-    let header = audio_header(fmt, rec.frames, named_cues(marks), marks.loops, marks.root, marks.fraction, marks.sampler)?
+    audio_header(fmt, rec.frames, named_cues(marks), marks.loops, marks.root, marks.fraction, marks.sampler)?
+}
+
+fn render_recipe(rec: Recording, recipe: Recipe, path: str, gain: f64, pcm: Pcm, header: Vec<u8>) -> ProcessReport needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     let fd = std.sys.Fs.open(rec.path, .Read)?
     defer { let _ = try std.sys.Fs.close(move fd) }
-    let gain = prepare_gain(fd, rec, recipe)?
     if path == "" { return deliver(fd, rec, recipe, gain, pcm, .None)? }
     let output = std.sys.Fs.open(path, .CreateNew)?
     let report = try {

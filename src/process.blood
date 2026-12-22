@@ -29,10 +29,14 @@ fn combined_rms(stats: LevelStats) -> f64 {
 }
 
 fn normal_gain(target: Target, levels: LevelStats) -> f64 {
-    if target.peak == 0.0 || levels.peak <= 0.0 { return 1.0 }
-    let gain = target.peak / levels.peak
-    if target.rms > 0.0 {
-        let scale = target.rms / combined_rms(levels)
+    target_gain(target, levels.peak, combined_rms(levels))
+}
+
+fn target_gain(target: Target, peak: f64, rms: f64) -> f64 {
+    if target.peak == 0.0 || peak <= 0.0 { return 1.0 }
+    let gain = target.peak / peak
+    if target.rms > 0.0 && rms > 0.0 {
+        let scale = target.rms / rms
         if scale < gain { return scale }
     }
     gain

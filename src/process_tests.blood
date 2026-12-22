@@ -188,3 +188,24 @@ test "processor report uses post-quantization levels and normalization gain" {
     }
     assert process_summary(report) == "gain -6.02 dB, peak -6.02 dBFS, RMS -12.04 dBFS, saturated 4/4"
 }
+
+test "album RMS integrates equal durations independently of sample layout" {
+    let album = AlbumStats {}
+    add_album_track(mut album, LevelStats { peak: 0.5, energy: 12000.0, count: 48000 }, 48000, 1)
+    add_album_track(mut album, LevelStats { peak: 0.25, energy: 6000.0, count: 96000 }, 24000, 2)
+    assert album.duration == 3.0 && album.peak == 0.5
+    assert (album_rms(album) - 0.35355339059).abs() < 1e-8
+    assert album_gain(Target { peak: 0.75 }, album) == 1.5
+}
+
+test "batch arguments are complete input-output pairs" {
+    let pairs = pair_files(["a.wav","a mix.wav","b.wav","b mix.wav"])?
+    assert pairs.len() == 2 && pairs[1].source == "b.wav"
+    for bad in ["missing","duplicate","same"] {
+        let args: Vec<str> = ["input","out","other","out"]
+        if bad == "missing" { args.pop() }
+        if bad == "same" { args = ["input","input"] }
+        let rejected = try { pair_files(args)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}

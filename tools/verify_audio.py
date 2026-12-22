@@ -267,6 +267,31 @@ def mastering(folder):
     assert not (folder / "invalid.wav").exists()
 
 
+def albums(folder):
+    recipe = folder / "album.fx"
+    recipe.write_text("normalize rms -12 -1\n")
+    a, b = folder / "first.wav", folder / "last.wav"
+    a.write_bytes(wave_file(fmt(16, 1, 8000), chunk(b"data", struct.pack("<h", 16384) * 80)))
+    b.write_bytes(wave_file(fmt(16, 2, 48000), chunk(b"data", struct.pack("<hh", 8192,-8192) * 960)))
+    expected = 32768 * 10 ** (-12 / 20)
+    gain = expected / math.sqrt((16384 ** 2 + 2 * 8192 ** 2) / 3)
+    for mode in ("batch", "album"):
+        left = folder / f"{mode}-left.wav"
+        right = folder / f"{mode}-right.wav"
+        run(mode, recipe, a, left, b, right)
+        with wave.open(str(left), "rb") as f:
+            assert struct.unpack("<h", f.readframes(1))[0] == round(expected if mode == "batch" else gain * 16384)
+        with wave.open(str(right), "rb") as f:
+            v = round(expected if mode == "batch" else gain * 8192)
+            assert struct.unpack("<hh", f.readframes(1)) == (v,-v)
+    pending = folder / "unwritten.wav"
+    run("batch", recipe, a, pending, b, b, expected=2)
+    assert not pending.exists()
+    recipe.write_text("width 75\n")
+    run("album", recipe, b, pending, a, folder / "bad-width.wav", expected=2)
+    assert not pending.exists()
+
+
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)
     containers(root)
