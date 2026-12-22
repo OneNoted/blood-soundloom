@@ -1,0 +1,10 @@
+tempo 96
+key C major
+meter 4/4
+rule parallels Reed Bow
+rule leading Reed
+rule cadence Reed Bow authentic
+part Reed mono C4 E5 organ 25
+| G4 A4 B4 A4
+part Bow mono C2 C4 triangle 26
+| C3 D3 G3 C3

@@ -1,0 +1,44 @@
+tempo 104
+rate 24000
+key C major
+meter 4/4
+patch wood organ 34 134 63 96
+patch bow triangle 70 180 65 93
+rule leap Reed 7
+rule recover Reed 6
+rule leading Reed
+rule leap Bow 7
+rule spacing Reed Bow 5 24
+rule parallels Reed Bow
+rule dissonance Reed Bow 24
+rule cadence Reed Bow half 4
+rule cadence Reed Bow plagal 8
+rule cadence Reed Bow authentic
+
+part Reed mono C4 E5 wood:69 33@39
+| E4:12 F4:12 G4 A4 G4
+| F4:36 E4:12 G4:12 A4:12 G4
+| A4 F4 E4 D4
+| E4 G4 A4 B4
+| C5:36 A4:12 F4 G4
+| A4:12 G4:12 F4 E4:12 F4:12 G4
+| A4 G4 E4 D4
+| F4:12 G4:12 A4 F4 E4
+| E4:12 F4:12 G4 A4:12 B4:12 C5
+| A4:36 G4:12 F4 E4
+| F4:36 E4:12 D4 E4
+| G4:12 A4:12 G4 B4 C5
+
+part Bow mono C2 C4 bow:43 32@61
+| C3:48 F3 E3
+| D3 C3 E3:48
+| F3 D3 C3 B2
+| C3 E3 F3 G3
+| A3:48 D3 E3
+| D3:48 C3:48
+| F3 E3 C3 B2
+| D3:48 F3 C3
+| C3:48 F3:48
+| F3 E3 D3 C3
+| D3 C3 B2 C3
+| E3:48 G3 C3

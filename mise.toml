@@ -46,4 +46,4 @@ depends = ["wasm"]
 run = "python3 tools/verify_arranger.py"
 
 [tasks."test-staff"]
-run = "python3 tools/verify_staff.py"
+run = ["python3 tools/verify_staff.py", "python3 tools/verify_motion.py"]
