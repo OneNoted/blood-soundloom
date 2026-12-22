@@ -132,3 +132,24 @@ test "dotted metronome cues can refer back within a phrase" {
     let bad = try { read_speed(mut h,doc,1,12,4)?; false } catch { Invalid { .. } => true }
     assert bad
 }
+
+test "MusicXML measure cursor advances once for every chord" {
+    let source = "<measure><attributes><divisions>480</divisions></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>480</duration></note><note><chord/><pitch><step>E</step><octave>4</octave></pitch><duration>480</duration></note><direction><sound tempo='84'/></direction><forward><duration>480</duration></forward><attributes><divisions>4</divisions></attributes><note><rest/><duration>8</duration></note></measure>"
+    let doc = import_test_doc(source)?
+    let h = xml_header()?
+    let divisions = 0u64
+    let bar = read_measure(mut h,doc,1,mut divisions,96)?
+    assert bar.ticks == 96 && divisions == 4 && bar.events.len() == 3
+    assert bar.events[0].keys.len() == 2 && bar.events[1].keys.len() == 0
+    assert h.speeds[0]/512 == 120
+}
+
+test "unsupported timelines fail before import" {
+    for s in ["<backup><duration>12</duration></backup>","<barline><repeat direction='forward'/></barline>","<note><chord/><pitch><step>G</step><octave>5</octave></pitch><duration>24</duration></note>","<forward><duration>0</duration></forward>","<note><rest/><duration>24</duration><voice>2</voice></note><note><rest/><duration>24</duration><voice>1</voice></note>"] {
+        let doc = import_test_doc("<measure>$s</measure>")?
+        let h = xml_header()?
+        let divisions = 24u64
+        let bad = try { read_measure(mut h,doc,1,mut divisions,0)?; false } catch { Invalid { .. } => true }
+        assert bad
+    }
+}

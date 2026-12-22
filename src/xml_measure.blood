@@ -1,0 +1,42 @@
+namespace soundloom
+
+fn read_measure(mut h: XmlHeader, doc: Vec<XmlNode>, node: u64, mut divisions: u64, origin: u64) -> XmlBar fails { Invalid } {
+    let items = children(doc,node,"")
+    let bar = XmlBar {}
+    let voice = ""
+    let i = 0u64
+    while i < items.len() {
+        let id = items[i]
+        let tag = doc[id].tag
+        i += 1
+        let tick = origin+bar.ticks
+        if tag == "attributes" {
+            read_signature(mut h,doc,id,tick)?
+            let count = content(doc,id,"divisions")
+            if count != "" { divisions = number(count,1,1000000)? }
+            if child(doc,id,"measure-style") != 0 { fail Invalid { why: "write out repeated or grouped measures" } }
+        } else if tag == "note" {
+            let attack = xml_attack(xml_tone(doc,id,divisions)?)?
+            let current = content(doc,id,"voice")
+            if current != "" {
+                if voice != "" && current != voice { fail Invalid { why: "separate voices into individual parts" } }
+                voice = current
+            }
+            while i < items.len() && doc[items[i]].tag == "note" && child(doc,items[i],"chord") != 0 {
+                append_tone(mut attack,xml_tone(doc,items[i],divisions)?)?
+                i += 1
+            }
+            append_attack(mut bar,attack)?
+        } else if tag == "forward" {
+            let gap = xml_ticks(content(doc,id,"duration"),divisions)?
+            if gap == 0 { fail Invalid { why: "empty forward movement" } }
+            append_attack(mut bar,xml_attack(XmlTone { duration: gap })?)?
+        } else if tag == "backup" { fail Invalid { why: "export independent voices as separate parts" } }
+        else if tag == "direction" || tag == "sound" {
+            read_speed(mut h,doc,id,tick,divisions)?
+        } else if tag == "barline" && (child(doc,id,"repeat") != 0 || child(doc,id,"ending") != 0) {
+            fail Invalid { why: "write out repeats and alternate endings" }
+        }
+    }
+    bar
+}
