@@ -30,6 +30,10 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         return 0u8
     }
     let arg = std.sys.Env.arg(2) ?? ""
+    if cmd == "keys" && name != "" && arg != "" && std.sys.Env.arg(4) is std.Option.None {
+        save(arg,key_table(read_checked(name)?,std.sys.Env.arg(3) ?? "together")?)?
+        return 0u8
+    }
     if (cmd == "rekey" || cmd == "register") && name != "" && arg != "" && std.sys.Env.arg(5) is std.Option.None {
         let target = std.sys.Env.arg(3) ?? fail Invalid { why: "supply a target tonic or part name" }
         if cmd == "register" && std.sys.Env.arg(4) is std.Option.None { fail Invalid { why: "supply the octave shift after the part name" } }
@@ -228,6 +232,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         return 0u8
     }
     std.sys.Stdio.eprintln("usage: soundloom COMMAND ...")
+    std.sys.Stdio.eprintln("  keys INPUT.staff REPORT.csv [together | fit | up | down]")
     std.sys.Stdio.eprintln("  rekey INPUT.staff OUTPUT.staff TONIC [together | fit | up | down]")
     std.sys.Stdio.eprintln("  register INPUT.staff OUTPUT.staff PART OCTAVES")
     std.sys.Stdio.eprintln("  fromxml INPUT.musicxml OUTPUT.staff")

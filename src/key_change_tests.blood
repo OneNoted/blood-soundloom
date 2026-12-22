@@ -143,3 +143,24 @@ test "transposition does not leave a latent pitch change on an unchanged key" {
     let bytes = rekey_staff(source,"F","fit")?
     assert (std.text.from_utf8_slice(bytes.view_of()) ?? "") == source
 }
+
+test "key reports include each part in every target and spell projected ranges" {
+    let source = register_example("rule spacing Air Low 2 48")?
+    let bytes = key_table(source,"fit")?
+    let text = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+    assert text.split("\n").len() == 26
+    assert text.contains("C,major,D,fit,Air,A3,G5,E5,G5,-10,F#4,A4,")
+    assert text.contains("C,major,D,fit,Low,G2,G4,G3,C4,2,A3,D4,")
+    let blocked = key_table(source,"up")?
+    let report = std.text.from_utf8_slice(blocked.view_of()) ?? ""
+    assert report.contains("Air plays E5..G5")
+    let bad = try { key_table(source,"wrong")?; false } catch { Invalid { .. } => true }
+    assert bad
+}
+
+test "silent parts retain an empty sounding range in the key report" {
+    let source = check_staff("tempo 110\nkey F major\nmeter 4/4\npart Air mono A3 G5 sine 20\n| E5:96\npart Pause mono G2 G4 sine 20\n| -:96")?
+    let bytes = key_table(source,"together")?
+    let text = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+    assert text.contains("F,major,G,together,Pause,G2,G4,,,2,,,")
+}
