@@ -59,3 +59,32 @@ test "only realized harmony groups move as a unit" {
     let chart = register_graph(register_example("harmony chart\nchords C")?)?
     assert chart.bonds.len() == 0
 }
+
+test "register fitting only moves linked parts when necessary" {
+    let source = register_example("rule spacing Air Low 2 48")?
+    let graph = register_graph(source)?
+    let target = scale("D","major")?
+    let fit = key_plan(source,graph,target,"fit")?
+    assert fit.shifts[0] == -10 && fit.shifts[1] == 2
+    let together = key_plan(source,graph,target,"together")?
+    assert together.shifts[0] == -10 && together.shifts[1] == -10
+    let tight = register_example("rule spacing Air Low 8 26")?
+    let bound = key_plan(tight,register_graph(tight)?,target,"fit")?
+    assert bound.shifts[0] == -10 && bound.shifts[1] == -10
+    let failed = try { key_plan(source,graph,target,"up")?; false } catch { Invalid { why } => why.contains("Air") }
+    assert failed
+}
+
+test "a forced register change cites the limiting rule and player" {
+    let source = check_staff("tempo 120\nkey C major\nmeter 4/4\nrule spacing Air Low 6 24\npart Air mono C4 C5 sine 20\n| C5:96\npart Low mono C4 D5 sine 20\n| C4:96")?
+    let bad = try { key_plan(source,register_graph(source)?,scale("D","major")?,"fit")?; false } catch {
+        Invalid { why } => why.contains("Low") && why.contains("line 4")
+    }
+    assert bad
+}
+
+test "downward key changes propagate octave moves in reverse" {
+    let source = check_staff("tempo 120\nkey C major\nmeter 4/4\nrule spacing Air Low 6 24\npart Air mono C4 C6 sine 20\n| C5:96\npart Low mono C4 D5 sine 20\n| C4:96")?
+    let fit = key_plan(source,register_graph(source)?,scale("B","major")?,"fit")?
+    assert fit.shifts[0] == 11 && fit.shifts[1] == 11
+}
