@@ -68,3 +68,9 @@ test "mix validation catches misplaced clips and flags the original line" {
     let rejected = try { resolve_timeline(too_short, [100])?; false } catch { Invalid { .. } => true }
     assert rejected
 }
+
+test "region reports keep source coordinates independent from timeline offsets" {
+    let source = "source note keys.loom\ntrack pad 80 50\nplay pad note 2b gain 80 trim 500 1000 fade 40 100"
+    let plan = resolve_timeline(parse_timeline(source)?, [1000])?
+    assert region_csv(plan, plan.regions[0]) == "pad,note,24000,24500,500,1000,80,40,100"
+}

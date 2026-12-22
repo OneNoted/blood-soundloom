@@ -1,0 +1,8 @@
+clock 144 4
+source pulse chime.loom
+track west 80 12
+track east 60 88
+play west pulse 0 repeat 3 2b
+play east pulse 1b repeat 3 2b fade 30ms 120ms
+mark Start 0
+mark Reply 1b

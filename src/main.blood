@@ -15,6 +15,11 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         describe_wav(recording(name)?)?
         return 0u8
     }
+    if cmd == "timeline" && name != "" && std.sys.Env.arg(2) is std.Option.None {
+        let production = load_production(name)?
+        show_timeline(production.timeline)
+        return 0u8
+    }
     if cmd == "setlist" && name != "" && std.sys.Env.arg(2) is std.Option.None {
         show_set(load_set(name)?)
         return 0u8
@@ -159,6 +164,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
     std.sys.Stdio.eprintln("  process INPUT.wav RECIPE OUTPUT.wav | audit INPUT.wav RECIPE")
     std.sys.Stdio.eprintln("  analyze INPUT.wav [START END]")
     std.sys.Stdio.eprintln("  edit INPUT.wav OUTPUT.wav [trim A B] [reverse] [pad A B] [clear] [root NOTE] [cue AT NAME] [loop A B PLAYS]")
+    std.sys.Stdio.eprintln("  timeline PROJECT.mix")
     std.sys.Stdio.eprintln("  info INPUT.wav | setlist SET | concert SET OUTPUT.wav")
     std.sys.Stdio.eprintln("  pitch NOTE | inspect SCORE | meter SCORE | events SCORE OUTPUT.csv")
     std.sys.Stdio.eprintln("  render SCORE OUTPUT.wav | midi SCORE OUTPUT.mid")

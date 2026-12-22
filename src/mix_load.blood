@@ -1,0 +1,50 @@
+namespace soundloom
+
+struct Production {
+    timeline: Timeline,
+    clips: Vec<Clip>,
+}
+
+fn production_from(text: str, prefix: str) -> Production needs { std.sys.Fs } fails { Invalid, std.sys.IoError, std.Malformed } {
+    let timeline = parse_timeline(text)?
+    let clips: Vec<Clip> = []
+    let durations: Vec<u64> = []
+    let bytes = 0u64
+    let notes = 0u64
+    let cached = 0u64
+    for asset in timeline.sources {
+        let path = "$prefix${asset.path}"
+        if !path.ends_with(".wav") {
+            bytes += std.sys.Fs.stat(path)?.len
+            if bytes > 16777216 { fail Invalid { why: "score and grid sources exceed 16 MiB" } }
+        }
+        let clip = try { load_clip(path, asset.selector)? } catch {
+            Invalid { why } => fail Invalid { why: "${asset.name}: $why" },
+            e => fail e,
+        }
+        if clip.source is Source.Score { song } { notes += song.notes }
+        if clip.source is Source.Studio { .. } { cached += clip.frames }
+        if notes > 262144 { fail Invalid { why: "more than 262144 source notes" } }
+        if cached > 5760000 { fail Invalid { why: "Studio sources exceed four minutes before repeats" } }
+        durations.push(clip.frames)
+        clips.push(clip)
+    }
+    Production { timeline: resolve_timeline(timeline, durations)?, clips: clips }
+}
+
+pub fn load_production(path: str) -> Production needs { std.sys.Fs } fails { Invalid, std.sys.IoError, std.Malformed } {
+    if std.sys.Fs.stat(path)?.len > 524288 { fail Invalid { why: "timeline exceeds 512 KiB" } }
+    production_from(std.sys.Fs.read_text(path)?, folder(path))?
+}
+
+fn region_csv(plan: Timeline, r: Region) -> str {
+    let track = plan.tracks[r.track].name
+    let asset = plan.sources[r.source].name
+    "$track,$asset,${r.at},${r.at + r.end - r.first},${r.first},${r.end},${r.gain},${r.attack},${r.release}"
+}
+
+fn show_timeline(plan: Timeline) needs { std.sys.Stdio } {
+    std.sys.Stdio.println("track,source,start,end,trim_start,trim_end,gain,fade_in,fade_out")
+    for region in plan.regions { std.sys.Stdio.println(region_csv(plan, region)) }
+    std.sys.Stdio.println(",,0,${plan.length},,,,,")
+}
