@@ -303,3 +303,11 @@ mise run run -- regrid lead.slb updated.slp revised.slb
 ```
 
 Extract writes the complete converted sample with tuning and loop metadata. Unbinding restores the lane synth. Use a `.slp` suffix when removing the final sample, otherwise `.slb`. MIDI exports use the underlying synth voices and contain no sample data. Keep the session when exchanging tracker text or MIDI.
+
+## Edit samples in Studio
+
+Select a lane and choose **Load sample** or **Edit sample**. Drop a WAV into the dialog or use **Open WAV**. Studio accepts the integer PCM layouts supported by the CLI up to 8 MiB and five seconds per input. The first valid loop and root note are used where present. The browser importer accepts a single sampler metadata chunk.
+
+Drag in the top half of the waveform to adjust the nearest trim edge. In Loop or Ping-pong mode, use the lower half for sustain boundaries. The four fields use zero-based frame positions after conversion to 24 kHz. Ends are exclusive. **Snap to zero** searches up to five milliseconds either way for a sign change. Preview uses the lane envelope at the sample root. It lasts up to five seconds. **Apply sample** commits the changes together. **Use synth** removes the sample from the lane. Undo restores it.
+
+**Save cut** downloads the current trimmed audio in playback order, with updated root and loop points, even before applying edits. The command-line equivalent is `mise run run -- bake lead.slb 5 cut.wav`. Bake omits the lane envelope, mix effects and transposition. To keep all source frames and editing controls, save the whole session.
