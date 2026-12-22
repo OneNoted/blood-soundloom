@@ -1,0 +1,53 @@
+namespace soundloom
+
+fn modal_shift(mode: str) -> i64 {
+    if mode == "lydian" { return 1 }
+    if mode == "mixolydian" { return -1 }
+    if mode == "dorian" { return -2 }
+    if mode == "minor" || mode == "harmonic-minor" { return -3 }
+    if mode == "phrygian" { return -4 }
+    if mode == "locrian" { return -5 }
+    0
+}
+
+fn xml_fifths(k: Scale) -> i64 {
+    let names = k.name.split(" ")
+    let order = "FCGDAEB"
+    let count = modal_shift(names[1])+7*xml_alter(names[0])
+    for i in 0..7 {
+        if order.byte(i) == k.name.byte(0) { count += i.to_i64()-1 }
+    }
+    if count > 7 { count -= 12 }
+    if count < -7 { count += 12 }
+    count
+}
+
+fn xml_attributes(mut out: Vec<u8>, draft: StaffDraft, line: NotationLine) {
+    let mode = draft.k.name.split(" ")[1]
+    if mode == "harmonic-minor" { mode = "minor" }
+    out.push_str("<attributes><divisions>24</divisions>")
+    out.push_str("<key><fifths>${xml_fifths(draft.k)}</fifths><mode>$mode</mode></key>")
+    out.push_str("<time><beats>${draft.meter.beats}</beats><beat-type>${draft.meter.unit}</beat-type></time>")
+    if line.treble { out.push_str("<clef><sign>G</sign><line>2</line>") }
+    else { out.push_str("<clef><sign>F</sign><line>4</line>") }
+    if line.bottom == 37 { out.push_str("<clef-octave-change>1</clef-octave-change>") }
+    if line.bottom == 11 { out.push_str("<clef-octave-change>-1</clef-octave-change>") }
+    out.push_str("</clef></attributes>\n")
+}
+
+fn xml_part_name(mut out: Vec<u8>, part: StaffPart, track: Track, index: u64) {
+    let id = "P${index+1}"
+    out.push_str("<score-part id='$id'><part-name>${part.name}</part-name>")
+    out.push_str("<score-instrument id='$id-I'><instrument-name>${xml_text(track.instrument)}</instrument-name></score-instrument>")
+    out.push_str("<midi-instrument id='$id-I'>")
+    if index < 15 {
+        let channel = if index < 9 { index+1 } else { index+2 }
+        out.push_str("<midi-channel>$channel</midi-channel>")
+    }
+    if track.program != 0 { out.push_str("<midi-program>${track.program}</midi-program>") }
+    let distance = if track.pan < 50 { 50-track.pan } else { track.pan-50 }
+    let sign = if track.pan < 50 { "-" } else { "" }
+    let fraction = if distance%5 == 0 { "" } else { ".${distance*18%10}" }
+    out.push_str("<volume>${track.gain}</volume><pan>$sign${distance*9/5}$fraction</pan>")
+    out.push_str("</midi-instrument></score-part>\n")
+}

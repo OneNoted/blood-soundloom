@@ -78,6 +78,10 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         save(arg,review_staff(std.sys.Fs.read_text(name)?,sheet_name(name),next))?
         return 0u8
     }
+    if cmd == "musicxml" && name != "" && arg != "" && std.sys.Env.arg(4) is std.Option.None {
+        save(arg,musicxml(read_checked(name)?,sheet_name(name),next)?)?
+        return 0u8
+    }
     if (cmd == "sheet" || cmd == "practice") && name != "" && arg != "" && std.sys.Env.arg(4) is std.Option.None {
         let checked = read_checked(name)?
         let title = sheet_name(name)
@@ -209,6 +213,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         return 0u8
     }
     std.sys.Stdio.eprintln("usage: soundloom COMMAND ...")
+    std.sys.Stdio.eprintln("  musicxml SCORE.staff OUTPUT.musicxml [PART]")
     std.sys.Stdio.eprintln("  (sheet | practice | review) SCORE.staff OUTPUT.html [PART]")
     std.sys.Stdio.eprintln("  voice TEMPLATE.choir OUTPUT.staff")
     std.sys.Stdio.eprintln("  adjust INPUT.staff OUTPUT.staff LINE COLUMN KEY ACTION [VALUE]")
