@@ -88,3 +88,30 @@ test "downward key changes propagate octave moves in reverse" {
     let fit = key_plan(source,register_graph(source)?,scale("B","major")?,"fit")?
     assert fit.shifts[0] == 11 && fit.shifts[1] == 11
 }
+
+test "key changes preserve articulation and accidental permissions" {
+    let target = scale("Bb","major")?
+    assert shifted_event("C4+E4+G4:36!78",target,-2)? == "Bb3+D4+F4:36!78"
+    assert shifted_event("?C#5:6",target,-2)? == "?B4:6"
+    assert shifted_event("-:36",target,-2)? == "-:36"
+    assert shifted_event("~:12",target,-2)? == "~:12"
+    assert shifted_event("@wave^2",target,-2)? == "@wave"
+    assert shifted_event("@wave^-5",target,-2)? == "@wave^-7"
+}
+
+test "key changes move chord roots and slash bass without changing qualities" {
+    let target = scale("Bb","major")?
+    assert shifted_symbol("Cmaj7/E:48",target,-2)? == "Bbmaj7/D:48"
+    assert shifted_symbol("Fadd9/A",target,-2)? == "Ebadd9/G"
+    assert shifted_symbol("-",target,-2)? == "-"
+    assert shifted_symbol("-:12",target,-2)? == "-:12"
+    assert shifted_symbol("Bm7b5",target,-2)? == "Am7b5"
+    assert shifted_symbol("Ab6/C",target,-2)? == "Gb6/Bb"
+}
+
+test "chromatic pitches stay inside concert range" {
+    let target = scale("B","major")?
+    let failed = try { shifted_event("C0",target,-1)?; false } catch { Invalid { .. } => true }
+    assert failed
+    assert shifted_event("G4+B4",target,-1)? == "F#4+A#4"
+}
