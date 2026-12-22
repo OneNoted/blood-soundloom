@@ -13,6 +13,7 @@ pub fn valid_packet(packet: [u8]) -> bool {
 
 fn bundle_header(layout: Vec<u64>, names: Vec<u8>) -> Vec<u8> fails { Invalid } {
     if !valid_names(layout.view_of(), names.view_of()) || names.len() > 524288 { fail Invalid { why: "invalid arrangement metadata" } }
+    if layout[4] > 5760000 { fail Invalid { why: "frozen timeline exceeds four minutes" } }
     if layout[9] > 5760000 { fail Invalid { why: "frozen sources exceed four minutes before repeats" } }
     let bytes: Vec<u8> = [83,76,88,1]
     little(mut bytes, layout.len(), 4)

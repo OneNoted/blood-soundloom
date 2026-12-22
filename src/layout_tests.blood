@@ -211,3 +211,14 @@ test "columns reflect gain envelopes, both channels and source boundaries" {
     assert fine[0] == 0 && fine[4] == -200 && fine[6] == -200 && fine[7] == 50
     assert !region_columns(layout.view_of(), pcm, 1, mut fine)
 }
+
+test "a long silence remains printable but is refused by the interactive freezer" {
+    let source = "length 5760001\nsource note keys.loom\ntrack pad 80 50\nplay pad note 0"
+    let plan = resolve_timeline(parse_timeline(source)?, [12])?
+    let layout = pack_layout(plan, [12])?
+    let names = layout_names(plan)
+    let out: [u8; 500] = [0;500]
+    assert write_layout(layout.view_of(), names.view_of(), mut out) > 0
+    let bad = try { bundle_header(layout, names)?; false } catch { Invalid { .. } => true }
+    assert bad
+}
