@@ -13,6 +13,10 @@ mise run test
 mise run run -- --help
 ```
 
+## Rehearsal editor
+
+Run `mise run rehearse`, then open the local address it prints. Click a printed note to hear or edit it. Try **Exercise · Pitch and meter** to repair a draft, or choose **Cloister template** and press **Voice** to arrange a choir. The [editor guide](docs/rehearsal.md) covers local processing, saving work and exporting a portable player.
+
 ## Checked scores
 
 Run `mise run player` and open `build/player.html` to rehearse Glass House offline. Click notes, solo a voice, loop a range or slow down with an optional count-in.
