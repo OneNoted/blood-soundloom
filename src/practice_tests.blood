@@ -75,3 +75,16 @@ test "practice export headers preserve mono and stereo metadata" {
     }
     assert !practice_header(mut bytes,24000,3,200)
 }
+
+test "the lead-in counts compound beats at the scaled local tempo" {
+    let count = count_frames(8000,120,6,8,50,2)
+    assert count == 48000
+    let out = Vec.filled(count,0i32)
+    assert count_audio(mut out,8000,120,6,8,50,2,70)
+    assert out[4] == out[24004] && out[4] != 0
+    assert out[12004] == out[36004] && out[12004] != out[4]
+    assert out[4004] == 0
+    assert count_frames(44100,137,3,4,100,2) == 44100*60*6/137
+    assert count_frames(16000,90,3,0,100,1) == 0
+    assert count_frames(16000,90,3,4,0,1) == 0
+}

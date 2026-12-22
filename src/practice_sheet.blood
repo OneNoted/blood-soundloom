@@ -12,7 +12,7 @@ fn embed_practice(mut out: Vec<u8>, score: CheckedScore, part: str) fails { Inva
         if i > 0 { out.push(32u8) }
         out.push_str(score.staff.parts[i].name)
     }
-    out.push_str("' data-selection='$part'></div>")
+    out.push_str("' data-selection='$part' data-beats='${score.staff.meter.beats}' data-unit='${score.staff.meter.unit}'></div>")
 }
 
 fn practice_html(score: CheckedScore, title: str, part: str) -> Vec<u8> fails { Invalid } {

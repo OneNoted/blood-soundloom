@@ -52,5 +52,15 @@ function openPerformance() {
     if (!wasm.audition(output,length,domain[8+index*7],BigInt(key),BigInt(rate))) throw Error("Unknown key")
     return new Int32Array(memory,output,length).slice()
   }
-  return {part,rate,channels,render,audition,gains,scaled}
+  function countIn(bpm,speed,bars,volume) {
+    const {beats,unit} = $("ensemble").dataset
+    const args = [rate,bpm,beats,unit,speed,bars].map(BigInt)
+    const n = Number(wasm.countFrames(...args))
+    if (!n || n>rate*60) throw Error("Choose a shorter count-in")
+    const lead = new WebAssembly.Instance(binary).exports
+    const at = lead.blood_alloc(4*n,8)
+    if (!lead.countAudio(at,n,...args,BigInt(volume))) throw Error("Invalid count-in")
+    return new Int32Array(lead.memory.buffer,at,n)
+  }
+  return {part,rate,channels,render,audition,gains,scaled,countIn}
 }

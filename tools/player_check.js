@@ -28,6 +28,11 @@ async function checkPlayer() {
   $("last").onchange()
   expect(bounds()[0]>0 && bounds()[0]===cursor,"measure selection")
   const segment = await digest()
+  $("count").value = 1
+  $("play").click()
+  expect(player.lead.buffer.length>0 && player.when>context.currentTime,"count-in")
+  $("back").click()
+  expect(await digest()===segment,"count-in changed export")
   $("speed").value = 50
   $("speed").oninput()
   const slow = amplitude().samples

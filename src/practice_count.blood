@@ -1,0 +1,25 @@
+namespace soundloom
+
+fn count_frame(rate: u64, bpm: u64, speed: u64, ticks: u64) -> u64 {
+    rate*250*ticks/(bpm*speed)
+}
+
+@export("countFrames")
+pub fn count_frames(rate: u64, bpm: u64, beats: u64, unit: u64, speed: u64, bars: u64) -> u64 {
+    if rate < 8000 || rate > 48000 || bpm < 30 || bpm > 300 || speed < 40 || speed > 160 { return 0 }
+    if unit == 0 || unit > 32 || unit & (unit-1) != 0 || beats == 0 || beats > 32 || bars == 0 || bars > 2 { return 0 }
+    count_frame(rate,bpm,speed,bars*beats*96/unit)
+}
+
+@export("countAudio")
+pub fn count_audio(mut out: [i32], rate: u64, bpm: u64, beats: u64, unit: u64, speed: u64, bars: u64, volume: u64) -> bool {
+    if volume > 100 || out.len() == 0 || out.len() != count_frames(rate,bpm,beats,unit,speed,bars) { return false }
+    let meter = StaffMeter { beats: beats, unit: unit, ticks: beats*96/unit, pickup: 0 }
+    let pulse = pulse_ticks(meter)
+    for i in 0..out.len() { out[i] = 0 }
+    for i in 0..(bars*meter.ticks/pulse) {
+        let start = count_frame(rate,bpm,speed,i*pulse)
+        practice_click(mut out,rate,1,0,start,i*pulse%meter.ticks==0,volume)
+    }
+    true
+}

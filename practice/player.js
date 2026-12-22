@@ -33,6 +33,7 @@ function startContext() {
   context.resume().catch(e=>message(e.message,true))
 }
 function timeText(seconds) {
+  seconds = Math.round(seconds*10)/10
   return String(Math.floor(seconds/60)).padStart(2,"0")+":"+(seconds%60).toFixed(1).padStart(4,"0")
 }
 function show(frame) {
@@ -70,6 +71,7 @@ function show(frame) {
   for (const m of measures) m.node.classList.toggle("active",bar===m)
 }
 function positionNow() {
+  if (context.currentTime<player.when) return cursor
   const {start,first,end,speed} = player
   const frames = Math.max(0,Math.floor((context.currentTime-start)*engine.rate*speed/100))
   return loop ? first+frames%(end-first) : Math.min(end,first+frames)
@@ -77,6 +79,7 @@ function positionNow() {
 function stop(pause=false) {
   if (player) {
     if (pause) cursor = positionNow()
+    player.lead?.stop()
     player.source.stop()
     cancelAnimationFrame(player.animation)
     player = null
@@ -90,6 +93,7 @@ function frameLoop() {
   const now = positionNow()
   if (now>=player.end) return stop()
   show(now)
+  if (context.currentTime<player.when) $("clock").textContent = "−"+(player.when-context.currentTime).toFixed(1)
   player.animation = requestAnimationFrame(frameLoop)
 }
 function play() {
@@ -111,8 +115,22 @@ function play() {
   source.connect(context.destination)
   if (cursor<first || cursor>=end) cursor = first
   const offset = (engine.scaled(cursor,speed)-engine.scaled(first,speed))/rate
-  source.start(0,offset)
-  player = {source,first,end,start:context.currentTime-offset,speed}
+  let lead, when = context.currentTime
+  if (num("count")) {
+    const tempo = all($("paper"),".tempo").findLast(node=>Number(node.parentElement.dataset.frame)<=cursor)
+    const intro = engine.countIn(parseInt(tempo.textContent,10),speed,num("count"),num("click")||60)
+    const count = context.createBuffer(1,intro.length,rate)
+    const channel = count.getChannelData(0)
+    for (let i=0;i<intro.length;i++) channel[i] = intro[i]/32768
+    lead = context.createBufferSource()
+    lead.buffer = count
+    lead.connect(context.destination)
+    when = context.currentTime+.02
+    lead.start(when)
+    when += count.duration
+  }
+  source.start(when,offset)
+  player = {source,lead,when,first,end,start:when-offset,speed}
   lastSystem.line.style.display = "none"
   lastSystem = null
   $("play").textContent = "Ⅱ Pause"
@@ -237,7 +255,7 @@ $("whole").onclick = ()=>{
   chooseBar(0,false)
 }
 $("loop").onclick = ()=>{
-  if (player && loop) player.start = context.currentTime-(positionNow()-player.first)/engine.rate*100/player.speed
+  if (player && loop && context.currentTime>=player.when) player.start = context.currentTime-(positionNow()-player.first)/engine.rate*100/player.speed
   loop = !loop
   if (player) player.source.loop = loop
   $("loop").setAttribute("aria-pressed",loop)
