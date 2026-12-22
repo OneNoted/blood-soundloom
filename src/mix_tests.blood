@@ -22,3 +22,29 @@ test "mix clock rejects invalid bars, addresses and excessively long times" {
     let invalid = try { repeat_frame(mix_time("1s", clock)?, mix_time("100s", clock)?, 36, clock)?; false } catch { Invalid { .. } => true }
     assert invalid
 }
+
+test "timeline declarations support source selectors, named tracks and marks" {
+    let timeline = Timeline {}
+    declare_mix(mut timeline, "clock 90 3", true)?
+    declare_mix(mut timeline, "length 12b", false)?
+    declare_mix(mut timeline, "master 78", false)?
+    declare_mix(mut timeline, "source riff @cue:A live recording.wav", false)?
+    declare_mix(mut timeline, "track keys 110 75 solo", false)?
+    declare_mix(mut timeline, "mark chorus 2.1.1", false)?
+    assert timeline.clock.bpm == 90 && timeline.clock.beats == 3 && timeline.length == 192000
+    assert timeline.sources[0].path == "live recording.wav" && timeline.sources[0].selector == "cue:A"
+    assert timeline.tracks[0].solo && timeline.master == 78
+    assert timeline.markers[0].frame == 48000
+}
+
+test "timeline declarations guard names, paths, clock and level ranges" {
+    let timeline = Timeline {}
+    declare_mix(mut timeline, "track lead 90 50", true)?
+    declare_mix(mut timeline, "mark Intro 0", false)?
+    declare_mix(mut timeline, "source take live.wav", false)?
+    for line in ["track lead 80 20","track x 20 101","track x 40 20 silent","mark Intro 0","source take other.wav","source one ../music.wav","source two @cue:a take.slt","clock 120 4","length 0","master 201"] {
+        let copy = timeline
+        let rejected = try { declare_mix(mut copy, line, false)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}
