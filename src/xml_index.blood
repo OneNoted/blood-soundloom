@@ -1,0 +1,42 @@
+namespace soundloom
+
+struct XmlField {
+    name: str,
+    value: str,
+}
+
+struct XmlNode {
+    tag: str,
+    after: u64,
+    text: str = "",
+    fields: Vec<XmlField> = [],
+}
+
+fn children(doc: Vec<XmlNode>, parent: u64, tag: str) -> Vec<u64> {
+    let ids: Vec<u64> = []
+    let i = parent+1
+    while i < doc[parent].after {
+        if tag == "" || doc[i].tag == tag { ids.push(i) }
+        i = doc[i].after
+    }
+    ids
+}
+
+fn child(doc: Vec<XmlNode>, parent: u64, tag: str) -> u64 {
+    let i = parent+1
+    while i < doc[parent].after {
+        if doc[i].tag == tag { return i }
+        i = doc[i].after
+    }
+    0
+}
+
+fn content(doc: Vec<XmlNode>, parent: u64, tag: str) -> str {
+    let i = child(doc,parent,tag)
+    if i != 0 { doc[i].text } else { "" }
+}
+
+fn attribute(node: XmlNode, name: str) -> str {
+    for item in node.fields { if item.name == name { return item.value } }
+    ""
+}

@@ -1,0 +1,25 @@
+namespace soundloom
+
+test "MusicXML index separates nested elements and skips declarations" {
+    let source = "﻿<?xml version='1.0'?>\n<!DOCTYPE score-partwise PUBLIC 'example' 'unused.dtd'>\n<score-partwise version=\"4.0\"><!-- page --><part id = 'A'><measure number='1'><note><rest/></note><note><duration> 12 </duration></note></measure></part><part id=\"B\"/></score-partwise>"
+    let doc = read_partwise(source)?
+    let parts = children(doc,0,"part")
+    assert parts.len() == 2 && attribute(doc[parts[1]],"id") == "B"
+    assert attribute(doc[parts[0]],"id") == "A"
+    let bar = child(doc,parts[0],"measure")
+    assert bar != 0 && child(doc,parts[0],"note") == 0
+    let notes = children(doc,bar,"note")
+    assert notes.len() == 2 && child(doc,notes[0],"rest") != 0
+    assert content(doc,notes[1],"duration") == "12"
+}
+
+test "MusicXML input rejects truncation, duplicate attributes and internal declarations" {
+    for s in ["","<score-timewise/>","<score-partwise>","<score-partwise><a></score-partwise>","<score-partwise x='1' x='2'/>","<score-partwise a=b/>","<score-partwise/><score-partwise/>","<!DOCTYPE score-partwise []><score-partwise/>","<score-partwise><!-- broken</score-partwise>","</score-partwise>","<score-partwise/>junk","<score-partwise><part id='x></part></score-partwise>"] {
+        let failed = try { read_partwise(s)?; false } catch { Invalid { .. } => true }
+        assert failed
+    }
+    let deep = "<score-partwise>"
+    for i in 0..50 { deep = "$deep<a>" }
+    let failed = try { read_partwise(deep)?; false } catch { Invalid { why } => why.contains("depth") }
+    assert failed
+}
