@@ -26,3 +26,33 @@ test "packed rehearsals refuse corrupt dimensions or reversed frame windows" {
     plan[q+3] = plan[q+2]
     assert !valid_practice(plan.view_of())
 }
+
+test "practice playback matches native phase and gain for full mixes and muted parts" {
+    let source = "tempo 135\nrate 8000\nkey D minor\nmeter 2/4\npatch flute organ 42 100 50 88\npart Air 2 G3 A5 flute 25@62\n| F4+A4:36!75 E4:12\npart Bass mono C2 C4 pluck 20@35\n| D2:48"
+    let checked = check_staff(source)?
+    let plan = practice_plan(checked)?
+    let out = Vec.filled(500,0i32)
+    let levels: [u64;2] = [100,100]
+    assert practice_block(plan.view_of(),levels,100,0,3500,mut out)
+    let expected = sum_block(checked.song,8000,3500,250,true)
+    for i in 0..500 { assert expected[i] == out[i].to_i64() }
+    levels[1] = 0
+    assert practice_block(plan.view_of(),levels,100,0,3500,mut out)
+    let solo = sum_block(isolate(checked.song,1)?,8000,3500,250,true)
+    for i in 0..500 { assert solo[i] == out[i].to_i64() }
+}
+
+test "slower playback preserves pitch and accented clicks fall on scaled beats" {
+    let score = check_staff("tempo 120\nrate 8000\nkey C major\nmeter 2/4\npart Air mono A3 A5 sine 30\n| A4:48")?
+    let plan = practice_plan(score)?
+    let a: [i32;256] = [0;256]
+    let b: [i32;256] = [0;256]
+    assert practice_block(plan.view_of(),[100],100,0,200,mut a)
+    assert practice_block(plan.view_of(),[100],50,0,200,mut b)
+    for i in 0..256 { assert a[i] == b[i] }
+    assert practice_block(plan.view_of(),[0],50,60,8000,mut a)
+    assert practice_block(plan.view_of(),[0],50,60,0,mut b)
+    assert a[3] != 0 && b[3] != a[3]
+    assert !practice_block(plan.view_of(),[0],10,0,0,mut b)
+    assert !practice_block(plan.view_of(),[0],100,0,7800,mut b)
+}
