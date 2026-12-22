@@ -1,0 +1,101 @@
+tempo 112
+rate 24000
+at 768 116
+at 1344 104
+key F major
+meter 4/4
+patch velvet sine 30 180 65 130
+patch brass organ 45 110 64 145
+patch round triangle 36 190 51 98
+patch gleam bell 12 196 45 180
+rule leap Bass 7
+rule spacing Horn Bass 12 40
+harmony hold Keys Bass
+chords Fmaj7
+chords Gm7:48 C7/G
+chords Dm7
+chords Bbmaj7:48 C7
+chords Fmaj7/A
+chords Gm9
+chords C7
+chords F6
+chords Bbmaj7
+chords Am7:48 D7/F#
+chords Gm7
+chords C9
+chords Dm7
+chords Gm7:48 C7
+chords Fmaj7/A:48 Bbmaj7
+chords F6
+
+part Bass mono E2 D4 round:33 27@49
+| F2:96
+| G2:48 G2:48
+| D3:96
+| Bb2:48 C3:48
+| A2:96
+| G2:96
+| C3:96
+| F2:96
+| Bb2:96
+| A2:48 ?F#2:48
+| G2:96
+| C3:96
+| D3:96
+| G2:48 C3:48
+| A2:48 Bb2:48
+| F2:96
+
+part Keys 4 F3 C6 velvet:5 10@35
+| A3+C4+E4:96
+| Bb3+D4+F4:48 G3+Bb3+C4+E4:48
+| A3+C4+F4:96
+| A3+D4+F4:48 G3+Bb3+E4:48
+| F3+C4+E4:96
+| Bb3+D4+F4+A4:96
+| G3+Bb3+E4:96
+| A3+C4+D4:96
+| A3+D4+F4:96
+| G3+C4+E4:48 A3+C4+D4:48
+| Bb3+D4+F4:96
+| G3+Bb3+D4+E4:96
+| A3+C4+F4:96
+| Bb3+D4+F4:48 G3+Bb3+E4:48
+| F3+C4+E4:48 F3+A3+D4:48
+| A3+C4+D4:96
+
+part Horn mono A3 F5 brass:60 26@57
+| -:12 A4:12 C5:36!90 A4:12 G4:24
+| F4:36 D4:12 E4:24 G4:24
+| A4:60 -:12 C5:12 A4:12
+| F4:24 D4:24 E4:36 -:12
+| C5:24 A4:12 C5:12 E5:24 D5:24
+| Bb4:36 G4:12 A4:36 -:12
+| G4:36 F4:12 E4:24 G4:24
+| F4:72 -:24
+| D5:24 C5:12 A4:12 F4:24 A4:24
+| C5:36 E5:12 D5:24 C5:24
+| Bb4:60 A4:12 G4:24
+| E4:24 G4:12 Bb4:12 D5:36 C5:12
+| A4:36 F4:12 D4:24 A4:24
+| Bb4:36 G4:12 E4:24 G4:24
+| A4:24 C5:24 D5:24 A4:24
+| F4:96
+
+part Glass mono D4 A5 gleam:11 12@82
+| -:96
+| -:48 G5:12 E5:12 C5:24
+| -:96
+| -:60 G5:12 E5:12 C5:12
+| -:96
+| -:48 D5:12 F5:12 A5:24
+| -:96
+| -:48 C5:12 D5:12 F5:24
+| -:96
+| -:48 A5:12 ?F#5:12 D5:24
+| -:96
+| -:48 G5:12 E5:12 D5:24
+| -:96
+| -:48 G5:12 E5:12 C5:24
+| -:96
+| -:36 A4:12 C5:12 D5:12 F5:24
