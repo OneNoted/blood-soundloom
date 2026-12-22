@@ -1,0 +1,24 @@
+namespace soundloom
+
+test "mix clock addresses and repeats retain fractional grid phase" {
+    let clock = MixClock { bpm: 137, beats: 3 }
+    let start = mix_time("2.2.3", clock)?
+    assert start == mix_time("108t", clock)?
+    assert mix_time("2b", clock)? == mix_time("48t", clock)?
+    assert mix_time("3s", clock)? == mix_time("72000", clock)?
+    assert mix_time("1ms", clock)? == 24 * 137
+    let spacing = mix_time("6t", clock)?
+    let at = repeat_frame(start, spacing, 503, clock)?
+    assert at == frame(108 + 503 * 6, 137, 24000)
+    assert at != start / 137 + 503 * (spacing / 137)
+}
+
+test "mix clock rejects invalid bars, addresses and excessively long times" {
+    let clock = MixClock {}
+    for value in ["0.1.1","1.5.1","1.2.0","1.2.5","1.2","1.1.1.1","3601s","-1","1.25s"] {
+        let rejected = try { mix_time(value, clock)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+    let invalid = try { repeat_frame(mix_time("1s", clock)?, mix_time("100s", clock)?, 36, clock)?; false } catch { Invalid { .. } => true }
+    assert invalid
+}
