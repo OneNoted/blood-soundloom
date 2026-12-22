@@ -13,6 +13,19 @@ mise run test
 mise run run -- --help
 ```
 
+## Multitrack arrangement
+
+Bounce [Night Ferry](examples/night-ferry/README.md), a 32-second original with six tracks, a swung Studio beat and moving stereo echoes.
+
+```sh
+mise run run -- timeline examples/night-ferry/night-ferry.mix
+mise run run -- bounce examples/night-ferry/night-ferry.mix ferry.wav
+mise run run -- bounce examples/night-ferry/night-ferry.mix hook.wav range 5.1.1 9.1.1
+mise run test-mix
+```
+
+Use the [timeline guide](docs/timeline.md) to arrange recordings, scores and sampled sessions with overlapping clips, automation, markers and aligned stem exports.
+
 ## Studio
 
 Run `mise run studio` and open `build/soundloom.html` in a browser. The file includes the WebAssembly engine, works offline and needs no server. Start with **Play** to hear Low tide. Toggle notes with a click, or shift-click to inspect a step. Open **Guide** for the keyboard and arrangement controls.
