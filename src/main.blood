@@ -30,6 +30,10 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         return 0u8
     }
     let arg = std.sys.Env.arg(2) ?? ""
+    if cmd == "chart" && name != "" && arg != "" && std.sys.Env.arg(3) is std.Option.None {
+        save(arg,chart_table(read_checked(name)?)?)?
+        return 0u8
+    }
     if (cmd == "check" || cmd == "origins") && name != "" && std.sys.Env.arg(3) is std.Option.None {
         let checked = read_checked(name)?
         if cmd == "origins" {
@@ -181,6 +185,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         return 0u8
     }
     std.sys.Stdio.eprintln("usage: soundloom COMMAND ...")
+    std.sys.Stdio.eprintln("  chart SCORE.staff OUTPUT.csv")
     std.sys.Stdio.eprintln("  motion SCORE.staff UPPER LOWER OUTPUT.csv")
     std.sys.Stdio.eprintln("  check SCORE.staff [OUTPUT.loom] | origins SCORE.staff OUTPUT.csv")
     std.sys.Stdio.eprintln("  takes INPUT.wav (cues | loops | quiet DB GAP MARGIN) [PREFIX]")

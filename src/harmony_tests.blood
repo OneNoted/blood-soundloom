@@ -112,3 +112,14 @@ test "a chord plan cannot silently skip a bar, part or declaration" {
         assert rejected
     }
 }
+
+test "the chart table follows tempo changes and preserves written symbols" {
+    let source = "tempo 120\nrate 24000\nat 24 60\nkey F major\nmeter 2/4\nharmony hold Keys\nchords -:24 Bb/D\npart Keys 3 C3 F5 organ 15\n| - D3+F3+Bb3"
+    let bytes = chart_table(check_staff(source)?)?
+    let text = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+    assert text.contains("1,0,0,24,0,12000,-,,,7,8")
+    assert text.contains("1,24,24,48,12000,36000,Bb/D,D,D F A#,7,13")
+    let solo = check_staff("tempo 120\nkey C major\nmeter 1/4\npart Air mono C4 C6 sine 20\n| A4")?
+    let missing = try { chart_table(solo)?; false } catch { Invalid { .. } => true }
+    assert missing
+}

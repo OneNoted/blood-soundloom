@@ -33,3 +33,17 @@ fn staff_table(score: CheckedScore) -> Vec<u8> {
     }
     out
 }
+
+fn chart_table(score: CheckedScore) -> Vec<u8> fails { Invalid } {
+    if score.chart.len() == 0 { fail Invalid { why: "declare a harmony group and chord changes first" } }
+    let out = std.text.to_bytes("bar,tick,start,end,start_frame,end_frame,chord,bass,tones,line,column\n")
+    for mark in score.chart {
+        let start = position(score.song,mark.start,score.song.rate)
+        let end = position(score.song,mark.end,score.song.rate)
+        let site = mark.site
+        let bass = if mark.symbol.tones == 0 { "" } else { class_name(mark.symbol.bass) }
+        let tones = class_names(mark.symbol.tones)
+        out.push_str("${site.bar},${site.tick},${mark.start},${mark.end},$start,$end,${mark.symbol.name},$bass,$tones,${site.line},${site.column}\n")
+    }
+    out
+}
