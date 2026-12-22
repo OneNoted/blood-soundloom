@@ -75,3 +75,34 @@ test "tempo between two attacks is heard only once across all parts" {
     assert text.contains("<midi-program>41</midi-program><volume>52</volume><pan>36</pan>")
     assert text.split("<part id=").len() == 3
 }
+
+test "MusicXML harmony spells slash bass and added degrees" {
+    let out: Vec<u8> = []
+    xml_harmony(mut out,chord_symbol("Bbadd9/D")?,24)
+    xml_harmony(mut out,chord_symbol("D7/F#")?,48)
+    let text = std.text.from_utf8_slice(out.view_of()) ?? ""
+    assert text.contains("<root-step>B</root-step><root-alter>-1</root-alter>")
+    assert text.contains("<kind text='add9'>major</kind>")
+    assert text.contains("<degree-value>9</degree-value>")
+    assert text.contains("<bass-step>F</bass-step><bass-alter>1</bass-alter>")
+    assert text.contains("<offset>48</offset>")
+    assert text.contains("<kind text='7'>dominant</kind>")
+}
+
+test "all chart qualities get a structured MusicXML representation" {
+    for q in ["","m","dim","aug","sus2","sus4","5","6","m6","7","m7","maj7","dim7","m7b5","mMaj7","add9","9","maj9","m9"] {
+        let out: Vec<u8> = []
+        xml_harmony(mut out,chord_symbol("C$q")?,0)
+        let text = std.text.from_utf8_slice(out.view_of()) ?? ""
+        assert text.contains("<kind text='$q'>") && !text.contains("<offset>")
+    }
+}
+
+test "a selected line retains chord cues from the full arrangement" {
+    let source = "tempo 110\nkey C major\nmeter 4/4\nharmony hold Keys\nchords C:48 F\npart Keys 3 C3 F5 organ 15\n| C3+E3+G3:48 F3+A3+C4:48\npart Air mono C4 C6 sine 20\n| G4 A4 C5:48"
+    let bytes = musicxml(check_staff(source)?,"Air","Air")?
+    let text = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+    assert text.split("<harmony>").len() == 3
+    assert text.contains("<offset>48</offset></harmony>")
+    assert !text.contains("<chord/>")
+}

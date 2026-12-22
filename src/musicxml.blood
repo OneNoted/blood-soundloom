@@ -12,6 +12,7 @@ fn xml_part(mut out: Vec<u8>, score: CheckedScore, index: u64, first: bool) fail
     let line = notation_line(score,index)?
     let pickup = score.staff.meter.pickup
     let tempo = 0u64
+    let chord = 0u64
     out.push_str("<part id='P${index+1}'>\n")
     for i in 0..line.bars.len() {
         let bar = line.bars[i]
@@ -20,6 +21,11 @@ fn xml_part(mut out: Vec<u8>, score: CheckedScore, index: u64, first: bool) fail
         out.push_str("<measure number='$number'$implicit>\n")
         if i == 0 { xml_attributes(mut out,score.staff,line) }
         if first {
+            while chord < score.chart.len() && score.chart[chord].start < bar.end {
+                let mark = score.chart[chord]
+                xml_harmony(mut out,mark.symbol,mark.start-bar.start)
+                chord += 1
+            }
             while tempo < score.song.tempos.len() && score.song.tempos[tempo].tick < bar.end {
                 let t = score.song.tempos[tempo]
                 xml_tempo(mut out,t.bpm,t.tick-bar.start)

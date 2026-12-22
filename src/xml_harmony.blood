@@ -1,0 +1,49 @@
+namespace soundloom
+
+fn xml_kind(suffix: str) -> str {
+    if suffix == "m" { return "minor" }
+    if suffix == "dim" { return "diminished" }
+    if suffix == "aug" { return "augmented" }
+    if suffix == "sus2" { return "suspended-second" }
+    if suffix == "sus4" { return "suspended-fourth" }
+    if suffix == "5" { return "power" }
+    if suffix == "6" { return "major-sixth" }
+    if suffix == "m6" { return "minor-sixth" }
+    if suffix == "7" { return "dominant" }
+    if suffix == "m7" { return "minor-seventh" }
+    if suffix == "maj7" { return "major-seventh" }
+    if suffix == "dim7" { return "diminished-seventh" }
+    if suffix == "m7b5" { return "half-diminished" }
+    if suffix == "mMaj7" { return "major-minor" }
+    if suffix == "9" { return "dominant-ninth" }
+    if suffix == "maj9" { return "major-ninth" }
+    if suffix == "m9" { return "minor-ninth" }
+    "major"
+}
+
+fn xml_chord_pitch(mut out: Vec<u8>, role: str, pitch: str) {
+    out.push_str("<$role><${role}-step>${pitch[0..1]}</${role}-step>")
+    let alter = xml_alter(pitch)
+    if alter != 0 { out.push_str("<${role}-alter>$alter</${role}-alter>") }
+    out.push_str("</$role>")
+}
+
+fn xml_harmony(mut out: Vec<u8>, chord: ChordSymbol, offset: u64) {
+    out.push_str("<harmony>")
+    if chord.tones == 0 {
+        out.push_str("<root><root-step text=''>C</root-step></root><kind text='N.C.'>none</kind>")
+    } else {
+        let names = chord.name.split("/")
+        let name = names[0]
+        let n = if xml_alter(name) != 0 { 2u64 } else { 1u64 }
+        let suffix = name[n..name.len()]
+        xml_chord_pitch(mut out,"root",name)
+        out.push_str("<kind text='$suffix'>${xml_kind(suffix)}</kind>")
+        if names.len() == 2 { xml_chord_pitch(mut out,"bass",names[1]) }
+        if suffix == "add9" {
+            out.push_str("<degree><degree-value>9</degree-value><degree-alter>0</degree-alter><degree-type>add</degree-type></degree>")
+        }
+    }
+    if offset != 0 { out.push_str("<offset>$offset</offset>") }
+    out.push_str("</harmony>\n")
+}
