@@ -44,3 +44,20 @@ test "chord rhythms cannot spill, underfill or omit a non-final duration" {
     let issue = try { progression([],m,4)?; "" } catch { Invalid { why } => why }
     assert issue.contains("4 chords lines")
 }
+
+test "the harmony sweep handles overlapping unisons and simultaneous inversion changes" {
+    let song = parse("tempo 120\norgan 10 C3+G3:48 E3+G3:24 -\nsine 12 C3 E4:48 -")?
+    let windows = sonorities(song,[0,1])
+    assert windows.len() == 4 && windows[0].start == 0 && windows[0].end == 24
+    assert windows[0].lowest == pitch("C3") && windows[0].tones == chord_symbol("C5")?.tones
+    assert windows[1].lowest == pitch("C3") && windows[1].tones == chord_symbol("C")?.tones
+    assert windows[2].lowest == pitch("E3") && windows[2].tones == tone_mask([4,7],0)
+    assert windows[3].lowest == 0 && windows[3].tones == 0 && windows[3].end == 96
+}
+
+test "selecting only the accompaniment ignores the melody and retains leading silence" {
+    let song = parse("tempo 120\norgan 10 - C4+E4+G4 x2\nsine 12 F#4:120")?
+    let windows = sonorities(song,[0])
+    assert windows.len() == 5 && windows[0].tones == 0 && windows[1].tones == chord_symbol("C")?.tones
+    assert windows[4].start == 96 && windows[4].end == 120
+}
