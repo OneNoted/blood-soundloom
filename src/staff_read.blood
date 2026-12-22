@@ -4,6 +4,7 @@ struct StaffDraft {
     k: Scale,
     meter: StaffMeter,
     parts: Vec<StaffPart> = [],
+    rules: Vec<StaffLine> = [],
     patterns: Vec<Pattern> = [],
     prelude: Vec<u8> = [],
 }
@@ -50,7 +51,10 @@ fn read_staff(text: str) -> StaffDraft fails { Invalid } {
             }
             if count > 0 { fail Invalid { why: "start a new part or write | followed by one bar of music" } }
             let w = mix_words(line)
-            if w[0] == "key" {
+            if w[0] == "rule" {
+                if draft.rules.len() == 128 { fail Invalid { why: "at most 128 voice rules" } }
+                draft.rules.push(StaffLine { line: index, text: line })
+            } else if w[0] == "key" {
                 if keyed || w.len() != 3 { fail Invalid { why: "declare one key such as key F major" } }
                 draft.k = scale(w[1],w[2])?
                 keyed = true

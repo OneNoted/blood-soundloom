@@ -177,3 +177,25 @@ test "motion reports retain both written locations when only one part attacks" {
     let rejected = try { motion_table(poly,"Air","Low")?; false } catch { Invalid { .. } => true }
     assert rejected
 }
+
+test "optional melody checks apply across a barline but reset at a rest" {
+    let source = "tempo 110\nkey C major\nmeter 2/4\nrule leap Air 7\nrule recover Air 5\nrule leading Air\npart Air mono C4 C6 sine 30\n| C4 G4\n| F4 -\n| B4 C5"
+    assert check_staff(source)?.song.notes == 5
+    let broken = "tempo 110\nkey C major\nmeter 2/4\nrule leap Air 7\nrule recover Air 5\nrule leading Air\npart Air mono C4 C6 sine 30\n| C4 A4\n| B4 G4"
+    let issue = try { check_staff(broken)?; "" } catch { Invalid { why } => why }
+    assert issue.contains("8:6 Air") && issue.contains("9 semitones") && issue.contains("recover")
+    assert issue.contains("B4") && issue.contains("C5")
+}
+
+test "a pending resolution cannot silently disappear at a rest or file end" {
+    let prefix = "tempo 110\nkey D minor\nmeter 2/4\nrule leading Air\npart Air mono C4 C6 sine 30\n"
+    for tail in ["| ?C#5 -","| A4 ?C#5","| ?C#5 D4"] {
+        let issue = try { check_staff("$prefix$tail")?; "" } catch { Invalid { why } => why }
+        assert issue.contains("resolve C#5 to D5")
+    }
+    assert check_staff("${prefix}| ?C#5 D5")?.song.notes == 2
+    for rule in ["leap Air 0","recover Air 1","leading missing","jump Air","leading Air extra"] {
+        let bad = try { check_staff("tempo 80\nkey D minor\nmeter 2/4\nrule $rule\npart Air mono A3 A5 sine 20\n| A4 D4")?; false } catch { Invalid { .. } => true }
+        assert bad
+    }
+}

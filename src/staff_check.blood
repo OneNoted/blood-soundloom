@@ -82,5 +82,7 @@ pub fn check_staff(text: str) -> CheckedScore fails { Invalid } {
     let plain = std.text.from_utf8_slice(out.view_of()) ?? fail Invalid { why: "invalid score encoding" }
     let song = parse(plain)?
     if song.notes != report.notes { fail Invalid { why: "expanded note count changed during compilation" } }
-    CheckedScore { staff: draft, song: song, loom: out, maps: maps }
+    let score = CheckedScore { staff: draft, song: song, loom: out, maps: maps }
+    check_rules(score)?
+    score
 }
