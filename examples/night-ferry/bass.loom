@@ -1,0 +1,9 @@
+tempo 120
+rate 24000
+patch low triangle 12 160 60 60
+pattern move F#2:18 -:6 C#3:12 F#3:9 -:3 F#2:30 -:6 E2:12!72
+pattern walk D2:24 -:6 D3:18 A2:18 -:6 C#3:12 D3:12
+pattern turn A1:24 A2:12 E2:18 -:6 B2:12!82 A2:24
+pattern answer E2:24 B2:12 -:12 E3:12!70 D3:12 B2:18 -:6
+low 32 @move @walk @turn @answer
+sine 13 F#1:48 -:48 D2:48 -:48 A1:48 -:48 E2:48 -:48

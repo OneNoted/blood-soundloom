@@ -1,0 +1,38 @@
+clock 120 4
+length 64b
+master 85
+source chord keys.loom
+source low bass.loom
+source lamp beacon.loom
+source spray wake.loom
+source kit kit.slt
+
+track Keys 90 50
+track Bass 80 50
+track Lead 90 56
+track Echo 30 18
+track Spray 80 78
+track Kit 78 50
+
+mark Harbor 1.1.1
+mark Crossing 5.1.1
+mark Current 9.1.1
+mark Lights 13.1.1
+
+play Keys chord 0 repeat 4 16b
+ride Keys 0=0,50 2b=100,50 16b=80,50 32b=70,50 48b=95,50 60b=95,50 64b=0,50
+play Spray spray 0 trim 8b 16b gain 55 fade 1b 1b
+play Spray spray 16b repeat 2 16b
+play Spray spray 48b fade 0 4b
+ride Spray 0=90,50 16b=100,50 31b=65,10 38b=100,10 48b=80,65 64b=65,50
+play Bass low 16b repeat 2 16b
+play Bass low 48b trim 0 8b fade 0 2b
+play Kit kit 8b fade 1b 0 gain 75
+play Kit kit 16b repeat 4 8b
+play Kit kit 48b gain 80 fade 0 2b
+play Lead lamp 16b
+play Lead lamp 32b gain 85
+play Lead lamp 48b trim 0 8b fade 0 2b
+play Echo lamp 402t repeat 2 16b
+play Echo lamp 1170t trim 0 8b fade 0 2b
+ride Echo 0=90,50 16b=90,50 32b=100,100 48b=85,50 60b=70,90

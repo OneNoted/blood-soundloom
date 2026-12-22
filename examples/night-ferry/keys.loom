@@ -1,0 +1,7 @@
+tempo 120
+rate 24000
+patch reed organ 90 260 40 270
+patch glass bell 12 200 65 96
+pattern changes A3+C#4+E4+G#4:96 F#3+A3+C#4+E4:96 E3+B3+C#4+E4:96 E3+F#3+B3+D4:96
+reed 11 @changes
+glass 8 -:36 C#5:36!75 E5:24 | A4:72 -:24 | B4:48!70 -:18 A4:30 | -:48 F#4:24 E4:24!70
