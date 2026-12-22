@@ -61,6 +61,9 @@ fn check_harmony(score: CheckedScore, mut report: StaffReport) -> Vec<ChordMark>
         if staff.chords.len() != 0 { fail Invalid { why: "line ${staff.chords[0].line}: declare harmony MODE PART before writing chords" } }
         return []
     }
+    if staff.harmony.text == "harmony chart" {
+        return progression(staff.chords,staff.meter,staff.parts[0].bars.len())?
+    }
     let group = try { harmony_group(staff)? } catch {
         Invalid { why } => fail Invalid { why: "line ${staff.harmony.line}: $why" }
     }

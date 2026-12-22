@@ -136,3 +136,20 @@ test "the conductor merges chord markers with simultaneous tempo events" {
     let p = 22 + track.len() + 8
     assert bytes[p] == 0 && bytes[p+1] == 255 && bytes[p+2] == 3 && bytes[p+3] == 4 && bytes[p+4] == 'K'
 }
+
+test "a chord chart can guide a soloist without constraining passing tones" {
+    let source = "tempo 108\nkey C major\nmeter 4/4\nharmony chart\nchords Cmaj7:48 G7/B\npart Air mono C4 G5 sine 20\n| D4 E4 F4 G4"
+    let checked = check_staff(source)?
+    assert checked.chart.len() == 2 && checked.chart[1].symbol.name == "G7/B"
+    assert checked.chart[1].start == 48
+    let invalid = try { harmony_group(checked.staff)?; false } catch { Invalid { .. } => true }
+    assert invalid
+}
+
+test "display-only charts retain full timing and symbol validation" {
+    for cue in ["C:100","Dm:24 F:24","X9","F/A#"] {
+        let text = "tempo 108\nkey C major\nmeter 4/4\nharmony chart\nchords $cue\npart Air mono C4 G5 sine 20\n| C4:96"
+        let bad = try { check_staff(text)?; false } catch { Invalid { .. } => true }
+        assert bad
+    }
+}
