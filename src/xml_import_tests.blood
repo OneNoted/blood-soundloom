@@ -45,3 +45,42 @@ test "MusicXML import rejects notes that need approximation or a percussion part
         assert failed
     }
 }
+
+fn import_test_attack(first: u64, second: u64, duration: u64, stop: bool, start: bool) -> XmlAttack fails { Invalid } {
+    let a = xml_attack(XmlTone { key: first, duration: duration, stop: stop, start: start })?
+    append_tone(mut a,XmlTone { key: second, duration: duration, stop: stop, start: start, chord: true })?
+    a
+}
+
+test "MusicXML joins tied chords and authorizes out of key pitches" {
+    let bar = XmlBar {}
+    append_attack(mut bar,import_test_attack(60,63,48,false,true)?)?
+    append_attack(mut bar,import_test_attack(63,60,12,true,false)?)?
+    append_attack(mut bar,import_test_attack(60,63,12,false,false)?)?
+    append_attack(mut bar,xml_attack(XmlTone { duration: 24 })?)?
+    assert bar.ticks == 96 && bar.events.len() == 3
+    let bytes: Vec<u8> = []
+    write_xml_bar(mut bytes,bar,scale("C","major")?)?
+    let text = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+    assert text == "| C4+?D#4:60 C4+?D#4:12 -:24\n"
+}
+
+test "MusicXML refuses orphaned ties and incomplete chord continuations" {
+    let bar = XmlBar {}
+    let bad = try { append_attack(mut bar,import_test_attack(60,63,12,true,false)?)?; false } catch { Invalid { .. } => true }
+    assert bad
+    append_attack(mut bar,import_test_attack(60,63,24,false,true)?)?
+    let wrong = try { append_attack(mut bar,import_test_attack(60,64,24,true,false)?)?; false } catch { Invalid { .. } => true }
+    assert wrong
+    let bytes: Vec<u8> = []
+    let open = try { write_xml_bar(mut bytes,bar,scale("C","major")?)?; false } catch { Invalid { .. } => true }
+    assert open
+}
+
+test "MusicXML chords must share a duration and tie state" {
+    let attack = xml_attack(XmlTone { key: 60, duration: 24 })?
+    for extra in [XmlTone { key: 60, duration: 24, chord: true },XmlTone { key: 64, duration: 12, chord: true },XmlTone { key: 64, duration: 24, chord: true, start: true }] {
+        let failed = try { append_tone(mut attack,extra)?; false } catch { Invalid { .. } => true }
+        assert failed
+    }
+}
