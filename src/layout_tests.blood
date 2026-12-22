@@ -26,3 +26,30 @@ test "reject forged layout dimensions, pads and invalid region boundaries" {
         assert !valid_layout(changed.view_of())
     }
 }
+
+test "split a clip at its source-correct position without changing outer fades" {
+    let layout = small_layout()?
+    let saved = layout
+    assert !split_clip(mut layout, 3, 2020)
+    assert layout == saved
+    assert split_clip(mut layout, 3, 5000)
+    let a = read_region(layout.view_of(), 3)
+    let b = read_region(layout.view_of(), 4)
+    assert a.first == 0 && a.end == 3000 && a.attack == 40 && a.release == 0
+    assert b.at == 5000 && b.first == 3000 && b.end == 10000 && b.attack == 0 && b.release == 400
+    assert valid_layout(layout.view_of())
+}
+
+test "move, copy and remove do not disturb other tracks" {
+    let layout = small_layout()?
+    assert duplicate_clip(mut layout, 2, 1, 23000)
+    assert layout[7] == 5 && layout[4] == 25400
+    assert edit_clip(mut layout, 4, 0, 1, 21000, 50, 900, 45, 50, 20)
+    let before = layout
+    assert !edit_clip(mut layout, 4, 99, 1, 21000, 50, 900, 45, 50, 20)
+    assert layout == before
+    assert remove_clip(mut layout, 0)
+    let moved = read_region(layout.view_of(), 3)
+    assert moved.gain == 45 && moved.track == 0 && moved.first == 50
+    assert valid_layout(layout.view_of())
+}
