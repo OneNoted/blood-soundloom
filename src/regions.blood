@@ -1,0 +1,117 @@
+namespace soundloom
+
+copy struct Region {
+    line: u64,
+    track: u64,
+    source: u64,
+    at: u64,
+    first: u64 = 0,
+    end: u64 = 0,
+    gain: u64 = 100,
+    attack: u64 = 0,
+    release: u64 = 0,
+}
+
+fn track_index(timeline: Timeline, name: str) -> u64 fails { Invalid } {
+    for i in 0..timeline.tracks.len() { if timeline.tracks[i].name == name { return i } }
+    fail Invalid { why: "unknown track $name" }
+}
+
+fn asset_index(timeline: Timeline, name: str) -> u64 fails { Invalid } {
+    for i in 0..timeline.sources.len() { if timeline.sources[i].name == name { return i } }
+    fail Invalid { why: "unknown source $name" }
+}
+
+fn place_regions(mut timeline: Timeline, words: Vec<str>, line: u64) fails { Invalid } {
+    if words.len() < 4 { fail Invalid { why: "expected play TRACK SOURCE START" } }
+    let clock = timeline.clock
+    let start = mix_time(words[3], clock)?
+    let region = Region {
+        line: line, track: track_index(timeline, words[1])?,
+        source: asset_index(timeline, words[2])?, at: 0,
+    }
+    let count = 1u64
+    let spacing = 0u64
+    let i = 4u64
+    let seen: Vec<str> = []
+    while i < words.len() {
+        let option = words[i]
+        if seen.contains(option) { fail Invalid { why: "duplicate $option" } }
+        seen.push(option)
+        i += 1
+        if option == "gain" && i < words.len() {
+            region.gain = number(words[i], 0, 200)?
+            i += 1
+            continue
+        }
+        if i + 2 > words.len() { fail Invalid { why: "incomplete $option" } }
+        if option == "trim" {
+            region.first = mix_frame(words[i], clock)?
+            region.end = mix_frame(words[i + 1], clock)?
+            if region.end <= region.first { fail Invalid { why: "empty region" } }
+        } else if option == "fade" {
+            region.attack = mix_frame(words[i], clock)?
+            region.release = mix_frame(words[i + 1], clock)?
+        } else if option == "repeat" {
+            count = number(words[i], 1, 2048)?
+            spacing = mix_time(words[i + 1], clock)?
+            if spacing == 0 { fail Invalid { why: "repeat spacing must be positive" } }
+        } else { fail Invalid { why: "unknown clip option $option" } }
+        i += 2
+    }
+    if timeline.regions.len() + count > 2048 { fail Invalid { why: "more than 2048 clips" } }
+    for n in 0..count {
+        region.at = repeat_frame(start, spacing, n, clock)?
+        timeline.regions.push(region)
+    }
+}
+
+pub fn parse_timeline(text: str) -> Timeline fails { Invalid } {
+    let timeline = Timeline {}
+    let index = 0u64
+    let first = true
+    let master = false
+    for raw in text.split("\n") {
+        index += 1
+        let line = raw.trim()
+        if line == "" || line.starts_with(";") { continue }
+        try {
+            if line.starts_with("play ") { place_regions(mut timeline, mix_words(line), index)? }
+            else {
+                if line.starts_with("length ") && timeline.length != 0 { fail Invalid { why: "duplicate length" } }
+                if line.starts_with("master ") {
+                    if master { fail Invalid { why: "duplicate master" } }
+                    master = true
+                }
+                declare_mix(mut timeline, line, first)?
+            }
+        } catch { Invalid { why } => fail Invalid { why: "line $index: $why" } }
+        first = false
+    }
+    if timeline.regions.len() == 0 { fail Invalid { why: "timeline has no clips" } }
+    timeline
+}
+
+fn resolve_timeline(source: Timeline, lengths: Vec<u64>) -> Timeline fails { Invalid } {
+    if lengths.len() != source.sources.len() { fail Invalid { why: "missing source duration" } }
+    let result = source
+    let end = 0u64
+    for i in 0..result.regions.len() {
+        let r = result.regions[i]
+        let available = lengths[r.source]
+        if r.end == 0 { r.end = available }
+        if r.first >= r.end || r.end > available { fail Invalid { why: "line ${r.line}: trim exceeds source" } }
+        let length = r.end - r.first
+        if r.attack > length || r.release > length { fail Invalid { why: "line ${r.line}: fade exceeds region" } }
+        if r.at + length > 86400000 || (source.length > 0 && r.at + length > source.length) {
+            fail Invalid { why: "line ${r.line}: clip exceeds timeline" }
+        }
+        if r.at + length > end { end = r.at + length }
+        result.regions[i] = r
+    }
+    if result.length == 0 { result.length = end }
+    for cue in result.markers {
+        if cue.frame >= result.length { fail Invalid { why: "marker outside timeline: ${cue.label}" } }
+    }
+    result
+}

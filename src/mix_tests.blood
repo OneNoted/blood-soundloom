@@ -48,3 +48,23 @@ test "timeline declarations guard names, paths, clock and level ranges" {
         assert rejected
     }
 }
+
+test "mix placements reuse a source with explicit trim and scheduled repeats" {
+    let source = "clock 120 4\nsource bell glass.wav\ntrack tune 100 50\nplay tune bell 1b trim 100ms 300ms gain 85 repeat 4 6t fade 5ms 10ms"
+    let plan = resolve_timeline(parse_timeline(source)?, [10000])?
+    assert plan.regions.len() == 4 && plan.length == 25800
+    let tail = plan.regions[3]
+    assert tail.at == 21000 && tail.first == 2400 && tail.end == 7200 && tail.gain == 85
+    assert tail.attack == 120 && tail.release == 240
+}
+
+test "mix validation catches misplaced clips and flags the original line" {
+    let header = "source bell glass.wav\ntrack t 100 50\n"
+    for line in ["play X bell 0","play t missing 0","play t bell 0 gain 60 gain 80","play t bell 0 trim 2 110","play t bell 0 fade 3 120","play t bell 0 repeat 5 0","play t bell 0 trim 8 8","play t bell 0 fade 2","play t bell 0 mystery"] {
+        let message = try { resolve_timeline(parse_timeline("$header$line")?, [100])?; "" } catch { Invalid { why } => why }
+        assert message.starts_with("line 3:")
+    }
+    let too_short = parse_timeline("${header}length 100\nplay t bell 1")?
+    let rejected = try { resolve_timeline(too_short, [100])?; false } catch { Invalid { .. } => true }
+    assert rejected
+}
