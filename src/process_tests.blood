@@ -180,3 +180,11 @@ test "dither is deterministic across block boundaries and decorrelates silence" 
     }
     assert total.abs() < 90 && energy > 400 && energy < 620
 }
+
+test "processor report uses post-quantization levels and normalization gain" {
+    let report = ProcessReport {
+        gain: 0.5,
+        delivered: Delivery { clipped: 4, levels: LevelStats { peak: 0.5, energy: 0.25, count: 4 } },
+    }
+    assert process_summary(report) == "gain -6.02 dB, peak -6.02 dBFS, RMS -12.04 dBFS, saturated 4/4"
+}

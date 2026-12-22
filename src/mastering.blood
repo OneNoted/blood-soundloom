@@ -1,0 +1,82 @@
+namespace soundloom
+
+struct ProcessReport {
+    gain: f64,
+    delivered: Delivery,
+    memory: Vec<StageMemory> = [],
+}
+
+fn process_summary(result: ProcessReport) -> str {
+    let levels = result.delivered.levels
+    "gain ${db_text(result.gain)} dB, peak ${db_text(levels.peak)} dBFS, RMS ${db_text(combined_rms(levels))} dBFS, saturated ${result.delivered.clipped}/${levels.count}"
+}
+
+fn load_recipe(rec: Recording, path: str) -> Recipe needs { std.sys.Fs } fails { Invalid, std.sys.IoError, std.Malformed } {
+    if std.sys.Fs.stat(path)?.len > 65536 { fail Invalid { why: "recipe exceeds 64 KiB" } }
+    parse_recipe(std.sys.Fs.read_text(path)?, rec.pcm.rate, rec.pcm.channels, rec.frames)?
+}
+
+fn process_next(input: std.os.Fd, rec: Recording, recipe: Recipe, mut state: ChainState) -> Vec<f64> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let remaining = rec.frames - state.frames
+    let count = if remaining > 4096 { 4096u64 } else { remaining }
+    let stride = rec.pcm.stride
+    let raw = read_exact(input, rec.offset + state.frames * stride, count * stride)?
+    let samples = float_block(raw, rec.pcm)
+    run_chain(recipe, mut state, mut samples, rec.pcm.channels, rec.frames)
+    samples
+}
+
+fn prepare_gain(input: std.os.Fd, rec: Recording, recipe: Recipe) -> f64 needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    if recipe.target.peak == 0.0 { return 1.0 }
+    let state = start_chain(recipe)
+    while state.frames < rec.frames { let _ = process_next(input, rec, recipe, mut state)? }
+    normal_gain(recipe.target, state.levels)
+}
+
+fn deliver(input: std.os.Fd, rec: Recording, recipe: Recipe, gain: f64, format: Pcm, output: Option<view std.os.Fd>) -> ProcessReport needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let state = start_chain(recipe)
+    let delivery = Delivery { seed: recipe.seed }
+    while state.frames < rec.frames {
+        let block = process_next(input, rec, recipe, mut state)?
+        let bytes = quantize(block.view_of(), format, gain, mut delivery)
+        if output is .Some(fd) { std.sys.Fs.write_all(fd, bytes.view_of())? }
+    }
+    if output is .Some(fd) {
+        if rec.frames * format.stride % 2 == 1 {
+            let pad: Vec<u8> = [0]
+            std.sys.Fs.write_all(fd, pad.view_of())?
+        }
+    }
+    ProcessReport { gain: gain, delivered: delivery, memory: state.memory }
+}
+
+pub fn process_recording(rec: Recording, recipe: Recipe, path: str) -> ProcessReport needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    if path != "" && std.sys.Fs.exists(path)? { fail Invalid { why: "choose a new output file" } }
+    let fmt = delivery_format(rec.format, recipe.depth)?
+    let pcm = pcm_format(fmt)?
+    let marks = load_markers(rec)?
+    let header = audio_header(fmt, rec.frames, named_cues(marks), marks.loops, marks.root, marks.fraction, marks.sampler)?
+    let fd = std.sys.Fs.open(rec.path, .Read)?
+    defer { let _ = try std.sys.Fs.close(move fd) }
+    let gain = prepare_gain(fd, rec, recipe)?
+    if path == "" { return deliver(fd, rec, recipe, gain, pcm, .None)? }
+    let output = std.sys.Fs.open(path, .CreateNew)?
+    let report = try {
+        std.sys.Fs.write_all(output, header.view_of())?
+        deliver(fd, rec, recipe, gain, pcm, .Some(output))?
+    } catch {
+        e => { let _ = try std.sys.Fs.close(move output); fail e },
+    }
+    std.sys.Fs.close(move output)?
+    report
+}
+
+fn show_process(result: ProcessReport) needs { std.sys.Stdio } {
+    std.sys.Stdio.println(process_summary(result))
+    for i in 0..result.memory.len() {
+        let minimum = result.memory[i].detector.minimum
+        if minimum < 1.0 {
+            std.sys.Stdio.println("stage ${i + 1} maximum reduction ${db_text(1.0 / minimum)} dB")
+        }
+    }
+}

@@ -233,6 +233,40 @@ def bank_playback(folder):
     assert duplicate.read_bytes() == project.read_bytes()
 
 
+def mastering(folder):
+    path, recipe = folder / "noise.wav", folder / "master.fx"
+    raw, remaster = folder / "16.wav", folder / "dither.wav"
+    values = [round(12000 * math.sin(math.tau * 500 * i / 16000) + 6000 * math.sin(math.tau * 2500 * i / 16000)) for i in range(9600)]
+    path.write_bytes(wave_file(fmt(16, 1, 16000), chunk(b"data", struct.pack("<9600h", *values))))
+    recipe.write_text("notch 2500 2\ngain +6\nnormalize peak -1\noutput 16\n")
+    report = run("audit", path, recipe)
+    assert run("process", path, recipe, raw) == report
+    with wave.open(str(raw), "rb") as f:
+        out = struct.unpack("<9600h", f.readframes(9600))
+    assert max(map(abs, out)) == round(32768 * 10 ** (-1 / 20))
+    rms = math.sqrt(sum(x * x for x in out) / len(out)) / 32768
+    assert f"peak -1.00 dBFS, RMS {20 * math.log10(rms):.2f} dBFS, saturated 0/9600" in report
+    def magnitude(hz):
+        return 2 * abs(sum(x * math.sin(math.tau * hz * i / 16000) for i, x in enumerate(out[1600:]))) / 8000
+    assert magnitude(2500) < 1 and magnitude(500) > 20000
+    recipe.write_text("compress -18 3 2ms 20ms\nfade 20ms 30ms smooth\nnormalize rms -20 -1\noutput 8 dither 147\n")
+    text = run("process", path, recipe, remaster)
+    assert "maximum reduction" in text and "RMS -20.0" in text, text
+    duplicate = folder / "dither-again.wav"
+    assert run("process", path, recipe, duplicate) == text
+    assert remaster.read_bytes() == duplicate.read_bytes()
+    with wave.open(str(remaster), "rb") as f:
+        assert f.getsampwidth() == 1 and f.getnframes() == 9600
+    recipe.write_text("gain 0\n")
+    moved = folder / "moved.wav"
+    exact = folder / "identity.wav"
+    run("process", moved, recipe, exact)
+    assert moved.read_bytes() == exact.read_bytes()
+    recipe.write_text("gain 100\n")
+    run("process", path, recipe, folder / "invalid.wav", expected=2)
+    assert not (folder / "invalid.wav").exists()
+
+
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)
     containers(root)
@@ -241,4 +275,4 @@ with tempfile.TemporaryDirectory() as temp:
     levels(root)
     split(root)
     tones(root)
-print("PCM containers, edits, splits, levels and spectral analysis passed")
+print("PCM containers, edits, splits, levels, spectrum and mastering passed")
