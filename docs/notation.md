@@ -41,3 +41,7 @@ Set **Speed** anywhere from 40% to 160% without transposing the music. The brows
 **S** solos a part and **M** mutes it. You can combine solos. A player built for a single printed part starts with that part soloed. **Reset** enables all the parts and restores their levels. The print command uses only the visible notation. For a play-along, reset the parts, mute the visible line and use **Save WAV**. The download includes the selected bars, mix, speed and any enabled click.
 
 The rehearsal plan supports up to 30 minutes and 512 bars. Each playback or download can render up to 11,520,000 frames at the selected speed, eight minutes at 24 kHz. Choose shorter ranges for longer works. `mise run test-player` checks isolated headless Chromium at desktop and mobile widths and compares browser audio against native renders.
+
+## Engraving
+
+Run `mise run run -- musicxml examples/staff/sunroom.staff build/horn.musicxml Horn` to write the horn line with chord cues. Omit Horn for all parts. In the rehearsal editor choose **MusicXML** for the visible selection. The [MusicXML guide](releases/v0.24.0.md) describes the rhythm and signature conventions.

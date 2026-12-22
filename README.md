@@ -16,6 +16,7 @@ mise run run -- --help
 ## Rehearsal editor
 
 Run `mise run rehearse`, then open the local address it prints. Click a printed note to hear or edit it. Try **Exercise · Pitch and meter** to repair a draft, or choose **Cloister template** and press **Voice** to arrange a choir. The [editor guide](docs/rehearsal.md) covers local processing, saving work and exporting a portable player.
+Try [Blue Hour](examples/staff/blue-hour.staff) and choose MusicXML to open the full score or a single line in a notation editor. See [engraving](docs/notation.md#engraving).
 
 ## Checked scores
 
