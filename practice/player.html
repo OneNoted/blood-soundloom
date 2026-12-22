@@ -1,0 +1,36 @@
+<nav id="transport">
+<strong class="brand"><svg viewBox="0 0 40 36" aria-hidden="true"><path d="M3 14v8m7-16v24m7-28v32m7-26v20m7-15v10m6-7v4"/></svg>Soundloom</strong>
+<div class="group">
+<button id="back" title="Start of range (Home)" aria-label="Start of range">Ⅰ◀</button>
+<button id="play" class="primary">▶ Play</button>
+<button id="loop" aria-pressed="false">↻ Loop</button>
+</div>
+<output id="clock">00:00.0</output>
+<div class="group">
+<label>Bars <select id="first"></select></label>
+<label>to <select id="last"></select></label>
+<button id="whole">All</button>
+</div>
+<div class="group right">
+<button id="wav">Save WAV</button>
+<button id="print">Print</button>
+</div>
+</nav>
+<aside id="controls">
+<section>
+<h2>Practice</h2>
+<label>Speed <output id="percent">100%</output>
+<input id="speed" type="range" min="40" max="160" step="5" value="100"></label>
+<label>Click <output id="volume">Off</output>
+<input id="click" type="range" min="0" max="100" step="5" value="0"></label>
+<label class="toggle"><input id="follow" type="checkbox" checked>Follow the music</label>
+</section>
+<section>
+<h2>Parts <button id="reset">Reset</button></h2>
+<div id="parts"></div>
+</section>
+<section class="info">
+<output id="levels">Ready</output>
+<p id="message" role="status">Click a note to hear it. Click a measure to start there. Shift-click to set the end.</p>
+</section>
+</aside>

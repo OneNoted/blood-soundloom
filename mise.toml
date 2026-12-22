@@ -50,3 +50,11 @@ run = ["python3 tools/verify_staff.py", "python3 tools/verify_motion.py", "pytho
 
 [tasks."test-sheet"]
 run = "python3 tools/verify_sheet.py"
+
+[tasks.player]
+depends = ["wasm"]
+run = "python3 tools/build_player.py"
+
+[tasks."test-player"]
+depends = ["wasm"]
+run = "python3 tools/verify_player.py"
