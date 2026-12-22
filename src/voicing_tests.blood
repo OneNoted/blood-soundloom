@@ -100,3 +100,32 @@ test "a cadence must be approached and a leading voice must resolve through a re
     wrong.keys[0] = 52
     assert link_cost(a,wrong,limits,k,1) < 0
 }
+
+test "the cheapest full path can require a costlier earlier choice" {
+    let a = Voicing { keys: [48,55,60,67], cost: 0 }
+    let b = Voicing { keys: [48,55,60,69], cost: 5 }
+    let c = Voicing { keys: [48,55,60,72], cost: 0 }
+    let layer = connect_layer([a,b],[c],SearchLimits {},scale("C","major")?,1,false)
+    assert layer.len() == 1 && layer[0].previous == 1 && layer[0].cost == 41
+}
+
+test "voicing search honors future pins and returns all changes in order" {
+    let staff = read_staff("rule leap Lead 7\n${small_choir()}| G4 *\n| C5")?
+    let plan = voice_plan(staff)?
+    let solution = solve_voices(plan,search_limits(staff,plan)?,staff.k)?
+    assert solution.path.len() == 3 && solution.links > 0
+    assert solution.path[0].keys[3] == pitch("G4") && solution.path[2].keys[3] == pitch("C5")
+    assert solution.path[1].keys[0]%12 == 11
+    assert solution.cost == solution.path[2].cost
+}
+
+test "voicing failure distinguishes an impossible formation from an unreachable transition" {
+    let staff = read_staff("rule leap Lead 1\n${small_choir()}| G4 *\n| C5")?
+    let plan = voice_plan(staff)?
+    let limits = search_limits(staff,plan)?
+    let blocked = try { solve_voices(plan,limits,staff.k)?; "" } catch { Invalid { why } => why }
+    assert blocked.contains("transition")
+    plan.chart[0].symbol = chord_symbol("C9")?
+    let empty = try { solve_voices(plan,limits,staff.k)?; "" } catch { Invalid { why } => why }
+    assert empty.contains("C9") && empty.contains("placement")
+}
