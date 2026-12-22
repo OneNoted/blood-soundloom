@@ -21,3 +21,30 @@ test "visual token addresses reject wrong line kinds and split characters" {
     let split = try { written_token(text,3,8)?; false } catch { Invalid { .. } => true }
     assert head && split && written_token(text,3,3)?.text == "@café"
 }
+
+test "pitch edits preserve surrounding chord members and dynamic suffixes" {
+    let k = scale("D","minor")?
+    let input = "D4+?F#4+A4:36!75"
+    assert revise_event(input,66,k,"pitch","F4")? == "D4+F4+A4:36!75"
+    assert revise_event(input,69,k,"shift","1")? == "D4+?F#4+Bb4:36!75"
+    assert revise_event(input,69,k,"remove","")? == "D4+?F#4:36!75"
+    assert revise_event(input,66,k,"borrow","")? == "D4+F#4+A4:36!75"
+    assert revise_event("A4",69,k,"borrow","")? == "?A4"
+    assert revise_event("A4:36!75",69,k,"remove","")? == "-:36"
+    assert revise_event("-:36",0,k,"pitch","Bb3")? == "Bb3:36"
+    assert revise_event("F4:6",65,k,"add","A4")? == "F4+A4:6"
+}
+
+test "duration and velocity changes keep event boundaries explicit" {
+    let k = scale("C","major")?
+    assert revise_event("C4!55",60,k,"duration","18")? == "C4:18!55"
+    assert revise_event("C4:12!55",60,k,"velocity","100")? == "C4:12"
+    assert revise_event("C4:13!55",60,k,"split","6")? == "C4:6!55 C4:7!55"
+    assert revise_event("C4:13!55",60,k,"rest","")? == "-:13"
+    for action in ["pitch","add","duration","split","velocity","shift","other"] {
+        let rejected = try { revise_event("C4+E4",60,k,action,"0!")?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+    let duplicate = try { revise_event("Db4+E4",64,k,"pitch","C#4")?; false } catch { Invalid { .. } => true }
+    assert duplicate
+}
