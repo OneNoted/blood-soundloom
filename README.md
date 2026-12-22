@@ -19,6 +19,8 @@ Try [Copper Steps](examples/staff/copper-steps.staff), a four-part dance in D mi
 
 [Glass House](examples/staff/glass-house.staff) uses additional [voice-leading rules](docs/counterpoint.md) for a duet. Run `mise run run -- motion examples/staff/glass-house.staff Reed Bow motion.csv` to examine its intervals and cadences.
 
+[Sunroom](examples/staff/sunroom.staff) assigns a checked [chord progression](docs/harmony.md) to its bass and keys. Export a rehearsal chart with `mise run run -- chart examples/staff/sunroom.staff changes.csv`.
+
 ```sh
 mise run run -- check examples/staff/copper-steps.staff
 mise run run -- render examples/staff/copper-steps.staff steps.wav

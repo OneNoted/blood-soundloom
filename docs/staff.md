@@ -56,3 +56,5 @@ The optional output of check is a free score retaining patterns and sounds. It d
 Files can contain up to 1 MiB and share the score engine's limits. Malformed declarations or unparseable tokens stop the checker immediately. For well-formed music with rule violations, it reports a count and up to 32 locations. MIDI, audio and frozen sessions do not carry the checking rules.
 
 Use the optional [voice-leading rules](counterpoint.md) to check melodic leaps, two-part motion, dissonance treatment and selected cadences.
+
+Use a [harmony group](harmony.md) to check a chord progression against the sounding notes of chosen parts. Chart and MIDI exports keep chord changes aligned to the score.
