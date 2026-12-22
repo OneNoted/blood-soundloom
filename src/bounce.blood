@@ -1,0 +1,83 @@
+namespace soundloom
+
+copy struct Bounce {
+    start: u64 = 0,
+    end: u64,
+    track: u64 = 0,
+}
+
+copy struct MixPeaks {
+    peak: u64 = 0,
+    clips: u64 = 0,
+}
+
+fn bounce_options(plan: Timeline, words: Vec<str>) -> Bounce fails { Invalid } {
+    let selection = Bounce { end: plan.length }
+    let i = 0u64
+    let range = false
+    while i < words.len() {
+        if words[i] == "track" && i + 1 < words.len() && selection.track == 0 {
+            selection.track = track_index(plan, words[i + 1])? + 1
+            i += 2
+        } else if words[i] == "range" && i + 2 < words.len() && !range {
+            selection.start = mix_frame(words[i + 1], plan.clock)?
+            selection.end = mix_frame(words[i + 2], plan.clock)?
+            range = true
+            i += 3
+        } else { fail Invalid { why: "expected track NAME or range START END" } }
+    }
+    if selection.start >= selection.end || selection.end > plan.length { fail Invalid { why: "range outside timeline" } }
+    selection
+}
+
+fn final_pcm(raw: Vec<i32>, mut peaks: MixPeaks) -> Vec<u8> {
+    let bytes: Vec<u8> = []
+    for sample in raw {
+        let v = sample.to_i64()
+        if v.abs().to_u64() > peaks.peak { peaks.peak = v.abs().to_u64() }
+        let limited = limit_sample(v)
+        if v != limited { peaks.clips += 1 }
+        little(mut bytes, (limited + 65536).to_u64(), 2)
+    }
+    bytes
+}
+
+pub fn bounce(production: Production, output: str, selection: Bounce) -> MixPeaks needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let cut = Edit { start: selection.start, end: selection.end }
+    let frames = edit_length(cut, production.timeline.length, 4)?
+    let markers = relocate_cues(production.timeline.markers, cut)
+    let header = marked_header(frames, 24000, 2, markers)
+    let peaks = MixPeaks {}
+    if std.sys.Fs.exists(output)? { fail Invalid { why: "choose a new output file" } }
+    let engine = prepare_mix(production)?
+    let fd = std.sys.Fs.open(output, .CreateNew)?
+    try {
+        std.sys.Fs.write_all(fd, header.view_of())?
+        let offset = selection.start
+        while offset < selection.end {
+            let left = selection.end - offset
+            let count = if left > 8192 { 8192u64 } else { left }
+            let samples = mix_window(engine, offset, count, selection.track)?
+            let bytes = final_pcm(samples, mut peaks)
+            std.sys.Fs.write_all(fd, bytes.view_of())?
+            offset += count
+        }
+    } catch {
+        e => { let _ = try std.sys.Fs.close(move fd); fail e },
+    }
+    std.sys.Fs.close(move fd)?
+    peaks
+}
+
+fn bounce_cli(input: str, output: str) needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Invalid, std.sys.IoError, std.Malformed } {
+    let production = load_production(input)?
+    let options: Vec<str> = []
+    loop {
+        let option = std.sys.Env.arg(3 + options.len()) ?? break
+        options.push(option)
+    }
+    let selection = bounce_options(production.timeline, options)?
+    let result = bounce(production, output, selection)?
+    let peak = db_text(result.peak.to_f64() / 32768.0)
+    std.sys.Stdio.println("${selection.end - selection.start} frames, mix peak $peak dBFS, clipped ${result.clips} samples")
+}

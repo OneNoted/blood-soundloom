@@ -140,3 +140,20 @@ test "whole performance, direct seeks and track sums match" {
     for i in 0..600 { assert all[i] == pad[i] + echo[i] }
     for i in 0..402 { assert tail[i] == all[i + 154] }
 }
+
+test "bounce selection validates track and timeline bounds" {
+    let source = "source note a.wav\ntrack pad 80 50 mute\ntrack low 100 50\nplay pad note 0"
+    let plan = resolve_timeline(parse_timeline(source)?, [24000])?
+    let pick = bounce_options(plan, ["range","10ms","1b","track","low"])?
+    assert pick.track == 2 && pick.start == 240 && pick.end == 12000
+    let bad = try { bounce_options(plan, ["range","0","3b"])?; false } catch { Invalid { .. } => true }
+    assert bad
+}
+
+test "final bounce limits only summed output and measures excursions" {
+    let peaks = MixPeaks {}
+    let bytes = final_pcm([65536i32,-32768i32,2000i32,-40000i32], mut peaks)
+    assert peaks.peak == 65536 && peaks.clips == 2
+    assert little16(bytes, 0) == 32767 && little16(bytes, 2) == 32768
+    assert little16(bytes, 4) == 2000 && little16(bytes, 6) == 32768
+}

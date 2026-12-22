@@ -33,3 +33,6 @@ run = "python3 tools/verify_studio.py"
 
 [tasks."test-audio"]
 run = "python3 tools/verify_audio.py"
+
+[tasks."test-mix"]
+run = "python3 tools/verify_mix.py"
