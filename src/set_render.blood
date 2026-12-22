@@ -80,11 +80,7 @@ fn play_clip(fd: std.os.Fd, clip: Clip, section: Section, overlap: u64, mut tail
             play_section(fd, Player.Synth { song: song }, section, clip.frames, overlap, mut tail)?
         },
         Source.Studio { data } => {
-            let pcm = Vec.filled(clip.frames * 2, 0i32)
-            let dry = Vec.filled(clip.frames * 2, 0i32)
-            if !arrange_kit(data[0..project_size()], data[project_size()..data.len()], 8, 24000, mut pcm, mut dry) {
-                fail Invalid { why: "failed to render Studio clip" }
-            }
+            let pcm = render_grid(data, clip.frames)?
             play_section(fd, Player.Buffer { pcm: pcm }, section, clip.frames, overlap, mut tail)?
         },
         Source.Audio { rec } => {
@@ -120,4 +116,13 @@ pub fn write_set(set: SetList, output: str) needs { std.sys.Fs } fails { Invalid
         e => { let _ = try std.sys.Fs.close(move fd); fail e },
     }
     std.sys.Fs.close(move fd)?
+}
+
+fn render_grid(data: Vec<u8>, frames: u64) -> Vec<i32> fails { Invalid } {
+    let pcm = Vec.filled(frames * 2, 0i32)
+    let dry = Vec.filled(frames * 2, 0i32)
+    if !arrange_kit(data[0..project_size()], data[project_size()..data.len()], 8, 24000, mut pcm, mut dry) {
+        fail Invalid { why: "failed to render Studio clip" }
+    }
+    pcm
 }

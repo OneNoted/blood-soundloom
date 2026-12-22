@@ -1,0 +1,81 @@
+namespace soundloom
+
+enum Prepared {
+    Score { song: Song },
+    Samples { pcm: Vec<i32> },
+    Stream { rec: Recording, bank: FilterBank },
+}
+
+struct MixEngine {
+    timeline: Timeline,
+    sources: Vec<Prepared> = [],
+    groups: Vec<Vec<Region>> = [],
+}
+
+fn prepare_source(clip: Clip) -> Prepared fails { Invalid } {
+    match clip.source {
+        Source.Score { song } => Prepared.Score { song: song },
+        Source.Studio { data } => Prepared.Samples { pcm: render_grid(data, clip.frames)? },
+        Source.Audio { rec } => Prepared.Stream { rec: rec, bank: filter_bank(sample_clock(rec.pcm.rate, 24000)?) },
+    }
+}
+
+fn prepare_mix(production: Production) -> MixEngine fails { Invalid } {
+    let engine = MixEngine { timeline: production.timeline }
+    for clip in production.clips { engine.sources.push(prepare_source(clip)?) }
+    for i in 0..engine.timeline.tracks.len() {
+        let group: Vec<Region> = []
+        for region in engine.timeline.regions {
+            if region.track == i { group.push(region) }
+        }
+        engine.groups.push(group)
+    }
+    engine
+}
+
+fn read_source(source: Prepared, at: u64, count: u64) -> Vec<i32> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let samples: Vec<i32> = []
+    let wide: Vec<i64> = []
+    match source {
+        Prepared.Score { song } => { wide = section_pcm(Player.Synth { song: song }, at, count, 100)? },
+        Prepared.Samples { pcm } => {
+            for i in 0..(2 * count) { samples.push(pcm[at * 2 + i]) }
+            return samples
+        },
+        Prepared.Stream { rec, bank } => {
+            let input = std.sys.Fs.open(rec.path, .Read)?
+            defer { let _ = try std.sys.Fs.close(move input) }
+            let tape = Player.Recording { rec: rec, bank: bank, input: input }
+            wide = section_pcm(tape, at, count, 100)?
+        },
+    }
+    for value in wide { samples.push(value.to_i32()) }
+    samples
+}
+
+fn mix_window(engine: MixEngine, offset: u64, count: u64, isolated: u64) -> Vec<i32> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let plan = engine.timeline
+    if offset >= plan.length || count > plan.length - offset || count > 8192 || isolated > plan.tracks.len() {
+        fail Invalid { why: "invalid render window or track" }
+    }
+    let output = Vec.filled(2 * count, 0i32)
+    for i in 0..plan.tracks.len() {
+        let track = plan.tracks[i]
+        if track.level == 0 || !audible(plan, i, isolated) { continue }
+        let bus: Vec<i32> = []
+        for r in engine.groups[i] {
+            let slice = intersection(r, offset, count)
+            if slice.count == 0 || r.gain == 0 { continue }
+            if bus.len() == 0 { bus = Vec.filled(2 * count, 0i32) }
+            let raw = read_source(engine.sources[r.source], r.first + slice.age, slice.count)?
+            if !layer_region(mut bus, raw.view_of(), slice.skip, 0, slice.age, slice.count, r.end - r.first, r.attack, r.release, r.gain) {
+                fail Invalid { why: "invalid clip on track ${track.name}" }
+            }
+        }
+        if bus.len() == 0 { continue }
+        if !sum_track(mut output, bus.view_of(), offset, track.level, track.pan, plan.master, track.ride.view_of()) {
+            fail Invalid { why: "invalid automation on track ${track.name}" }
+        }
+    }
+    output
+}

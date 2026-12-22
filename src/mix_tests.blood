@@ -124,3 +124,19 @@ test "rider validation and solo do not suppress isolated exports" {
         assert rejected
     }
 }
+
+test "whole performance, direct seeks and track sums match" {
+    let source = "source note a.loom\ntrack pad 80 50\ntrack echo 40 75\nplay pad note 0 trim 50 350 fade 10 5\nplay echo note 100 trim 20 120 repeat 2 50"
+    let plan = resolve_timeline(parse_timeline(source)?, [1000])?
+    let clip = from_score("tempo 120\nsquare 60 A4:24")?
+    let production = Production { timeline: plan, clips: [clip] }
+    let engine = prepare_mix(production)?
+    let all = mix_window(engine, 0, 300, 0)?
+    let tail = mix_window(engine, 77, 201, 0)?
+    let pad = mix_window(engine, 0, 300, 1)?
+    let echo = mix_window(engine, 0, 300, 2)?
+    assert pad[0] == 0 && pad[598] == 0 && pad[210] != 0
+    assert echo[198] == 0 && echo[220] != 0 && echo[500] == 0
+    for i in 0..600 { assert all[i] == pad[i] + echo[i] }
+    for i in 0..402 { assert tail[i] == all[i + 154] }
+}
