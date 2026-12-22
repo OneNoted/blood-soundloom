@@ -13,6 +13,16 @@ mise run test
 mise run run -- --help
 ```
 
+## Checked scores
+
+Try [Copper Steps](examples/staff/copper-steps.staff), a four-part dance in D minor. The optional [staff language](docs/staff.md) checks key membership, explicit chromatic notes, playable ranges, polyphony and bar lengths before rendering. Ordinary `.loom` scores stay freeform.
+
+```sh
+mise run run -- check examples/staff/copper-steps.staff
+mise run run -- render examples/staff/copper-steps.staff steps.wav
+mise run test-staff
+```
+
 ## Multitrack arrangement
 
 Build the offline [visual Arranger](docs/arranger.md) with `mise run arranger` and open `build/arranger.html`. Edit the full Night Ferry session, loop a range, export stems or download a new mix.
