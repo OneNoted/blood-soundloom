@@ -53,3 +53,27 @@ test "stem direction and ledger height follow staff position" {
     assert !low.down && upper.down
     assert upper.heads[0].y == -30 && upper.stem_end >= 2
 }
+
+test "score columns merge attack times and include tempo and chord changes" {
+    let source = "tempo 110\nat 12 96\nkey C major\nmeter 4/4\nharmony hold Keys\nchords C:48 F\npart Keys 3 C3 F5 organ 15\n| C3+E3+G3:48 F3+A3+C4:48\npart Air mono C4 C6 sine 20\n| G4 A4 C5:48"
+    let score = check_staff(source)?
+    let pages = book_layout(score,"")?
+    let bar = pages.bars[0]
+    assert bar.columns.len() == 4 && bar.columns[1].tick == 12 && bar.columns[3].tick == 48
+    assert bar.columns[1].tempo == 96 && bar.columns[3].chord == "F"
+    assert bar.columns[3].x > bar.columns[2].x && bar.width > bar.columns[3].x
+    let solo = book_layout(score,"Keys")?
+    assert solo.lines.len() == 1 && solo.bars[0].columns.len() == 3
+    let missing = try { book_layout(score,"Trumpet")?; false } catch { Invalid { .. } => true }
+    assert missing
+}
+
+test "system breaks never split a measure and every bar belongs to one system" {
+    let book = book_layout(proof_score()?,"")?
+    assert system_end(book.bars,0,1) == 1
+    assert system_end(book.bars,0,1600) == 3
+    for bar in book.bars {
+        let prior = 0u64
+        for col in bar.columns { assert col.x > prior; prior = col.x }
+    }
+}
