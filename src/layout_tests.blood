@@ -180,3 +180,20 @@ test "frozen layouts carry exact word count, labels and stereo frame count" {
     bytes[15] = 255
     assert !valid_packet(bytes.view_of())
 }
+
+test "frozen wave headers include only cues inside the export window" {
+    let source = "source note keys.loom\ntrack pad 80 50\nplay pad note 0\nmark Lead 0\nmark One 100\nmark Four 109\nmark Tail 110"
+    let plan = resolve_timeline(parse_timeline(source)?, [120])?
+    let layout = pack_layout(plan, [120])?
+    let names = layout_names(plan)
+    let out = Vec.filled(512, 0u8)
+    let cues: Vec<Cue> = [Cue { frame: 0, label: "One" }, Cue { frame: 9, label: "Four" }]
+    let header = marked_header(10, 24000, 2, cues)
+    let n = layout_wave_header(layout.view_of(), names.view_of(), 100, 110, mut out)
+    assert n == header.len()
+    for i in 0..n { assert out[i] == header[i] }
+    assert layout_wave_header(layout.view_of(), names.view_of(), 1, 100, mut out) == 44
+    assert layout_wave_header(layout.view_of(), names.view_of(), 0, 121, mut out) == 0
+    let small: [u8; 45] = [0;45]
+    assert layout_wave_header(layout.view_of(), names.view_of(), 0, 120, mut small) == 0
+}
