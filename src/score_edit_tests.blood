@@ -114,3 +114,18 @@ test "parse failures are escaped and link to written lines" {
     let html = std.text.from_utf8_slice(page.view_of()) ?? ""
     assert html.contains("data-line='5'") && html.contains("&lt;name&gt;") && !html.contains("<name>")
 }
+
+test "distinct rests retain separate written locations after a pattern gap" {
+    let source = "tempo 110\nkey C major\nmeter 3/4\npattern call C4:12!75 -:12\npart Air mono C4 C6 sine 20\n| @call -:12 -:12 G4"
+    let checked = check_staff(source)?
+    let track = notation_line(checked,0)?
+    assert track.events.len() == 5 && track.events[1].rest_line == 0
+    assert track.events[2].rest_line == 6 && track.events[2].rest_column == 9
+    assert track.events[3].rest_column == 14 && track.events[3].start == 36
+    let bytes = practice_html(checked,"air","")?
+    let html = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+    assert html.contains("data-name='C4' data-velocity='75' data-pattern='1'")
+    assert html.contains("data-rest-line='6' data-rest-column='14'")
+    let revised = adjust_staff(source,6,14,0,"pitch","E4")?
+    assert check_staff(revised)?.song.notes == 3
+}

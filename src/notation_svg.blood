@@ -37,7 +37,7 @@ fn draw_head(mut out: Vec<u8>, head: PlacedHead, p: PrintedPitch, rank: u64, dur
     let x = head.x
     let y = head.y
     let site = p.site
-    out.push_str("<g class='note' data-part='$rank' data-note='${p.note}' data-key='${p.key}' data-line='${site.line}' data-column='${site.column}' transform='translate($x $y)'>")
+    out.push_str("<g class='note' data-part='$rank' data-note='${p.note}' data-key='${p.key}' data-name='${p.name}' data-velocity='${p.velocity}' data-pattern='${p.pattern}' data-line='${site.line}' data-column='${site.column}' transform='translate($x $y)'>")
     out.push_str("<title>${p.name}, ${duration.ticks} ticks, line ${site.line}</title>")
     if head.symbol != "" { out.push_str("<use href='#${head.symbol}' x='${head.sign-x}'/>") }
     if duration.base == 0 { out.push_str("<path d='M-6 0L0 -5L6 0L0 5Z'/>") }

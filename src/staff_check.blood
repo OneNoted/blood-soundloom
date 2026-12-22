@@ -1,6 +1,12 @@
 namespace soundloom
 
+copy struct WrittenRest {
+    site: ScoreSite,
+    duration: u64,
+}
+
 struct PartMap {
+    rests: Vec<WrittenRest> = [],
     sites: Vec<ScoreSite> = [],
 }
 
@@ -37,6 +43,7 @@ fn check_bar(draft: StaffDraft, part: StaffPart, index: u64, mut out: Vec<u8>, m
             Invalid { why } => fail Invalid { why: "${bar.line}:${site.column} ${part.name} bar ${index+1}: $why" }
         }
         out.push_str(" ${event.text}")
+        if token.starts_with("-") { map.rests.push(WrittenRest { site: site, duration: event.voice.ticks }) }
         for note in event.voice.notes {
             let origin = site
             origin.tick += note.start

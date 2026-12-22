@@ -57,7 +57,7 @@ fn draw_bar(mut out: Vec<u8>, score: CheckedScore, line: NotationLine, bar: Meas
         }
         let start = position(score.song,event.start,score.song.rate)
         let end = position(score.song,event.end,score.song.rate)
-        out.push_str("<g class='event' data-start='$start' data-end='$end' data-tick='${event.start}' data-length='${event.end-event.start}' transform='translate($x 0)'>")
+        out.push_str("<g class='event' data-start='$start' data-end='$end' data-rest-line='${event.rest_line}' data-rest-column='${event.rest_column}' data-tick='${event.start}' data-length='${event.end-event.start}' transform='translate($x 0)'>")
         draw_grouped_event(mut out,event,line.part,line.bottom,mut altered,beam)
         out.push_str("</g>")
     }

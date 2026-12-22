@@ -6,12 +6,16 @@ struct PrintedPitch {
     degree: i64,
     site: ScoreSite,
     note: u64,
+    velocity: u64,
+    pattern: u64,
 }
 
 struct PrintedEvent {
     start: u64,
     end: u64,
     pitches: Vec<PrintedPitch> = [],
+    rest_line: u64 = 0,
+    rest_column: u64 = 0,
 }
 
 copy struct PrintedBar {
@@ -39,6 +43,23 @@ fn diatonic_position(name: str) -> i64 {
     (name.byte(name.len()-1).to_i64()-48)*7+pos.to_i64()
 }
 
+fn written_gap(mut line: NotationLine, rests: Vec<WrittenRest>, mut cursor: u64, bar: u64, origin: u64, first: u64, end: u64) {
+    let at = first
+    while cursor < rests.len() {
+        let rest = rests[cursor]
+        let start = origin+rest.site.tick
+        if rest.site.bar != bar || start >= end { break }
+        if start > at { line.events.push(PrintedEvent { start: at, end: start }) }
+        line.events.push(PrintedEvent {
+            start: start, end: start+rest.duration,
+            rest_line: rest.site.line, rest_column: rest.site.column,
+        })
+        at = start+rest.duration
+        cursor += 1
+    }
+    if at < end { line.events.push(PrintedEvent { start: at, end: end }) }
+}
+
 fn notation_line(score: CheckedScore, index: u64) -> NotationLine fails { Invalid } {
     if index >= score.song.tracks.len() { fail Invalid { why: "unknown part number" } }
     let part = score.staff.parts[index]
@@ -53,6 +74,7 @@ fn notation_line(score: CheckedScore, index: u64) -> NotationLine fails { Invali
         part: index, name: part.name, treble: center >= 60,
         bottom: bottom, min: bottom, max: bottom+8,
     }
+    let rest = 0u64
     let next = 0u64
     let at = 0u64
     for bar in 0..part.bars.len() {
@@ -62,7 +84,7 @@ fn notation_line(score: CheckedScore, index: u64) -> NotationLine fails { Invali
         while next < notes.len() && notes[next].start < end {
             let note = notes[next]
             if note.start < at || note.end > end { fail Invalid { why: "overlap across written event boundaries" } }
-            if at < note.start { line.events.push(PrintedEvent { start: at, end: note.start }) }
+            if at < note.start { written_gap(mut line,score.maps[index].rests,mut rest,bar+1,start,at,note.start) }
             let event = PrintedEvent { start: note.start, end: note.end }
             while next < notes.len() && notes[next].start == note.start {
                 if notes[next].end != note.end { fail Invalid { why: "chord has independent releases" } }
@@ -71,15 +93,18 @@ fn notation_line(score: CheckedScore, index: u64) -> NotationLine fails { Invali
                 let degree = diatonic_position(name)
                 if degree < line.min { line.min = degree }
                 if degree > line.max { line.max = degree }
+                let site = score.maps[index].sites[next]
+                let pattern = part.bars[bar].text.byte(site.column-1) == '@'
                 event.pitches.push(PrintedPitch {
-                    key: key, name: name, degree: degree, site: score.maps[index].sites[next], note: next,
+                    key: key, name: name, degree: degree, site: site, note: next,
+                    velocity: notes[next].velocity, pattern: if pattern { 1u64 } else { 0u64 },
                 })
                 next += 1
             }
             line.events.push(event)
             at = note.end
         }
-        if at < end { line.events.push(PrintedEvent { start: at, end: end }) }
+        if at < end { written_gap(mut line,score.maps[index].rests,mut rest,bar+1,start,at,end) }
         line.bars.push(PrintedBar { start: start, end: end, first: first, limit: line.events.len() })
         at = end
     }
