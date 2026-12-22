@@ -34,3 +34,28 @@ test "key alternatives compare the two nearest registers" {
     let same = pitch_choices(k,k)
     assert same.preferred == 0 && same.other == 0
 }
+
+fn register_example(rule: str) -> CheckedScore fails { Invalid } {
+    check_staff("tempo 110\nkey C major\nmeter 4/4\n$rule\npart Air mono A3 G5 sine 20\n| E5:48 G5:48\npart Low mono G2 G4 sine 20\n| C4:48 G3:48")?
+}
+
+test "register dependencies keep spacing inside both absolute limits" {
+    let both = register_graph(register_example("rule spacing Air Low 8 26")?)?
+    assert both.bonds.len() == 2 && both.rooms[0].raise == 0
+    let narrow = register_graph(register_example("rule spacing Air Low 8 48")?)?
+    assert narrow.bonds.len() == 1
+    assert narrow.bonds[0].upper == 0 && narrow.bonds[0].lower == 1
+    let wide = register_graph(register_example("rule spacing Air Low 2 32")?)?
+    assert wide.bonds.len() == 1
+    assert wide.bonds[0].upper == 1 && wide.bonds[0].lower == 0
+    let free = register_graph(register_example("rule spacing Air Low 2 48")?)?
+    assert free.bonds.len() == 0
+}
+
+test "only realized harmony groups move as a unit" {
+    let source = "tempo 110\nkey C major\nmeter 4/4\nharmony hold Bass Keys\nchords C\npart Keys 2 C3 F5 organ 15\n| E4+G4:96\npart Bass mono C2 C4 sine 20\n| C3:96"
+    let graph = register_graph(check_staff(source)?)?
+    assert graph.bonds.len() == 2
+    let chart = register_graph(register_example("harmony chart\nchords C")?)?
+    assert chart.bonds.len() == 0
+}

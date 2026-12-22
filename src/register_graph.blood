@@ -1,0 +1,54 @@
+namespace soundloom
+
+copy struct RegisterBond {
+    upper: u64,
+    lower: u64,
+    source: u64,
+}
+
+struct RegisterGraph {
+    rooms: Vec<PitchRoom> = [],
+    bonds: Vec<RegisterBond> = [],
+}
+
+fn protect_pair(mut graph: RegisterGraph, score: CheckedScore, fields: Vec<str>, line: u64) fails { Invalid } {
+    let upper = line_index(score,fields[2])?
+    let lower = line_index(score,fields[3])?
+    let spacing = fields[1] == "spacing"
+    let min = if spacing { number(fields[4],0,95)?.to_i64() } else { 0i64 }
+    let max = if spacing { number(fields[5],0,95)?.to_i64() } else { 95i64 }
+    let closer = true
+    let wider = true
+    for pair in duet_windows(score,upper,lower)? {
+        let d = pair.distance
+        if spacing {
+            if d-12 < min { closer = false }
+            if d+12 > max { wider = false }
+        } else {
+            if d >= 0 && d < 12 { closer = false }
+            if d <= 0 && d > -12 { wider = false }
+        }
+    }
+    if !closer { graph.bonds.push(RegisterBond { upper: upper, lower: lower, source: line }) }
+    if !wider { graph.bonds.push(RegisterBond { upper: lower, lower: upper, source: line }) }
+}
+
+fn register_graph(score: CheckedScore) -> RegisterGraph fails { Invalid } {
+    let graph = RegisterGraph {}
+    for i in 0..score.staff.parts.len() { graph.rooms.push(pitch_room(score,i)) }
+    for rule in score.staff.rules {
+        let w = mix_words(rule.text)
+        if ["spacing","parallels","cadence","consonance","dissonance"].contains(w[1]) {
+            protect_pair(mut graph,score,w,rule.line)?
+        }
+    }
+    let declaration = score.staff.harmony
+    if declaration.line != 0 && declaration.text != "harmony chart" {
+        let ids = harmony_group(score.staff)?.parts
+        for i in 1..ids.len() {
+            graph.bonds.push(RegisterBond { upper: ids[0], lower: ids[i], source: declaration.line })
+            graph.bonds.push(RegisterBond { upper: ids[i], lower: ids[0], source: declaration.line })
+        }
+    }
+    graph
+}
