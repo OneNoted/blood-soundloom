@@ -91,3 +91,24 @@ test "silence and new chords inspect held notes across plan boundaries" {
     assert bad.len() == 2 && bad[0].at == 12 && bad[1].at == 60
     assert bad[1].extra == 16 && bad[1].missing == 8
 }
+
+test "the selected harmony group checks bass and accompaniment independently of a passing melody" {
+    let source = "tempo 108\nkey C major\nmeter 2/4\nharmony hold Bass Keys\nchords C/E\npart Bass mono C2 C4 pluck 30\n| E2:48\npart Keys 2 C3 G5 organ 15\n| C4+G4:48\npart Solo mono C4 A5 sine 20\n| D4 B4"
+    let checked = check_staff(source)?
+    assert checked.chart.len() == 1 && checked.chart[0].symbol.name == "C/E"
+}
+
+test "wrong bass and stray chord tones identify source notes and chart symbols" {
+    let source = "tempo 108\nkey C major\nmeter 2/4\nharmony hold Bass Keys\nchords C:24 F\npart Bass mono C2 C4 pluck 30\n| E2 F2\npart Keys 3 C3 G5 organ 15\n| C4+G4 A3+D4"
+    let issue = try { check_staff(source)?; "" } catch { Invalid { why } => why }
+    assert issue.contains("5:8") && issue.contains("Bass at 7:3") && issue.contains("put C below")
+    assert issue.contains("Keys at 9:9") && issue.contains("remove D") && issue.contains("add C")
+}
+
+test "a chord plan cannot silently skip a bar, part or declaration" {
+    let tail = "part Air mono C3 G6 sine 30\n| G4 C4"
+    for plan in ["harmony hold Missing\nchords C","harmony broken Air Air\nchords C","chords C","harmony anchor Air","harmony hold Air\nharmony broken Air\nchords C","harmony other Air\nchords C"] {
+        let rejected = try { check_staff("tempo 110\nkey C major\nmeter 2/4\n$plan\n$tail")?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}

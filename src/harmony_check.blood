@@ -1,0 +1,79 @@
+namespace soundloom
+
+struct HarmonyGroup {
+    mode: HarmonyMode,
+    parts: Vec<u64>,
+}
+
+fn harmony_group(staff: StaffDraft) -> HarmonyGroup fails { Invalid } {
+    let w = mix_words(staff.harmony.text)
+    if w.len() < 3 { fail Invalid { why: "write harmony MODE PART [PART ...] before the chord chart" } }
+    let mode = HarmonyMode.Hold
+    if w[1] == "anchor" { mode = HarmonyMode.Anchor }
+    else if w[1] == "broken" { mode = HarmonyMode.Broken }
+    else if w[1] != "hold" { fail Invalid { why: "choose hold, anchor or broken" } }
+    let parts: Vec<u64> = []
+    for i in 2..w.len() {
+        let j = 0u64
+        while j < staff.parts.len() && staff.parts[j].name != w[i] { j += 1 }
+        if j == staff.parts.len() { fail Invalid { why: "unknown part ${w[i]}" } }
+        if parts.contains(j) { fail Invalid { why: "duplicate part ${w[i]}" } }
+        parts.push(j)
+    }
+    HarmonyGroup { mode: mode, parts: parts }
+}
+
+fn offending_note(score: CheckedScore, group: HarmonyGroup, diff: ChordMismatch) -> str {
+    if diff.extra == 0 && diff.bass == 0 { return "" }
+    for i in group.parts {
+        let notes = score.song.tracks[i].voice.notes
+        let first = 0u64
+        let stop = notes.len()
+        while first < stop {
+            let mid = (first+stop)/2
+            if notes[mid].end <= diff.at { first = mid+1 } else { stop = mid }
+        }
+        for j in first..notes.len() {
+            if notes[j].start > diff.at { break }
+            let key = notes[j].key
+            if diff.extra == 0 && diff.bass != key { continue }
+            if diff.extra != 0 && diff.extra & (1u64 << (key%12)) == 0 { continue }
+            let site = score.maps[i].sites[j]
+            return " (${score.staff.parts[i].name} at ${site.line}:${site.column}, ${pitch_name(key)})"
+        }
+    }
+    ""
+}
+
+fn harmony_issue(score: CheckedScore, group: HarmonyGroup, mark: ChordMark, diff: ChordMismatch) -> str {
+    let site = mark.site
+    let text = "${site.line}:${site.column} ${mark.symbol.name} bar ${site.bar} tick ${site.tick+diff.at-mark.start}${offending_note(score,group,diff)}"
+    let out = std.text.to_bytes("$text:")
+    if diff.extra != 0 { out.push_str(" remove ${class_names(diff.extra)}") }
+    if diff.missing != 0 { out.push_str(" add ${class_names(diff.missing)}") }
+    if mark.symbol.tones != 0 && diff.bass != 0 { out.push_str(" put ${class_name(mark.symbol.bass)} below ${pitch_name(diff.bass)} or change inversion") }
+    std.text.from_utf8_slice(out.view_of()) ?? "chord mismatch"
+}
+
+fn check_harmony(score: CheckedScore) -> Vec<ChordMark> fails { Invalid } {
+    let staff = score.staff
+    if staff.harmony.line == 0 {
+        if staff.chords.len() != 0 { fail Invalid { why: "line ${staff.chords[0].line}: declare harmony MODE PART before writing chords" } }
+        return []
+    }
+    let group = try { harmony_group(staff)? } catch {
+        Invalid { why } => fail Invalid { why: "line ${staff.harmony.line}: $why" }
+    }
+    let chart = progression(staff.chords,staff.meter,staff.parts[0].bars.len())?
+    let windows = sonorities(score.song,group.parts)
+    let issues = mismatches(chart,windows,group.mode)
+    if issues.len() != 0 {
+        let report = StaffReport { total: issues.len() }
+        for diff in issues {
+            if report.errors.len() == 32 { break }
+            report.errors.push(harmony_issue(score,group,chart[diff.index],diff))
+        }
+        fail Invalid { why: invalid_staff(report) }
+    }
+    chart
+}

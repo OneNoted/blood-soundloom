@@ -9,6 +9,7 @@ struct CheckedScore {
     song: Song,
     loom: Vec<u8>,
     maps: Vec<PartMap>,
+    chart: Vec<ChordMark> = [],
 }
 
 fn invalid_staff(report: StaffReport) -> str {
@@ -84,5 +85,6 @@ pub fn check_staff(text: str) -> CheckedScore fails { Invalid } {
     if song.notes != report.notes { fail Invalid { why: "expanded note count changed during compilation" } }
     let score = CheckedScore { staff: draft, song: song, loom: out, maps: maps }
     check_rules(score)?
+    score.chart = check_harmony(score)?
     score
 }
