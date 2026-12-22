@@ -98,3 +98,29 @@ test "component fades and signed summation survive split rendering" {
     for i in 0..6 { assert cut[i] == all[i + 8] }
     assert !layer_region(mut all, source.view_of(), 0, 2, 0, 6, 6, 0, 0, 100)
 }
+
+test "track rides interpolate across seeks and retain the base controls" {
+    let source = "source note a.wav\ntrack pad 80 50\nride pad 0=100,0 4=50,100\nplay pad note 0"
+    let plan = parse_timeline(source)?
+    let track = plan.tracks[0]
+    let input = Vec.filled(14, 10000i32)
+    let out = Vec.filled(14, 0i32)
+    assert sum_track(mut out, input.view_of(), 0, track.level, track.pan, 50, track.ride.view_of())
+    assert out[0] == 4000 && out[1] == 0
+    assert out[4] == 3000 && out[5] == 3000
+    assert out[8] == 0 && out[9] == 2000 && out[13] == 2000
+    let tail = Vec.filled(6, 0i32)
+    assert sum_track(mut tail, input[0..6], 4, track.level, track.pan, 50, track.ride.view_of())
+    for i in 0..6 { assert tail[i] == out[i + 8] }
+}
+
+test "rider validation and solo do not suppress isolated exports" {
+    let header = "source note a.wav\ntrack pad 80 50 mute\ntrack bass 70 50 solo\ntrack fx 10 0\nplay pad note 0\n"
+    let plan = parse_timeline(header)?
+    assert !audible(plan, 0, 0) && audible(plan, 1, 0) && !audible(plan, 2, 0)
+    assert audible(plan, 0, 1) && !audible(plan, 1, 1)
+    for line in ["ride pad 1b=100,50","ride pad 0=201,0","ride pad 0=1,101","ride pad 0=100,0 0=100,1","ride pad 0=100"] {
+        let rejected = try { parse_timeline("$header$line")?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}

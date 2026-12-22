@@ -12,6 +12,7 @@ struct MixTrack {
     pan: u64,
     mute: bool = false,
     solo: bool = false,
+    ride: Vec<u64> = [],
 }
 
 struct Timeline {

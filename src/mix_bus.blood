@@ -1,0 +1,70 @@
+namespace soundloom
+
+fn add_ride(mut timeline: Timeline, words: Vec<str>) fails { Invalid } {
+    if words.len() < 3 || words.len() > 514 { fail Invalid { why: "expected ride TRACK and 1..512 TIME=LEVEL,PAN points" } }
+    let track = track_index(timeline, words[1])?
+    if timeline.tracks[track].ride.len() != 0 { fail Invalid { why: "duplicate ride" } }
+    let points: Vec<u64> = []
+    for i in 2..words.len() {
+        let pair = words[i].split_once("=") ?? fail Invalid { why: "expected TIME=LEVEL,PAN" }
+        let at = mix_frame(pair.before, timeline.clock)?
+        let values = pair.after.split_once(",") ?? fail Invalid { why: "expected LEVEL,PAN" }
+        points.push(at)
+        points.push(number(values.before, 0, 200)?)
+        points.push(number(values.after, 0, 100)?)
+    }
+    if !valid_ride(points.view_of()) { fail Invalid { why: "ride positions must increase from zero" } }
+    timeline.tracks[track].ride = points
+}
+
+fn valid_ride(ride: [u64]) -> bool {
+    if ride.len() == 0 { return true }
+    if ride.len() % 3 != 0 || ride.len() > 1536 || ride[0] != 0 { return false }
+    for i in 0..(ride.len() / 3) {
+        let p = i * 3
+        if ride[p] > 86400000 || ride[p + 1] > 200 || ride[p + 2] > 100 { return false }
+        if p > 0 && ride[p] <= ride[p - 3] { return false }
+    }
+    true
+}
+
+fn audible(plan: Timeline, index: u64, isolated: u64) -> bool {
+    if isolated != 0 { return index + 1 == isolated }
+    if plan.tracks[index].mute { return false }
+    for track in plan.tracks {
+        if track.solo { return plan.tracks[index].solo }
+    }
+    true
+}
+
+fn ride_value(ride: [u64], pos: u64, field: u64, frame: u64) -> i64 {
+    let value = ride[pos + field].to_i64() * 1000
+    if pos + 3 >= ride.len() { return value }
+    let next = ride[pos + 3 + field].to_i64() * 1000
+    value + (next - value) * (frame - ride[pos]).to_i64() / (ride[pos + 3] - ride[pos]).to_i64()
+}
+
+@export("sumTrack")
+pub fn sum_track(mut out: [i32], samples: [i32], offset: u64, level: u64, pan: u64, master: u64, ride: [u64]) -> bool {
+    if out.len() != samples.len() || samples.len() % 2 != 0 || !valid_ride(ride) { return false }
+    if level > 200 || pan > 100 || master > 200 || offset > 86400000 { return false }
+    let pos = 0u64
+    let base = (level * master).to_i64()
+    let volume = base * 100000
+    let balance = pan.to_i64() * 1000
+    for i in 0..(samples.len() / 2) {
+        if ride.len() != 0 {
+            let time = offset + i
+            while pos + 3 < ride.len() && ride[pos + 3] <= time { pos += 3 }
+            volume = base * ride_value(ride, pos, 1, time)
+            balance = pan.to_i64() * 1000 + ride_value(ride, pos, 2, time) - 50000
+            if balance < 0 { balance = 0 }
+            if balance > 100000 { balance = 100000 }
+        }
+        let left = if balance <= 50000 { volume } else { volume * (100000 - balance) / 50000 }
+        let right = if balance >= 50000 { volume } else { volume * balance / 50000 }
+        out[i * 2] += (samples[i * 2].to_i64() * left / 1000000000).to_i32()
+        out[i * 2 + 1] += (samples[i * 2 + 1].to_i64() * right / 1000000000).to_i32()
+    }
+    true
+}
