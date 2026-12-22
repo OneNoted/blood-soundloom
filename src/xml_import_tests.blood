@@ -84,3 +84,51 @@ test "MusicXML chords must share a duration and tie state" {
         assert failed
     }
 }
+
+fn import_test_doc(body: str) -> Vec<XmlNode> fails { Invalid } {
+    read_partwise("<score-partwise>$body</score-partwise>")?
+}
+
+test "relative fifths recover modal tonics" {
+    for name in ["G dorian","Eb major","A minor","F# mixolydian","B locrian","Db lydian","F phrygian"] {
+        let w = name.split(" ")
+        let k = scale(w[0],w[1])?
+        assert xml_scale(xml_fifths(k),w[1])?.name == name
+    }
+}
+
+test "MusicXML collects cross-part tempo cues and compound signatures" {
+    let source = "<attributes><key><fifths>-1</fifths><mode>minor</mode></key><time><beats>6</beats><beat-type>8</beat-type></time></attributes><direction><offset>80</offset><sound tempo='95.8'/></direction><sound tempo='112'/>"
+    let doc = import_test_doc(source)?
+    let h = xml_header()?
+    read_signature(mut h,doc,1,0)?
+    read_speed(mut h,doc,child(doc,0,"direction"),12,240)?
+    read_speed(mut h,doc,child(doc,0,"sound"),0,240)?
+    read_speed(mut h,doc,child(doc,0,"sound"),0,240)?
+    let bytes = xml_prelude(h,12)?
+    let text = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+    assert text.contains("tempo 112\nrate 24000\nat 20 96\nkey D minor\nmeter 6/8 pickup 12\n")
+}
+
+test "MusicXML detects conflicting tempo and unsupported signatures" {
+    let h = xml_header()?
+    let doc = import_test_doc("<sound tempo='96'/><sound tempo='104'/>")?
+    read_speed(mut h,doc,1,0,24)?
+    read_speed(mut h,doc,2,0,24)?
+    let clash = try { xml_prelude(h,0)?; false } catch { Invalid { why } => why.contains("tempo") }
+    assert clash
+    for s in ["<transpose/>","<time><beats>3</beats><beat-type>4</beat-type></time>","<key><fifths>1</fifths></key>","<staves>2</staves>"] {
+        let doc2 = import_test_doc("<attributes>$s</attributes>")?
+        let failed = try { read_signature(mut h,doc2,1,96)?; false } catch { Invalid { .. } => true }
+        assert failed
+    }
+}
+
+test "dotted metronome cues can refer back within a phrase" {
+    let doc = import_test_doc("<direction><direction-type><metronome><beat-unit>quarter</beat-unit><beat-unit-dot/><per-minute>60</per-minute></metronome></direction-type><offset>-4</offset></direction>")?
+    let h = xml_header()?
+    read_speed(mut h,doc,1,24,4)?
+    assert h.speeds[0] == 90
+    let bad = try { read_speed(mut h,doc,1,12,4)?; false } catch { Invalid { .. } => true }
+    assert bad
+}
