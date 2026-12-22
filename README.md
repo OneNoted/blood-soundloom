@@ -15,6 +15,8 @@ mise run run -- --help
 
 ## Multitrack arrangement
 
+Build the offline [visual Arranger](docs/arranger.md) with `mise run arranger` and open `build/arranger.html`. Edit the full Night Ferry session, loop a range, export stems or download a new mix.
+
 Bounce [Night Ferry](examples/night-ferry/README.md), a 32-second original with six tracks, a swung Studio beat and moving stereo echoes.
 
 ```sh
