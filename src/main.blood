@@ -34,6 +34,10 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         voice_file(name,arg)?
         return 0u8
     }
+    if cmd == "adjust" && name != "" && arg != "" && std.sys.Env.arg(8) is std.Option.None {
+        adjust_cli(name,arg)?
+        return 0u8
+    }
     if cmd == "chart" && name != "" && arg != "" && std.sys.Env.arg(3) is std.Option.None {
         save(arg,chart_table(read_checked(name)?)?)?
         return 0u8
@@ -202,6 +206,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
     std.sys.Stdio.eprintln("usage: soundloom COMMAND ...")
     std.sys.Stdio.eprintln("  (sheet | practice) SCORE.staff OUTPUT.html [PART]")
     std.sys.Stdio.eprintln("  voice TEMPLATE.choir OUTPUT.staff")
+    std.sys.Stdio.eprintln("  adjust INPUT.staff OUTPUT.staff LINE COLUMN KEY ACTION [VALUE]")
     std.sys.Stdio.eprintln("  chart SCORE.staff OUTPUT.csv")
     std.sys.Stdio.eprintln("  motion SCORE.staff UPPER LOWER OUTPUT.csv")
     std.sys.Stdio.eprintln("  check SCORE.staff [OUTPUT.loom] | origins SCORE.staff OUTPUT.csv")
