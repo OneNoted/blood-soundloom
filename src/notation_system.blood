@@ -1,0 +1,84 @@
+namespace soundloom
+
+fn line_top(line: NotationLine) -> u64 {
+    46+(line.max-line.bottom).to_u64()*5
+}
+
+fn line_height(line: NotationLine) -> u64 {
+    line_top(line)+40+(line.bottom-line.min).to_u64()*5
+}
+
+fn draw_lines(mut out: Vec<u8>, line: NotationLine, meter: StaffMeter, y: u64, width: u64) {
+    out.push_str("<g class='staff' transform='translate(0 $y)'>")
+    let fit = if line.name.len() > 11 { " textLength='94' lengthAdjust='spacingAndGlyphs'" } else { "" }
+    out.push_str("<text class='part' x='6' y='-15' font-size='14'$fit>${line.name}</text>")
+    for j in 0..5 { out.push_str("<path class='rule' d='M110 -${j*10} H$width'/>") }
+    let clef = if line.treble { "treble" } else { "bass" }
+    out.push_str("<use href='#$clef' x='130'/>")
+    if line.bottom == 37 { out.push_str("<text x='127' y='-62' class='octave'>8</text>") }
+    if line.bottom == 11 { out.push_str("<text x='127' y='12' class='octave'>8</text>") }
+    out.push_str("<text x='156' y='-23' class='signature'>${meter.beats}</text><text x='156' y='-3' class='signature'>${meter.unit}</text></g>")
+}
+
+fn column_x(bar: MeasureLayout, column: BeatColumn, offset: u64, width: u64) -> u64 {
+    offset+column.x+(width-bar.width)*(column.tick-bar.start)/(bar.end-bar.start)
+}
+
+fn draw_ruler(mut out: Vec<u8>, score: CheckedScore, bar: MeasureLayout, i: u64, offset: u64, width: u64) {
+    out.push_str("<g class='measure' data-bar='${i+1}' data-tick='${bar.start}' data-until='${bar.end}'>")
+    out.push_str("<text class='number' x='$offset' y='16'>${i+1}</text>")
+    for col in bar.columns {
+        let x = column_x(bar,col,offset,width)
+        let at = position(score.song,col.tick,score.song.rate)
+        out.push_str("<g class='beat' data-x='$x' data-tick='${col.tick}' data-frame='$at'>")
+        if col.tempo != 0 { out.push_str("<text class='tempo' x='${x+4}' y='16'>${col.tempo} bpm</text>") }
+        if col.chord != "" { out.push_str("<text class='chord' x='${x-4}' y='38'>${col.chord}</text>") }
+        out.push_str("</g>")
+    }
+    out.push_str("<g class='boundary' data-x='${offset+width}' data-frame='${position(score.song,bar.end,score.song.rate)}'/></g>")
+}
+
+fn draw_bar(mut out: Vec<u8>, score: CheckedScore, line: NotationLine, bar: MeasureLayout, i: u64, offset: u64, width: u64, y: u64) {
+    let altered: [bool;56] = [false;56]
+    let cursor = 0u64
+    out.push_str("<g class='music' data-part='${line.part}' data-bar='${i+1}' transform='translate(0 $y)'>")
+    for j in line.bars[i].first..line.bars[i].limit {
+        let event = line.events[j]
+        while bar.columns[cursor].tick < event.start { cursor += 1 }
+        let x = column_x(bar,bar.columns[cursor],offset,width)
+        let start = position(score.song,event.start,score.song.rate)
+        let end = position(score.song,event.end,score.song.rate)
+        out.push_str("<g class='event' data-start='$start' data-end='$end' data-tick='${event.start}' data-length='${event.end-event.start}' transform='translate($x 0)'>")
+        draw_event(mut out,event,line.part,line.bottom,mut altered)
+        out.push_str("</g>")
+    }
+    let edge = offset+width
+    out.push_str("<path class='stem' d='M$edge 0v-40'/>")
+    if i+1 == line.bars.len() { out.push_str("<path class='terminal' d='M${edge-5} 0v-40'/>") }
+    out.push_str("</g>")
+}
+
+fn draw_system(mut out: Vec<u8>, book: BookLayout, score: CheckedScore, start: u64, end: u64) {
+    let total = 0u64
+    for i in start..end { total += book.bars[i].width }
+    let available = if total > 980 { total } else { 980u64 }
+    let height = 42u64
+    let levels: Vec<u64> = []
+    for line in book.lines {
+        levels.push(height+line_top(line))
+        height += line_height(line)
+    }
+    out.push_str("<svg class='system' xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${available+186} $height' data-first='${start+1}' data-last='$end'>")
+    let first = levels[0]-40
+    out.push_str("<path class='stem' d='M110 $first V${levels[levels.len()-1]}'/>")
+    for j in 0..book.lines.len() { draw_lines(mut out,book.lines[j],score.staff.meter,levels[j],available+176) }
+    let offset = 176u64
+    for i in start..end {
+        let bar = book.bars[i]
+        let width = if i+1 == end { available+176-offset } else { bar.width*available/total }
+        draw_ruler(mut out,score,bar,i,offset,width)
+        for j in 0..book.lines.len() { draw_bar(mut out,score,book.lines[j],bar,i,offset,width,levels[j]) }
+        offset += width
+    }
+    out.push_str("</svg>")
+}

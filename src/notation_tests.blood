@@ -97,3 +97,17 @@ test "printed rests and unquantized notes remain explicit" {
     let svg = std.text.from_utf8_slice(out.view_of()) ?? ""
     assert svg.contains(">8t<") && svg.contains(">16t<") && svg.contains("class='ledger'")
 }
+
+test "a system retains exact time and part identity across pickup and closing bars" {
+    let checked = proof_score()?
+    let layout = book_layout(checked,"")?
+    let out: Vec<u8> = []
+    draw_system(mut out,layout,checked,0,3)
+    let text = std.text.from_utf8_slice(out.view_of()) ?? ""
+    assert text.contains("data-bar='1'") && text.contains("data-bar='3'")
+    assert text.contains("data-frame='4000'") && text.contains("data-frame='48000'")
+    assert text.contains("href='#treble'") && text.contains("href='#bass'")
+    assert text.contains(">Air</text>") && text.contains(">Low</text>")
+    assert text.contains("data-start='4000' data-end='16000'")
+    assert text.contains("120 bpm")
+}
