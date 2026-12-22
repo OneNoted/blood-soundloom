@@ -1,0 +1,47 @@
+namespace soundloom
+
+struct ChordMark {
+    symbol: ChordSymbol,
+    site: ScoreSite,
+    start: u64,
+    end: u64,
+}
+
+fn chord_row(mut result: Vec<ChordMark>, row: StaffLine, bar: u64, origin: u64, duration: u64) fails { Invalid } {
+    let tokens = mix_words(row.text.trim())
+    if tokens.len() < 2 { fail Invalid { why: "add a chord or write - for silence" } }
+    let tick = 0u64
+    let pos = 0u64
+    while pos < row.text.len() && row.text.byte(pos) != 'c' { pos += 1 }
+    pos += 6
+    for i in 1..tokens.len() {
+        while pos < row.text.len() && row.text.byte(pos) == ' ' { pos += 1 }
+        let site = ScoreSite { line: row.line, column: pos+1, bar: bar, tick: tick }
+        let fields = tokens[i].split(":")
+        if fields.len() > 2 || (fields.len() == 1 && i+1 < tokens.len()) {
+            fail Invalid { why: "use NAME:TICKS before the final chord, e.g. C:24 G7" }
+        }
+        let symbol = chord_symbol(fields[0])?
+        let length = if fields.len() == 1 { duration-tick } else { number(fields[1],1,duration)? }
+        if length == 0 || tick+length > duration { fail Invalid { why: "no room for ${tokens[i]} in $duration ticks" } }
+        if result.len() >= 65536 { fail Invalid { why: "more than 65536 chord symbols" } }
+        result.push(ChordMark { symbol: symbol, site: site, start: origin+tick, end: origin+tick+length })
+        tick += length
+        pos += tokens[i].len()
+    }
+    if tick != duration { fail Invalid { why: "add ${duration-tick} ticks or omit the last chord duration" } }
+}
+
+fn progression(rows: Vec<StaffLine>, meter: StaffMeter, count: u64) -> Vec<ChordMark> fails { Invalid } {
+    if rows.len() != count { fail Invalid { why: "write $count chords lines, one for each bar, found ${rows.len()}" } }
+    let result: Vec<ChordMark> = []
+    let origin = 0u64
+    for i in 0..rows.len() {
+        let duration = bar_ticks(meter,i,count)?
+        try { chord_row(mut result,rows[i],i+1,origin,duration)? } catch {
+            Invalid { why } => fail Invalid { why: "line ${rows[i].line} bar ${i+1}: $why" }
+        }
+        origin += duration
+    }
+    result
+}

@@ -21,3 +21,26 @@ test "all supported chords have a root, no malformed slash bass slips through" {
         assert bad
     }
 }
+
+test "a chord line ends at the measured boundary even across a pickup" {
+    let rows = [
+        StaffLine { line: 5, text: "chords -" },
+        StaffLine { line: 6, text: "  chords Gm7:24   A7/C#" },
+        StaffLine { line: 7, text: "chords Dm" }
+    ]
+    let marks = progression(rows,staff_meter("meter 6/8 pickup 12")?,3)?
+    assert marks.len() == 4 && marks[0].end == 12 && marks[1].start == 12
+    assert marks[2].start == 36 && marks[2].end == 84 && marks[2].symbol.bass == 1
+    assert marks[2].site.line == 6 && marks[2].site.column == 19 && marks[2].site.tick == 24
+    assert marks[3].end == 144
+}
+
+test "chord rhythms cannot spill, underfill or omit a non-final duration" {
+    let m = staff_meter("meter 4/4")?
+    for row in ["chords","chords C G","chords C:72 Dm:48","chords F:48","chords G:96 C","chords C:0 F","chords C:12:8"] {
+        let issue = try { progression([StaffLine { line: 6, text: row }],m,1)?; "" } catch { Invalid { why } => why }
+        assert issue.contains("line 6")
+    }
+    let issue = try { progression([],m,4)?; "" } catch { Invalid { why } => why }
+    assert issue.contains("4 chords lines")
+}
