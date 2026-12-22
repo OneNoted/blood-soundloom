@@ -1,0 +1,28 @@
+namespace soundloom
+
+fn small_layout() -> Vec<u64> fails { Invalid } {
+    let source = "clock 144 3\nsource pulse sound.wav\nsource pad chord.loom\ntrack lead 90 60 solo\ntrack glow 75 40\nplay lead pulse 0 repeat 3 1b\nplay glow pad 2000 fade 40 400\nmark Middle 1b\nride lead 0=90,50 2b=100,20"
+    let lengths: Vec<u64> = [2400, 10000]
+    pack_layout(resolve_timeline(parse_timeline(source)?, lengths)?, lengths)?
+}
+
+test "packed timelines preserve frame ranges, routing and rides" {
+    let layout = small_layout()?
+    assert valid_layout(layout.view_of())
+    assert layout[1] == 144 && layout[2] == 3 && layout[4] == 22400
+    assert layout[7] == 4 && layout[8] == 1 && layout[9] == 12400
+    assert layout[source_addr(1)] == 2400 && layout[source_addr(1) + 1] == 10000
+    assert layout[track_addr(0) + 2] == 2 && layout[track_addr(0) + 3] == 2
+    assert layout[region_addr(3) + 7] == 400 && layout[cue_addr(0)] == 10000
+    assert layout[ride_addr(0) + 5] == 20
+}
+
+test "reject forged layout dimensions, pads and invalid region boundaries" {
+    let data = small_layout()?
+    assert !valid_layout(data[0..100])
+    for offset in [0u64,1u64,2u64,3u64,4u64,5u64,6u64,7u64,8u64,9u64,source_addr(1),track_addr(0)+3,region_addr(3)+4,ride_addr(0)+5,cue_addr(0)] {
+        let changed = data
+        changed[offset] = 9000000000
+        assert !valid_layout(changed.view_of())
+    }
+}
