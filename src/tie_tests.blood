@@ -122,3 +122,47 @@ test "a tie wraps to the next system instead of crossing the margin" {
     assert text.split("class='tie'").len() == 6
     assert text.split("data-side='in'").len() == 2 && text.split("data-side='out'").len() == 2
 }
+
+test "tie edits reattack borrowed pitches with inherited velocity" {
+    let source = "tempo 110\nkey C major\nmeter 4/4\npart Air 2 C4 C6 sine 20\n| C4+?D#4:96!58\n| ?D#4+C4:24 G4:72"
+    let tied = adjust_staff(source,6,3,63,"tie","")?
+    assert tied.ends_with("| ~:24 G4:72")
+    assert check_staff(tied)?.song.notes == 3
+    let detached = adjust_staff(tied,6,3,60,"detach","")?
+    assert detached.ends_with("| C4+?D#4:24!58 G4:72")
+    assert check_staff(detached)?.song.notes == 5
+    let wrong = try { adjust_staff(tied,6,8,67,"tie","")?; false } catch { Invalid { .. } => true }
+    assert wrong
+}
+
+test "a tied split preserves the attack and its original note length" {
+    let source = "tempo 110\nkey C major\nmeter 4/4\npart Air mono C4 C6 sine 20\n| C4:96!67"
+    let text = adjust_staff(source,5,3,60,"divide","60")?
+    assert text.ends_with("C4:60!67 ~:36")
+    let next = adjust_staff(text,5,12,60,"divide","12")?
+    assert next.ends_with("C4:60!67 ~:12 ~:24")
+    let v = check_staff(next)?.song.tracks[0].voice
+    assert v.notes.len() == 1 && v.notes[0].end == 96 && v.notes[0].velocity == 67
+}
+
+test "ties cannot silently replace mismatched notes or rests" {
+    let source = "tempo 110\nkey C major\nmeter 4/4\npart Air mono C4 C6 sine 20\n| C4 - C4 G4"
+    for column in [3u64,8u64,11u64] {
+        let failed = try { adjust_staff(source,5,column,if column == 11 { 67u64 } else { 60u64 },"tie","")?; false } catch { Invalid { .. } => true }
+        assert failed
+    }
+}
+
+test "written repeated pitches advertise tie edits while continuations advertise detaching" {
+    let source = "tempo 110\nkey C major\nmeter 4/4\npart Air mono C4 C6 sine 20\n| C4 C4 ~ G4"
+    let bytes = sheet_html(check_staff(source)?,"Air","")?
+    let text = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+    assert text.split("data-connect='1'").len() == 2
+}
+
+test "expanded patterns retain very long notes as tied values" {
+    let source = "tempo 110\nkey C major\nmeter 12/1\npattern held C4:960!78 ~:192\npart Air mono C4 C6 sine 20\n| @held"
+    let text = adjust_staff(source,6,3,60,"unfold","")?
+    assert text.ends_with("| C4:960!78 ~:192")
+    assert check_staff(text)?.song.notes == 1
+}

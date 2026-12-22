@@ -61,10 +61,11 @@ fn draw_bar(mut out: Vec<u8>, score: CheckedScore, line: NotationLine, bar: Meas
             let side = if event.end == bar.end && next == 0 { "out" } else { "full" }
             draw_ties(mut out,event,line.bottom,x+7,to,side)
         }
+        let connect = if j > 0 && !event.tie_in && same_attack(line.events[j-1],event) { 1u64 } else { 0u64 }
         let held = if event.tie_in { 1u64 } else { 0u64 }
         let start = position(score.song,event.start,score.song.rate)
         let end = position(score.song,event.end,score.song.rate)
-        out.push_str("<g class='event' data-start='$start' data-end='$end' data-held='$held' data-rest-line='${event.rest_line}' data-rest-column='${event.rest_column}' data-tick='${event.start}' data-length='${event.end-event.start}' transform='translate($x 0)'>")
+        out.push_str("<g class='event' data-start='$start' data-end='$end' data-held='$held' data-connect='$connect' data-rest-line='${event.rest_line}' data-rest-column='${event.rest_column}' data-tick='${event.start}' data-length='${event.end-event.start}' transform='translate($x 0)'>")
         draw_grouped_event(mut out,event,line.part,line.bottom,mut altered,beam)
         out.push_str("</g>")
     }

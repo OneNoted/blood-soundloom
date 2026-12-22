@@ -8,7 +8,7 @@ fn unfold_token(token: str, staff: StaffDraft) -> str fails { Invalid } {
     let cursor = 0u64
     while i < voice.notes.len() {
         let note = voice.notes[i]
-        if note.end-note.start > 960 { fail Invalid { why: "cannot spell a held note longer than 960 ticks" } }
+        let length = if note.end-note.start > 960 { 960u64 } else { note.end-note.start }
         rest_text(mut out,note.start-cursor)
         out.push(32u8)
         let first = i
@@ -19,8 +19,9 @@ fn unfold_token(token: str, staff: StaffDraft) -> str fails { Invalid } {
             out.push_str(scale_spelling(staff.k,item.key))
             i += 1
         }
-        out.push_str(":${note.end-note.start}")
+        out.push_str(":$length")
         if note.velocity != 100 { out.push_str("!${note.velocity}") }
+        hold_text(mut out,note.end-note.start-length)
         cursor = note.end
     }
     rest_text(mut out,voice.ticks-cursor)
@@ -64,6 +65,8 @@ fn adjust_staff(source: str, line: u64, column: u64, key: u64, action: str, valu
     let target = written_token(source,line,column)?
     let new = if action == "unfold" {
         unfold_token(target.text,staff)?
+    } else if target.text.starts_with("~") || action == "tie" || action == "detach" || action == "divide" {
+        edit_hold(check_staff(source)?,line,column,key,action,value,target.text)?
     } else {
         revise_event(target.text,key,staff.k,action,value)?
     }
