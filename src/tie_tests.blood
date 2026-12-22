@@ -1,0 +1,22 @@
+namespace soundloom
+
+test "a tie extends an entire chord even across several bars" {
+    let v = sequence("C4+E4:72!54 | ~:96 | ~:12 G4:12")?
+    assert v.notes.len() == 3 && v.ticks == 192
+    assert v.notes[0].end == 180 && v.notes[1].end == 180
+    assert v.notes[1].velocity == 54 && v.notes[2].start == 180
+}
+
+test "ties repeat as part of a phrase and support a released pattern ending" {
+    let v = sequence("C4:12 ~ x2")?
+    assert v.notes.len() == 2 && v.notes[1].start == 36 && v.notes[1].end == 72
+    let song = parse("tempo 120\npattern echo G4:12 -:12 C5:24\nsine 20 @echo ~:48")?
+    assert song.notes == 2 && song.tracks[0].voice.notes[1].end == 96
+}
+
+test "a continuation must follow a sounding note and carry only duration" {
+    for s in ["~:12","C4 - ~","C4 ~C4","C4 ~:24!40","C4 ~:0","C4 ~:961","C4 x2 ~:24"] {
+        let bad = try { sequence(s)?; false } catch { Invalid { .. } => true }
+        assert bad
+    }
+}

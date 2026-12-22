@@ -45,6 +45,10 @@ fn expand(line: str, patterns: Vec<Pattern>) -> Voice fails { Invalid } {
     let origin = 0u64
     for token in line.split(" ") {
         if token == "" || token == "|" { continue }
+        if token.starts_with("~") {
+            continue_voice(mut v,first,continuation_ticks(token)?)?
+            continue
+        }
         if token.starts_with("@") {
             let ref = token[1..token.len()].split("^")
             if ref.len() > 2 { fail Invalid { why: "bad interval in $token" } }
