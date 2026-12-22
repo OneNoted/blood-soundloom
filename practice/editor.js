@@ -66,7 +66,24 @@ function inspectNote(node) {
   $("pitch").value = data.name||""
   $("duration").value = event.length
   $("velocity").value = data.velocity||100
-  $("where").textContent = (data.name||"Rest")+" · L"+line+" / "+column
+  const held = event.held==="1"
+  for (const button of all($("selection"),"[data-edit]")) {
+    const action = button.dataset.edit
+    button.hidden = (action==="tie" && event.connect!=="1") || (action==="detach" && !held)
+      || (action==="divide" && !data.key) || (held && !["divide","duration","detach"].includes(action))
+      || (!data.key && !["duration","split","pitch","add"].includes(action))
+  }
+  $("locateAttack").hidden = !held
+  $("locateAttack").onclick = ()=>{
+    const target = all($("paper"),".note").find(n=>n.dataset.part===data.part && n.dataset.note===data.note)
+    if (target) {
+      target.scrollIntoView({block:"center",inline:"center"})
+      chooseNote(target)
+    }
+  }
+  $("velocity").closest(".inline").hidden = held || !data.key
+  $("pitch").closest(".inline").hidden = held
+  $("where").textContent = (held?"Held ":"")+(data.name||"Rest")+" · L"+line+" / "+column
   $("selectionHint").hidden = true
   $("selection").hidden = data.pattern==="1"
   $("unfold").hidden = data.pattern!=="1"

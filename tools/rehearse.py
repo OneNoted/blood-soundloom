@@ -21,7 +21,7 @@ EXAMPLES = {
     "Exercise · Pitch and meter": "unrehearsed.staff",
     "Exercise · Voice leading": "open-fifths.staff",
 }
-ACTIONS = {"pitch","add","remove","shift","borrow","split","velocity","duration","rest","unfold","fill"}
+ACTIONS = {"pitch","add","remove","shift","borrow","split","velocity","duration","rest","unfold","fill","divide","tie","detach"}
 
 
 def read_score(path):

@@ -8,6 +8,7 @@
 #editor select { min-width:0; flex:1 }
 #editor input { background:white; border:1px solid var(--line); color:inherit; font:13px monospace; width:68px; cursor:text }
 #editor .inline { display:flex; gap:5px; margin-top:7px; align-items:center }
+#editor [hidden],#editor .inline[hidden] { display:none }
 #editor .inline button { flex:auto }
 #editor .inline label { font-size:12px }
 .upload { cursor:pointer; border:1px solid var(--line) }
