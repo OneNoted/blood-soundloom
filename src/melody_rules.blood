@@ -59,7 +59,7 @@ fn apply_rule(score: CheckedScore, fields: Vec<str>, line: u64, mut report: Staf
         check_cadence(score,fields,line,mut report)?
         return
     }
-    if fields[1] == "spacing" || fields[1] == "parallels" || fields[1] == "consonance" {
+    if fields[1] == "spacing" || fields[1] == "parallels" || fields[1] == "consonance" || fields[1] == "dissonance" {
         check_duet(score,fields,line,mut report)?
         return
     }

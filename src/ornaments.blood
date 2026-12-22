@@ -1,0 +1,38 @@
+namespace soundloom
+
+fn step_figure(a: u64, b: u64, c: u64) -> str {
+    let approach = b.to_i64() - a.to_i64()
+    let departure = c.to_i64() - b.to_i64()
+    if approach == 0 || departure == 0 || approach.abs() > 2 || departure.abs() > 2 { return "unclassified" }
+    if a == c { return "neighbor" }
+    if (approach < 0) == (departure < 0) { return "passing" }
+    "unclassified"
+}
+
+fn resolves_down(held: u64, next: u64) -> bool {
+    next < held && held-next <= 2
+}
+
+fn figure(pairs: Vec<PairWindow>, i: u64) -> str {
+    let b = pairs[i]
+    if consonant_pair(b) { return "consonant" }
+    if i == 0 || i+1 == pairs.len() { return "unclassified" }
+    let a = pairs[i-1]
+    let c = pairs[i+1]
+    if a.end != b.start || b.end != c.start || !consonant_pair(a) || !consonant_pair(c) { return "unclassified" }
+    if a.lower == b.lower && b.lower == c.lower { return step_figure(a.high,b.high,c.high) }
+    if a.upper == b.upper && b.upper == c.upper { return step_figure(a.low,b.low,c.low) }
+    if a.upper == b.upper && b.lower == c.lower && resolves_down(b.high,c.high) { return "suspension" }
+    if a.lower == b.lower && b.upper == c.upper && resolves_down(b.low,c.low) { return "suspension" }
+    "unclassified"
+}
+
+fn dissonance_issue(pairs: Vec<PairWindow>, i: u64, step: u64, meter: StaffMeter) -> str {
+    let pair = pairs[i]
+    let shape = figure(pairs,i)
+    if shape == "consonant" { return "" }
+    let at = first_accent(pair.start,step,meter.pickup)
+    if shape == "suspension" && at == pair.start && pair.end <= at+step { return "" }
+    if (shape == "passing" || shape == "neighbor") && at >= pair.end { return "" }
+    "unresolved ${interval_class(pair)} at tick ${pair.start}, use a weak passing or neighbor tone or prepare a suspension and resolve down by step"
+}

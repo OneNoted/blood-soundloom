@@ -245,3 +245,23 @@ test "a cadence cannot be inferred from silence at the specified boundary" {
     let bad = try { check_staff(source)?; "" } catch { Invalid { why } => why }
     assert bad.contains("bar 2") && bad.contains("sustain")
 }
+
+test "identify passing, neighbor and suspension by adjacent held-note windows" {
+    let high = sequence("E4:12 F4:12 G4:24 E4:12 F4:12 E4:24 F4:36 E4:12")?
+    let low = sequence("C3:48 C3:48 D3 C3")?
+    let pairs = pair_windows(high,low)
+    assert figure(pairs,1) == "passing" && figure(pairs,4) == "neighbor"
+    assert figure(pairs,7) == "suspension"
+    let repeated = pair_windows(sequence("F4 F4:12 E4:12")?,sequence("D3 C3")?)
+    assert figure(repeated,1) == "unclassified"
+    let lowPass = pair_windows(sequence("C5:48")?,sequence("C3:12 D3:12 E3")?)
+    assert figure(lowPass,1) == "passing"
+}
+
+test "weak passing tones and prepared suspensions satisfy a dissonance rule" {
+    let prefix = "tempo 110\nkey C major\nmeter 2/4\nrule dissonance Air Low 24\npart Air mono C3 G6 sine 30\n"
+    let low = "part Low mono G2 D5 bell 15\n| C3:48\n| D3 C3"
+    assert check_staff("${prefix}| E4:12 F4:12 G4\n| F4:36 E4:12\n$low")?.song.ticks == 96
+    let bad = try { check_staff("${prefix}| E4:12 F4:24 G4:12\n| F4 F4:12 E4:12\n$low")?; "" } catch { Invalid { why } => why }
+    assert bad.contains("2 staff violations") && bad.contains("weak") && bad.contains("suspension")
+}
