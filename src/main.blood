@@ -69,6 +69,10 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         save(last,motion_table(read_checked(name)?,arg,next)?)?
         return 0u8
     }
+    if cmd == "sheet" && name != "" && arg != "" && std.sys.Env.arg(4) is std.Option.None {
+        save(arg,sheet_html(read_checked(name)?,sheet_name(name),next)?)?
+        return 0u8
+    }
     if cmd == "response" && arg != "" && std.sys.Env.arg(4) is std.Option.None {
         let rec = recording(name)?
         show_response(load_recipe(rec, arg)?, rec.pcm.rate, next)?
@@ -193,6 +197,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         return 0u8
     }
     std.sys.Stdio.eprintln("usage: soundloom COMMAND ...")
+    std.sys.Stdio.eprintln("  sheet SCORE.staff OUTPUT.html [PART]")
     std.sys.Stdio.eprintln("  voice TEMPLATE.choir OUTPUT.staff")
     std.sys.Stdio.eprintln("  chart SCORE.staff OUTPUT.csv")
     std.sys.Stdio.eprintln("  motion SCORE.staff UPPER LOWER OUTPUT.csv")

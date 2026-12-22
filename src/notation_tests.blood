@@ -111,3 +111,14 @@ test "a system retains exact time and part identity across pickup and closing ba
     assert text.contains("data-start='4000' data-end='16000'")
     assert text.contains("120 bpm")
 }
+
+test "the printable score is self contained and escapes its title" {
+    let checked = proof_score()?
+    let bytes = sheet_html(checked,"<study> & friends","Low")?
+    let page = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+    assert page.contains("&lt;study&gt; &amp; friends")
+    assert !page.contains("<study>") && !page.contains("<script")
+    assert page.contains("@media print") && page.contains("D minor") && page.contains("3/4")
+    assert page.contains("data-rate='16000'") && page.contains(">Low</text>") && !page.contains(">Air</text>")
+    assert sheet_name("examples/staff/copper-steps.staff") == "copper steps"
+}
