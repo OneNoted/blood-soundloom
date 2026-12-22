@@ -62,3 +62,5 @@ mise run run -- render examples/staff/sunroom.staff sunroom.wav
 ```
 
 Chart CSV includes the original symbol, bass and tones using sharp names, written location, absolute ticks and exact sample frame positions. Endpoints are exclusive. The MIDI conductor carries chord symbols as markers alongside tempo events, with the written time signature at tick zero. The pickup occupies the beginning of the file. The track names come from the staff parts. Export MIDI directly from the staff to retain this metadata. Compiling to an ordinary score removes the chart and checking rules.
+
+Use the [four-part voicing command](voicing.md) to turn a chord chart and any fixed pitches into complete editable staff parts.

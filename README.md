@@ -21,6 +21,8 @@ Try [Copper Steps](examples/staff/copper-steps.staff), a four-part dance in D mi
 
 [Sunroom](examples/staff/sunroom.staff) assigns a checked [chord progression](docs/harmony.md) to its bass and keys. Export a rehearsal chart with `mise run run -- chart examples/staff/sunroom.staff changes.csv`.
 
+Try [four-part voicing](docs/voicing.md) with `mise run run -- voice examples/staff/cloister.choir cloister.staff`. Edit the resulting parts or render them directly.
+
 ```sh
 mise run run -- check examples/staff/copper-steps.staff
 mise run run -- render examples/staff/copper-steps.staff steps.wav
