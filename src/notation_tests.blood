@@ -122,3 +122,18 @@ test "the printable score is self contained and escapes its title" {
     assert page.contains("data-rate='16000'") && page.contains(">Low</text>") && !page.contains(">Air</text>")
     assert sheet_name("examples/staff/copper-steps.staff") == "copper steps"
 }
+
+test "beam groups observe simple beats, compound pulses and rests" {
+    let checked = check_staff("tempo 120\nkey C major\nmeter 6/8\npart Air mono C4 C6 sine 20\n| C4:12 D4:12 E4:12 F4:12 G4:12 A4:12\n| C5:12 -:12 G4:12 E4:12 F4:12 G4:12")?
+    let line = notation_line(checked,0)?
+    let m = checked.staff.meter
+    let a = beam_group(line,0,0,m)
+    assert a.limit == 3 && a.flags == 1 && !a.down
+    assert beam_group(line,0,3,m).limit == 6
+    assert beam_group(line,1,6,m).flags == 0
+    assert beam_group(line,1,8,m).flags == 0
+    assert beam_group(line,0,0,staff_meter("meter 3/4")?).limit == 2
+    let bytes = sheet_html(checked,"groups","")?
+    let text = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+    assert text.split("class='beam'").len() == 4
+}

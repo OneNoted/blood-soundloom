@@ -60,6 +60,10 @@ fn draw_stem(mut out: Vec<u8>, chord: PlacedChord, duration: PrintedDuration) {
 }
 
 fn draw_event(mut out: Vec<u8>, event: PrintedEvent, rank: u64, bottom: i64, mut altered: [bool]) {
+    draw_grouped_event(mut out,event,rank,bottom,mut altered,BeamGroup { limit: 0 })
+}
+
+fn draw_grouped_event(mut out: Vec<u8>, event: PrintedEvent, rank: u64, bottom: i64, mut altered: [bool], beam: BeamGroup) {
     let duration = printed_duration(event.end-event.start)
     if event.pitches.len() == 0 { draw_rest(mut out,duration); return }
     let chord = position_chord(event,bottom,mut altered)
@@ -72,6 +76,11 @@ fn draw_event(mut out: Vec<u8>, event: PrintedEvent, rank: u64, bottom: i64, mut
             y += step
         }
         draw_head(mut out,head,event.pitches[i],rank,duration)
+    }
+    if beam.flags > 0 {
+        chord.down = beam.down
+        chord.stem_end = beam.y
+        duration.flags = 0
     }
     draw_stem(mut out,chord,duration)
     let y = chord.heads[0].y

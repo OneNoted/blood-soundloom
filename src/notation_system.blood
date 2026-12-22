@@ -41,15 +41,24 @@ fn draw_ruler(mut out: Vec<u8>, score: CheckedScore, bar: MeasureLayout, i: u64,
 fn draw_bar(mut out: Vec<u8>, score: CheckedScore, line: NotationLine, bar: MeasureLayout, i: u64, offset: u64, width: u64, y: u64) {
     let altered: [bool;56] = [false;56]
     let cursor = 0u64
+    let beam = BeamGroup { limit: 0 }
     out.push_str("<g class='music' data-part='${line.part}' data-bar='${i+1}' transform='translate(0 $y)'>")
     for j in line.bars[i].first..line.bars[i].limit {
         let event = line.events[j]
         while bar.columns[cursor].tick < event.start { cursor += 1 }
         let x = column_x(bar,bar.columns[cursor],offset,width)
+        if j >= beam.limit {
+            beam = beam_group(line,i,j,score.staff.meter)
+            if beam.flags > 0 {
+                let k = cursor
+                while bar.columns[k].tick < line.events[beam.limit-1].start { k += 1 }
+                draw_beam(mut out,beam,x,column_x(bar,bar.columns[k],offset,width))
+            }
+        }
         let start = position(score.song,event.start,score.song.rate)
         let end = position(score.song,event.end,score.song.rate)
         out.push_str("<g class='event' data-start='$start' data-end='$end' data-tick='${event.start}' data-length='${event.end-event.start}' transform='translate($x 0)'>")
-        draw_event(mut out,event,line.part,line.bottom,mut altered)
+        draw_grouped_event(mut out,event,line.part,line.bottom,mut altered,beam)
         out.push_str("</g>")
     }
     let edge = offset+width

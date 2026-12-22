@@ -1,0 +1,48 @@
+namespace soundloom
+
+copy struct BeamGroup {
+    limit: u64,
+    flags: u64 = 0,
+    down: bool = false,
+    y: i64 = 0,
+}
+
+fn beam_group(line: NotationLine, bar: u64, index: u64, meter: StaffMeter) -> BeamGroup {
+    let event = line.events[index]
+    let span = line.bars[bar]
+    let single = BeamGroup { limit: index+1 }
+    let duration = printed_duration(event.end-event.start)
+    if event.pitches.len() != 1 || duration.flags == 0 { return single }
+    let beat = 96/meter.unit
+    if meter.unit >= 8 && meter.beats >= 6 && meter.beats%3 == 0 { beat *= 3 }
+    let phase = if bar == 0 && meter.pickup != 0 { meter.ticks-meter.pickup } else { 0u64 }
+    let stop = event.start+beat-(event.start-span.start+phase)%beat
+    let low = 100i64
+    let high = -100i64
+    let i = index
+    while i < span.limit {
+        let next = line.events[i]
+        if next.pitches.len() != 1 || next.end > stop || next.end-next.start != duration.ticks { break }
+        let y = (line.bottom-next.pitches[0].degree)*5
+        if y < low { low = y }
+        if y > high { high = y }
+        i += 1
+    }
+    if i < index+2 { return single }
+    let down = low+high <= -40
+    let length = 30+duration.flags.to_i64()*3
+    let y = if down { high+length } else { low-length }
+    if down && y < -20 { y = -20 }
+    if !down && y > -20 { y = -20 }
+    BeamGroup { limit: i, flags: duration.flags, down: down, y: y }
+}
+
+fn draw_beam(mut out: Vec<u8>, group: BeamGroup, start: u64, end: u64) {
+    let sign = if group.down { -1i64 } else { 1i64 }
+    let a = start.to_i64()+5*sign
+    let b = end.to_i64()+5*sign
+    for i in 0..group.flags {
+        let y = group.y+sign*i.to_i64()*7
+        out.push_str("<path class='beam' d='M$a $y H$b' fill='none' stroke='currentColor' stroke-width='4.4' stroke-linecap='square'/>")
+    }
+}
