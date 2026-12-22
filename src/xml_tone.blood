@@ -1,0 +1,91 @@
+namespace soundloom
+
+copy struct XmlTone {
+    key: u64 = 0,
+    duration: u64,
+    velocity: u64 = 100,
+    chord: bool = false,
+    start: bool = false,
+    stop: bool = false,
+}
+
+fn xml_ticks(units: str, divisions: u64) -> u64 fails { Invalid } {
+    if divisions == 0 { fail Invalid { why: "set divisions before writing notes" } }
+    let count = number(units,0,1000000000)?
+    if count*24%divisions != 0 { fail Invalid { why: "$units at $divisions divisions is off the 24-tick grid" } }
+    count*24/divisions
+}
+
+fn xml_decimal(text: str) -> i64 fails { Invalid } {
+    let negative = text.starts_with("-")
+    let at = if negative || text.starts_with("+") { 1u64 } else { 0u64 }
+    let pieces = text[at..text.len()].split(".")
+    if pieces.len() > 2 { fail Invalid { why: "expected a decimal, got $text" } }
+    let value = 1000*number(pieces[0],0,1000000)?.to_i64()
+    if pieces.len() == 2 {
+        let fraction = pieces[1]
+        if fraction.len() == 0 || fraction.len() > 10 { fail Invalid { why: "invalid decimal $text" } }
+        let unit = 100i64
+        for i in 0..fraction.len() {
+            let digit = fraction.byte(i)
+            if digit < '0' || digit > '9' { fail Invalid { why: "invalid decimal $text" } }
+            value += unit*(digit.to_i64()-48)
+            unit /= 10
+        }
+    }
+    if negative { -value } else { value }
+}
+
+fn xml_key(doc: Vec<XmlNode>, node: u64) -> u64 fails { Invalid } {
+    let step = content(doc,node,"step")
+    let octave = content(doc,node,"octave")
+    if step.len() != 1 || octave.len() != 1 || pitch("$step$octave") == 0 {
+        fail Invalid { why: "expected pitch between C0 and B7" }
+    }
+    let n = pitch("$step$octave").to_i64()
+    let alter = content(doc,node,"alter")
+    if alter != "" {
+        let delta = xml_decimal(alter)?
+        if alter.contains(".") {
+            let digits = alter.split(".")[1]
+            for i in 0..digits.len() {
+                if digits.byte(i) != 48 { fail Invalid { why: "expected a whole semitone alteration" } }
+            }
+        }
+        if delta%1000 != 0 || delta < -2000 || delta > 2000 { fail Invalid { why: "expected a whole semitone alteration" } }
+        n += delta/1000
+    }
+    if n < 12 || n > 107 { fail Invalid { why: "pitch outside C0 to B7" } }
+    n.to_u64()
+}
+
+fn xml_tone(doc: Vec<XmlNode>, node: u64, divisions: u64) -> XmlTone fails { Invalid } {
+    if child(doc,node,"grace") != 0 || child(doc,node,"cue") != 0 { fail Invalid { why: "write out grace and cue notes first" } }
+    if children(doc,node,"duration").len() != 1 { fail Invalid { why: "expected one duration per note" } }
+    let duration = xml_ticks(content(doc,node,"duration"),divisions)?
+    if duration == 0 || duration > 3072 { fail Invalid { why: "note outside one to 3072 ticks" } }
+    let tone = XmlTone { duration: duration, chord: child(doc,node,"chord") != 0 }
+    let dynamics = attribute(doc[node],"dynamics")
+    if dynamics != "" {
+        let n = xml_decimal(dynamics)?
+        if n <= 0 { fail Invalid { why: "expected positive note dynamics" } }
+        tone.velocity = if n > 100000 { 100u64 } else if n < 1000 { 1u64 } else { ((n+500)/1000).to_u64() }
+    }
+    let ties = children(doc,node,"tie")
+    let marks = child(doc,node,"notations")
+    if ties.len() == 0 && marks != 0 { ties = children(doc,marks,"tied") }
+    for tie in ties {
+        let kind = attribute(doc[tie],"type")
+        if kind == "start" || kind == "continue" { tone.start = true }
+        if kind == "stop" || kind == "continue" { tone.stop = true }
+        if !["start","stop","continue"].contains(kind) { fail Invalid { why: "unknown tie type" } }
+    }
+    let key = child(doc,node,"pitch")
+    if child(doc,node,"rest") != 0 {
+        if key != 0 || tone.chord || tone.stop || tone.start { fail Invalid { why: "a rest cannot carry pitches, chords or ties" } }
+    } else {
+        if key == 0 { fail Invalid { why: "use pitched notes or explicit rests" } }
+        tone.key = xml_key(doc,key)?
+    }
+    tone
+}

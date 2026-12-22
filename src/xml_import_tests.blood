@@ -23,3 +23,25 @@ test "MusicXML input rejects truncation, duplicate attributes and internal decla
     let failed = try { read_partwise(deep)?; false } catch { Invalid { why } => why.contains("depth") }
     assert failed
 }
+
+fn import_test_note(body: str, divisions: u64) -> XmlTone fails { Invalid } {
+    let doc = read_partwise("<score-partwise><note dynamics='82.4'>$body</note></score-partwise>")?
+    xml_tone(doc,1,divisions)?
+}
+
+test "MusicXML tones use sounding duration and exact divisions" {
+    let tone = import_test_note("<chord/><pitch><step>D</step><alter>-1</alter><octave>4</octave></pitch><duration>160</duration><tie type='start'/><type>eighth</type>",480)?
+    assert tone.key == 61 && tone.duration == 8 && tone.velocity == 82
+    assert tone.chord && tone.start && !tone.stop
+    let rest = import_test_note("<rest/><duration>2</duration>",4)?
+    assert rest.key == 0 && rest.duration == 12
+    let tone2 = import_test_note("<pitch><step>F</step><alter>2.0</alter><octave>3</octave></pitch><duration>12</duration><notations><tied type='stop'/></notations>",12)?
+    assert tone2.key == 55 && tone2.stop
+}
+
+test "MusicXML import rejects notes that need approximation or a percussion part" {
+    for s in ["<rest/><duration>1</duration>","<grace/><duration>4</duration>","<unpitched/><duration>4</duration>","<pitch><step>A</step><alter>0.0001</alter><octave>3</octave></pitch><duration>4</duration>","<rest/><chord/><duration>4</duration>","<rest/><duration>4</duration><tie type='stop'/>","<rest/><duration>4</duration><duration>4</duration>"] {
+        let failed = try { import_test_note(s,16)?; false } catch { Invalid { .. } => true }
+        assert failed
+    }
+}
