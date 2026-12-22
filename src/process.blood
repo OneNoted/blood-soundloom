@@ -1,0 +1,72 @@
+namespace soundloom
+
+copy struct StageMemory {
+    filter: StereoDelay = StereoDelay {},
+    detector: Detector = Detector {},
+}
+
+copy struct LevelStats {
+    peak: f64 = 0.0,
+    energy: f64 = 0.0,
+    count: u64 = 0,
+}
+
+struct ChainState {
+    memory: Vec<StageMemory> = [],
+    levels: LevelStats = LevelStats {},
+    frames: u64 = 0,
+}
+
+fn start_chain(recipe: Recipe) -> ChainState {
+    let state = ChainState {}
+    for i in 0..recipe.stages.len() { state.memory.push(StageMemory {}) }
+    state
+}
+
+fn combined_rms(stats: LevelStats) -> f64 {
+    if stats.count == 0 { return 0.0 }
+    (stats.energy / stats.count.to_f64()).sqrt()
+}
+
+fn normal_gain(target: Target, levels: LevelStats) -> f64 {
+    if target.peak == 0.0 || levels.peak <= 0.0 { return 1.0 }
+    let gain = target.peak / levels.peak
+    if target.rms > 0.0 {
+        let scale = target.rms / combined_rms(levels)
+        if scale < gain { return scale }
+    }
+    gain
+}
+
+fn measure_block(mut stats: LevelStats, block: [f64]) {
+    for v in block {
+        if v.abs() > stats.peak { stats.peak = v.abs() }
+        stats.energy += v * v
+    }
+    stats.count += block.len()
+}
+
+fn run_chain(recipe: Recipe, mut state: ChainState, mut samples: [f64], channels: u64, total: u64) {
+    for i in 0..recipe.stages.len() {
+        let memory = state.memory[i]
+        match recipe.stages[i] {
+            Processor.Level { gain } => apply_gain(mut samples, gain),
+            Processor.Envelope { fade } => apply_fade(mut samples, channels, state.frames, total, fade),
+            Processor.Spread { factor } => apply_width(mut samples, factor),
+            Processor.Filter { section } => apply_filter(mut samples, channels, section, mut memory.filter),
+            Processor.Dynamic { curve } => apply_dynamics(mut samples, channels, curve, mut memory.detector),
+        }
+        state.memory[i] = memory
+    }
+    measure_block(mut state.levels, samples)
+    state.frames += samples.len() / channels
+}
+
+fn float_block(bytes: Vec<u8>, pcm: Pcm) -> Vec<f64> {
+    let out: Vec<f64> = []
+    let width = pcm.bits / 8
+    for i in 0..(bytes.len() / width) {
+        out.push(decode_pcm(bytes, i * width, pcm.bits).to_f64() / 2147483648.0)
+    }
+    out
+}
