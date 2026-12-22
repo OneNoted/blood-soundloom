@@ -14,14 +14,16 @@ When a note comes from a pattern, choose Expand this pattern call first. The oth
 
 ## Work through a rehearsal problem
 
-Select **Exercise · Pitch and meter**. The latest playable page dims while a draft has errors. The source remains available. Choose the diagnostic text to jump to the problem. The checker updates after typing pauses or when you press Check.
+Select **Exercise · Pitch and meter**. The latest playable page dims while a draft has structural errors. The source remains available. Choose the diagnostic text to jump to the problem. The checker updates after typing pauses or when you press Check.
 
 1. Choose **Allow C#5** to borrow the leading tone in the reed line.
 2. Fill the missing ticks with a rest.
 3. Remove the extra chord member from the monophonic part.
 4. Choose **Use C2** to bring the low note inside the declared bass range.
 
-The checked page returns. Try changing the bass to Bb2 instead and compare the two versions. For a second challenge, **Exercise · Voice leading** has parallel fifths and an unfinished cadence. Work directly in the text. The [counterpoint guide](counterpoint.md) gives one possible solution.
+The checked page returns. Try changing the bass to Bb2 instead and compare the two versions. For a second challenge, **Exercise · Voice leading** has parallel fifths and an unfinished cadence. Try the marked bars in the player, then edit the text or compare the proposed pitches. The [counterpoint guide](counterpoint.md) gives one possible solution.
+
+If the bars, parts and pitches are playable, you can rehearse a draft that fails musical rules. **Hear** plays the bars around an issue. **Find repairs** offers up to three pitch changes. **Try** plays one without editing. Choose **Apply** to commit it to your score. A new review renumbers any remaining issues. The [Lantern Waltz workshop](workshop.md) demonstrates using this with a four-part score.
 
 ## Keep the music
 

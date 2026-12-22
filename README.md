@@ -13,6 +13,12 @@ mise run test
 mise run run -- --help
 ```
 
+## Hear a repair
+
+Run `mise run rehearse` and choose **Workshop · Lantern Waltz**. Listen to the draft, compare alternatives and work through five musical problems in three edits. The [workshop guide](docs/workshop.md) includes the command-line route and the checked score.
+
+Run `mise run lantern` to create `build/lantern-waltz.zip` with an offline player, the recording, printable parts, MIDI, MusicXML, both scores and the workshop. The kit builder uses Chromium to print the PDFs. Run `mise run test-workshop` to check every suggested pitch against the source.
+
 ## Rehearsal editor
 
 Run `mise run rehearse`, then open the local address it prints. Click a printed note to hear or edit it. Try **Exercise · Pitch and meter** to repair a draft, or choose **Cloister template** and press **Voice** to arrange a choir. The [editor guide](docs/rehearsal.md) covers local processing, saving work and exporting a portable player.
