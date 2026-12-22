@@ -1,0 +1,65 @@
+namespace soundloom
+
+struct VoicedStaff {
+    bytes: Vec<u8>,
+    changes: u64,
+    cost: u64,
+    links: u64,
+}
+
+fn write_voiced_row(mut out: Vec<u8>, plan: VoicePlan, result: VoiceSolution, rank: u64, k: Scale, mut cursor: u64) {
+    let bar = plan.chart[cursor].site.bar
+    out.push(124u8)
+    while cursor < plan.chart.len() && plan.chart[cursor].site.bar == bar {
+        let mark = plan.chart[cursor]
+        let note = result.path[cursor].keys[rank]
+        let name = if note == 0 { "-" } else { pitch_name(note) }
+        let permission = if note != 0 && !in_key(k,note) { "?" } else { "" }
+        out.push_str(" $permission$name:${mark.end-mark.start}")
+        cursor += 1
+    }
+}
+
+fn materialize(text: str, staff: StaffDraft, plan: VoicePlan, result: VoiceSolution) -> Vec<u8> {
+    let lines = text.split("\n")
+    let ranks = Vec.filled(lines.len(),4u64)
+    let cursors: [u64;4] = [0;4]
+    for i in 0..4 {
+        for row in staff.parts[plan.rows[i]].bars { ranks[row.line-1] = i }
+    }
+    let out: Vec<u8> = []
+    for i in 0..lines.len() {
+        if i > 0 { out.push(10u8) }
+        let rank = ranks[i]
+        if rank == 4 { out.push_str(lines[i]); continue }
+        let cursor = cursors[rank]
+        write_voiced_row(mut out,plan,result,rank,staff.k,mut cursor)
+        if staff.parts[plan.rows[rank]].bars.len() == 1 {
+            while cursor < plan.chart.len() {
+                out.push(10u8)
+                write_voiced_row(mut out,plan,result,rank,staff.k,mut cursor)
+            }
+        }
+        cursors[rank] = cursor
+    }
+    out
+}
+
+fn voice_source(text: str) -> VoicedStaff fails { Invalid } {
+    let staff = read_staff(text)?
+    let plan = voice_plan(staff)?
+    let solution = solve_voices(plan,search_limits(staff,plan)?,staff.k)?
+    let bytes = materialize(text,staff,plan,solution)
+    let realized = std.text.from_utf8_slice(bytes.view_of()) ?? fail Invalid { why: "invalid staff text" }
+    try { check_staff(realized)? } catch {
+        Invalid { why } => fail Invalid { why: "realized staff failed its final check: $why" }
+    }
+    VoicedStaff { bytes: bytes, changes: plan.chart.len(), cost: solution.cost, links: solution.links }
+}
+
+fn voice_file(path: str, output: str) needs { std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError, std.Malformed } {
+    if std.sys.Fs.stat(path)?.len > 1048576 { fail Invalid { why: "template exceeds 1 MiB" } }
+    let result = voice_source(std.sys.Fs.read_text(path)?)?
+    save(output,result.bytes)?
+    std.sys.Stdio.println("voiced ${result.changes} changes, cost ${result.cost}, ${result.links} candidate links")
+}

@@ -129,3 +129,26 @@ test "voicing failure distinguishes an impossible formation from an unreachable 
     let empty = try { solve_voices(plan,limits,staff.k)?; "" } catch { Invalid { why } => why }
     assert empty.contains("C9") && empty.contains("placement")
 }
+
+test "the realized staff retains independent lines and can be rechecked or rendered" {
+    let source = "${small_choir()}| G4 *\n| C5\npart Solo mono C4 C6 sine 10\n| C4 E4 F4 G4\n| C4:96"
+    let output = voice_source(source)?
+    let text = std.text.from_utf8_slice(output.bytes.view_of()) ?? ""
+    assert !text.contains("*") && text.contains("| G4:48") && text.contains("| C5:96")
+    assert text.contains("part Solo mono C4 C6 sine 10\n| C4 E4 F4 G4")
+    let checked = check_staff(text)?
+    assert checked.song.notes == 17 && checked.chart.len() == 3
+}
+
+test "borrowed tones and silence stay visible in the realized parts" {
+    let source = "tempo 110\nkey C major\nmeter 4/4\nharmony hold Bass Tenor Alto Lead\nchords -:24 D7\npart Bass mono C2 C4 sine 15\n| *\npart Tenor mono G2 G4 sine 15\n| *\npart Alto mono C3 C5 organ 15\n| *\npart Lead mono G3 G5 bell 15\n| - F#4"
+    let output = voice_source(source)?
+    let text = std.text.from_utf8_slice(output.bytes.view_of()) ?? ""
+    assert text.contains("| -:24 ?F#4:72") && check_staff(text)?.song.notes == 4
+}
+
+test "unrelated staff errors still block the realized file" {
+    let source = "${small_choir()}| *\npart Solo mono C4 C6 sine 10\n| C4:24\n| C4:96"
+    let why = try { voice_source(source)?; "" } catch { Invalid { why } => why }
+    assert why.contains("Solo") && why.contains("add -:72")
+}
