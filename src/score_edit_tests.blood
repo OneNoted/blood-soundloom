@@ -1,0 +1,23 @@
+namespace soundloom
+
+test "a written selection addresses a chord member without normalizing the document" {
+    let source = "; Étude\r\ntempo 90\r\n  |  C4+?F#4:12!70   D4  \r\n"
+    let selection = written_token(source,3,6)?
+    assert selection.text == "C4+?F#4:12!70"
+    assert pitch_index(selection.text,66)? == 1
+    let changed = replace_token(source,selection,"C4+G4:12!70")
+    assert changed == "; Étude\r\ntempo 90\r\n  |  C4+G4:12!70   D4  \r\n"
+    let stale = try { pitch_index(selection.text,67)?; false } catch { Invalid { .. } => true }
+    assert stale
+}
+
+test "visual token addresses reject wrong line kinds and split characters" {
+    let text = "tempo 110\n| C4   D4\n| @café"
+    for column in [0u64,1u64,2u64,4u64,6u64,10u64,16u64] {
+        let rejected = try { written_token(text,2,column)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+    let head = try { written_token(text,1,7)?; false } catch { Invalid { .. } => true }
+    let split = try { written_token(text,3,8)?; false } catch { Invalid { .. } => true }
+    assert head && split && written_token(text,3,3)?.text == "@café"
+}
