@@ -1,0 +1,41 @@
+namespace soundloom
+
+test "MusicXML keeps dotted rhythms and exact triplet counts" {
+    let v = xml_value(36)
+    assert v.ticks == 36 && v.kind == "quarter" && v.dot
+    let triplet = xml_value(8)
+    assert triplet.ticks == 8 && triplet.kind == "eighth" && triplet.normal == 2 && !triplet.dot
+    assert xml_value(60).ticks == 48
+    assert xml_value(12).kind == "eighth"
+    for i in 1..961 {
+        let v = xml_value(i)
+        assert v.ticks > 0 && v.ticks <= i && v.kind != ""
+        let nominal = xml_nominal(v.kind)
+        if v.normal != 0 { assert 3*v.ticks == nominal*v.normal }
+        else if v.dot { assert 2*v.ticks == 3*nominal }
+        else { assert v.ticks == nominal }
+    }
+}
+
+test "a long chord ties each member and reuses the same duration" {
+    let score = proof_score()?
+    let line = notation_line(score,0)?
+    let event = line.events[1]
+    event.end = event.start+60
+    let out: Vec<u8> = []
+    xml_event(mut out,event)
+    let text = std.text.from_utf8_slice(out.view_of()) ?? ""
+    assert text.split("<chord/>").len() == 3
+    assert text.split("<duration>48</duration>").len() == 3
+    assert text.split("<tie type='start'/>").len() == 3
+    assert text.split("<tied type='stop'/>").len() == 3
+    assert text.contains("<step>B</step><alter>-1</alter><octave>4</octave>")
+}
+
+test "rest segments never tie and preserve uncommon durations" {
+    let out: Vec<u8> = []
+    xml_event(mut out,PrintedEvent { start: 5, end: 12 })
+    let text = std.text.from_utf8_slice(out.view_of()) ?? ""
+    assert text.contains("<rest/>") && !text.contains("<tie")
+    assert text.contains("<actual-notes>3</actual-notes><normal-notes>1</normal-notes>")
+}
