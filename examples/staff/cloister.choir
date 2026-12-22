@@ -1,0 +1,68 @@
+tempo 90
+rate 24000
+key D minor
+meter 3/4
+patch bourdon sine 38 210 88 102
+patch pipe organ 42 150 66 99
+patch chime bell 14 122 42 160
+rule leap Bass 7
+rule leap Tenor 7
+rule leap Alto 7
+rule leap Soprano 7
+rule leading Soprano
+rule parallels Soprano Bass
+rule parallels Soprano Tenor
+rule parallels Soprano Alto
+rule parallels Alto Bass
+rule parallels Alto Tenor
+rule parallels Tenor Bass
+rule cadence Soprano Bass half 4
+rule cadence Soprano Bass plagal 8
+rule cadence Soprano Bass authentic
+harmony hold Bass Tenor Alto Soprano
+chords Dm
+chords C/E
+chords F
+chords Gm:48 A
+chords Dm
+chords Bbmaj7
+chords F/A
+chords Gm:48 Dm
+chords Bb
+chords Em7b5/G
+chords A7
+chords Dm
+
+part Bass mono D2 D3 bourdon:33 27@47
+| *
+part Tenor mono A2 F4 pipe:43 16@25
+| *
+part Alto mono F3 C5 pipe:42 16@75
+| *
+part Soprano mono D4 A5 pipe:41 24@50
+| A4
+| G4
+| A4
+| D5 C#5
+| D5
+| *
+| *
+| G4 F4
+| *
+| *
+| E5
+| D5
+
+part Bells mono D4 A5 chime:11 12@61
+| -:48 F5:12 A5:12
+| G5:36 -:36
+| -:48 C5:12 F5:12
+| G5:24 -:48
+| -:48 A4:12 D5:12
+| F5:36 -:36
+| -:48 C5:12 A4:12
+| G4:24 -:48
+| -:48 F5:12 D5:12
+| Bb4:36 -:12 G4:12 E4:12
+| A4:36 -:12 E5:12 ?C#5:12
+| D5:72
