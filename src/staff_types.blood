@@ -1,0 +1,60 @@
+namespace soundloom
+
+copy struct StaffMeter {
+    ticks: u64,
+    pickup: u64,
+}
+
+fn staff_meter(line: str) -> StaffMeter fails { Invalid } {
+    let fields = mix_words(line)
+    if fields.len() != 2 && fields.len() != 4 { fail Invalid { why: "expected meter N/D [pickup TICKS]" } }
+    let fraction = fields[1].split_once("/") ?? fail Invalid { why: "write the meter as N/D" }
+    let beats = number(fraction.before,1,32)?
+    let unit = number(fraction.after,1,32)?
+    if unit & (unit-1) != 0 { fail Invalid { why: "use denominator 1, 2, 4, 8, 16 or 32" } }
+    let ticks = 96 * beats / unit
+    let pickup = 0u64
+    if fields.len() == 4 {
+        if fields[2] != "pickup" { fail Invalid { why: "expected pickup TICKS" } }
+        pickup = number(fields[3],1,ticks-1)?
+    }
+    StaffMeter { ticks: ticks, pickup: pickup }
+}
+
+fn bar_ticks(m: StaffMeter, index: u64, count: u64) -> u64 fails { Invalid } {
+    if index >= count { fail Invalid { why: "missing bar" } }
+    if m.pickup == 0 { return m.ticks }
+    if count < 2 { fail Invalid { why: "a pickup needs a closing bar of ${m.ticks-m.pickup} ticks" } }
+    if index == 0 { return m.pickup }
+    if index + 1 == count { return m.ticks-m.pickup }
+    m.ticks
+}
+
+struct StaffLine {
+    line: u64,
+    text: str,
+}
+
+struct StaffPart {
+    name: str,
+    line: u64,
+    low: u64,
+    high: u64,
+    polyphony: u64,
+    sound: str,
+    bars: Vec<StaffLine> = [],
+}
+
+fn staff_part(line: str, index: u64) -> StaffPart fails { Invalid } {
+    let w = mix_words(line)
+    if w.len() != 7 { fail Invalid { why: "expected part NAME (mono | VOICES) LOW HIGH INSTRUMENT LEVEL" } }
+    if !identifier(w[1]) || w[1].len() > 48 { fail Invalid { why: "choose a part name up to 48 letters, digits or underscores starting with a letter or underscore" } }
+    let voices = if w[2] == "mono" { 1u64 } else { number(w[2],1,8)? }
+    let low = pitch(w[3])
+    let high = pitch(w[4])
+    if low == 0 || high == 0 || low > high { fail Invalid { why: "write low and high pitches in ascending order, e.g. C3 G5" } }
+    StaffPart {
+        name: w[1], line: index, low: low, high: high, polyphony: voices,
+        sound: "${w[5]} ${w[6]}",
+    }
+}

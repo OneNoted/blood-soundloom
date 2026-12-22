@@ -28,3 +28,28 @@ test "pitch hints respect endpoints and limited parts" {
         assert bad
     }
 }
+
+test "pickup and closing bars complement each other in odd meter" {
+    let m = staff_meter("meter 7/8 pickup 12")?
+    assert m.ticks == 84 && bar_ticks(m,0,4)? == 12 && bar_ticks(m,3,4)? == 72
+    assert bar_ticks(m,1,4)? == 84
+    assert bar_ticks(staff_meter("meter 3/2")?,0,1)? == 144
+    let bad = try { bar_ticks(m,0,1)?; false } catch { Invalid { .. } => true }
+    assert bad
+    for s in ["meter 3/6","meter 0/4","meter 4/4 pickup 96","meter 4/4 pickup 0","meter 3/4 extra"] {
+        let rejected = try { staff_meter(s)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}
+
+test "parts require a readable name, playable range and polyphony" {
+    let p = staff_part("part Low mono Eb2 A3 organ:17 37@25",4)?
+    assert p.name == "Low" && p.polyphony == 1 && p.low == 39 && p.high == 57
+    assert p.sound == "organ:17 37@25"
+    let keys = staff_part("part Keys 4 E3 E5 bell 20",3)?
+    assert keys.polyphony == 4
+    for s in ["part 1 4 A2 C3 bell 20","part K 0 A2 C3 bell 20","part K mono A3 C2 bell 20","part K 3 C9 D9 bell 20","part K 8 A2 C4 bell 20 G4"] {
+        let rejected = try { staff_part(s,1)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}
