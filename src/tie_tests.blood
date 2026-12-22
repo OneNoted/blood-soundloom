@@ -20,3 +20,35 @@ test "a continuation must follow a sounding note and carry only duration" {
         assert bad
     }
 }
+
+fn tied_duet() -> CheckedScore fails { Invalid } {
+    check_staff("tempo 120\nkey C major\nmeter 4/4\nrule leap Solo 5\npart Solo mono C4 C6 sine 20\n| C4:48 E4:48!62\n| ~:72 G4\npart Keys 2 C3 G5 organ 15\n| C3+G3:96\n| ~:24 ~:72")?
+}
+
+test "checked ties retain written sites and only count original attacks" {
+    let checked = tied_duet()?
+    assert checked.song.notes == 5
+    assert checked.song.tracks[0].voice.notes[1].end == 168
+    assert checked.song.tracks[1].voice.notes[0].end == 192
+    assert checked.maps[0].sites[2].line == 7 && checked.maps[0].sites[2].tick == 72
+    assert checked.maps[0].holds[0].site.line == 7
+    assert checked.maps[1].holds.len() == 2 && checked.maps[1].holds[1].site.column == 8
+    let plain = std.text.from_utf8_slice(checked.loom.view_of()) ?? ""
+    assert parse(plain)?.notes == 5 && plain.contains("| ~:24 ~:72")
+}
+
+test "ties need a note before them and do not jump over pattern rests" {
+    for prior in ["-:96","@gap"] {
+        let text = "tempo 108\nkey D minor\nmeter 4/4\npattern gap D4:72 -\npart Air mono C4 C5 sine 20\n| $prior\n| ~:24 D4:72"
+        let report = StaffReport {}
+        let failed = try { compile_staff(text,mut report)?; false } catch { Invalid { .. } => true }
+        assert failed && report.sites[0].line == 7 && report.sites[0].column == 3
+        assert report.errors[0].contains("tie")
+    }
+}
+
+test "short bars starting with a tie can still be filled" {
+    let source = "tempo 108\nkey D minor\nmeter 4/4\npart Air mono C4 C5 sine 20\n| ?C#4:96\n| ~:24"
+    let text = adjust_staff(source,6,1,0,"fill","")?
+    assert text.ends_with("~:24 -:72") && check_staff(text)?.song.notes == 1
+}

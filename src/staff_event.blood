@@ -13,6 +13,7 @@ struct StaffReport {
     sites: Vec<ScoreSite> = [],
     repairs: Vec<Repair> = [],
     notes: u64 = 0,
+    extensions: u64 = 0,
 }
 
 fn diagnose(mut report: StaffReport, part: StaffPart, site: ScoreSite, reason: str) {
@@ -29,6 +30,9 @@ struct StaffEvent {
 }
 
 fn staff_event(token: str, patterns: Vec<Pattern>) -> StaffEvent fails { Invalid } {
+    if token.starts_with("~") {
+        return StaffEvent { text: token, voice: Voice { ticks: continuation_ticks(token)? } }
+    }
     if token.starts_with("x") { fail Invalid { why: "put repeats inside a named pattern or write each bar" } }
     if token == "|" { fail Invalid { why: "start each bar on a separate line" } }
     let text = token
