@@ -34,3 +34,7 @@ The editor accepts up to 1 MiB of source and uses the same notation and practice
 ## Ties
 
 Choose **Late Light** and select a held note in the second bar. Use Find attack to change its pitch or Reattack to separate the two written notes. A Tied split divides a note rhythmically while keeping the envelope open. On the command line the corresponding `adjust` actions are `tie`, `detach` and `divide TICKS`. See [ties](releases/v0.26.0.md).
+
+## Find a key
+
+Open **Key & register** to compare declared and played ranges. A × marks a blocked key. Select it for the reason. Choose Fit each part to try independent octave placement. The [transposition guide](releases/v0.27.0.md) walks through High Wire. The report command is `keys INPUT.staff REPORT.csv [together | fit | up | down]`. Apply a choice with `rekey INPUT.staff OUTPUT.staff TONIC [together | fit | up | down]`.

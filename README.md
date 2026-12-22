@@ -19,6 +19,7 @@ Run `mise run rehearse`, then open the local address it prints. Click a printed 
 Try [Blue Hour](examples/staff/blue-hour.staff) and choose MusicXML to open the full score or a single line in a notation editor. See [engraving](docs/notation.md#engraving).
 Open [Rain Glass](examples/staff/rain-glass.musicxml) to bring a part back into rehearsal. The [MusicXML import guide](docs/releases/v0.25.0.md) covers conversion limits.
 Try [Late Light](examples/staff/late-light.staff) for a 5/4 ensemble study in [ties and reattacks](docs/releases/v0.26.0.md).
+Open [High Wire](examples/staff/high-wire.staff) and try [fitting the parts to D major](docs/releases/v0.27.0.md).
 
 ## Checked scores
 
