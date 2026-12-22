@@ -127,3 +127,9 @@ pub fn audition(mut out: [i32], kind: u64, key: u64, rate: u64) -> bool {
     }
     true
 }
+
+fn instrument_name(id: u64) -> str {
+    let names = ["","triangle","square","pulse","saw","pluck","drums","sine","organ","bell","pad"]
+    if id > 10 { return "" }
+    names[id]
+}

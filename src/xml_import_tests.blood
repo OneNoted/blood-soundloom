@@ -153,3 +153,21 @@ test "unsupported timelines fail before import" {
         assert bad
     }
 }
+
+test "MusicXML instrument descriptions restore name program level and pan" {
+    let source = "<score-part id='P2'><part-name>Low Horn</part-name><score-instrument id='I2'><instrument-name>triangle</instrument-name></score-instrument><midi-instrument id='I2'><midi-program>60</midi-program><volume>23.1</volume><pan>-12.6</pan></midi-instrument></score-part>"
+    let doc = import_test_doc(source)?
+    let used: Vec<str> = []
+    let name = xml_label(content(doc,1,"part-name"),mut used)
+    assert name == "Low_Horn" && xml_label("Low Horn",mut used) == "Low_Horn_2"
+    assert xml_label("2+3",mut used) == "Part_2_3"
+    assert xml_voice(doc,1)? == "triangle:60 23@43"
+}
+
+test "MusicXML infers a voice for unknown instrument names and refuses invalid pan" {
+    let doc = import_test_doc("<score-part><midi-instrument><midi-program>13</midi-program></midi-instrument></score-part><score-part><midi-instrument><pan>-91</pan></midi-instrument></score-part>")?
+    assert xml_voice(doc,1)? == "bell:13 20@50"
+    let bad = try { xml_voice(doc,doc[1].after)?; false } catch { Invalid { .. } => true }
+    assert bad
+    for i in 1..11 { assert instrument_id(instrument_name(i)) == i }
+}
