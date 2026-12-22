@@ -71,13 +71,13 @@ fn check_harmony(score: CheckedScore, mut report: StaffReport) -> Vec<ChordMark>
     let windows = sonorities(score.song,group.parts)
     let issues = mismatches(chart,windows,group.mode)
     if issues.len() != 0 {
-        report.total = issues.len()
+        report.total += issues.len()
         for diff in issues {
             if report.errors.len() == 32 { break }
             report.sites.push(chart[diff.index].site)
+            report.rules.push(staff.harmony.line)
             report.errors.push(harmony_issue(score,group,chart[diff.index],diff))
         }
-        fail Invalid { why: invalid_staff(report) }
     }
     chart
 }

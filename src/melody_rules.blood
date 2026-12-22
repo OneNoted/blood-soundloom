@@ -72,7 +72,7 @@ fn check_rules(score: CheckedScore, mut report: StaffReport) fails { Invalid } {
     for rule in score.staff.rules {
         try {
             apply_rule(score,mix_words(rule.text),rule.line,mut report)?
+            while report.rules.len() < report.errors.len() { report.rules.push(rule.line) }
         } catch { Invalid { why } => fail Invalid { why: "line ${rule.line}: $why" } }
     }
-    if report.total != 0 { fail Invalid { why: invalid_staff(report) } }
 }

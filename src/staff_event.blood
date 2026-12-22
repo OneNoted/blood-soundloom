@@ -10,6 +10,7 @@ copy struct ScoreSite {
 struct StaffReport {
     total: u64 = 0,
     errors: Vec<str> = [],
+    rules: Vec<u64> = [],
     sites: Vec<ScoreSite> = [],
     repairs: Vec<Repair> = [],
     notes: u64 = 0,

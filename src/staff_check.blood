@@ -69,6 +69,12 @@ pub fn check_staff(text: str) -> CheckedScore fails { Invalid } {
 }
 
 fn compile_staff(text: str, mut report: StaffReport) -> CheckedScore fails { Invalid } {
+    let score = rehearsal_draft(text,mut report)?
+    if report.total != 0 { fail Invalid { why: invalid_staff(report) } }
+    score
+}
+
+fn rehearsal_draft(text: str, mut report: StaffReport) -> CheckedScore fails { Invalid } {
     let draft = read_staff(text)?
     let out = draft.prelude
     let maps: Vec<PartMap> = []

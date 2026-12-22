@@ -1,0 +1,33 @@
+namespace soundloom
+
+fn exercise_source() -> str {
+    "tempo 96\nkey C major\nmeter 4/4\nrule parallels Reed Bow\nrule leading Reed\nrule cadence Reed Bow authentic\npart Reed mono C4 E5 organ 25\n| G4 A4 B4 A4\npart Bow mono C2 C4 triangle 26\n| C3 D3 G3 C3"
+}
+
+test "playable exercise keeps all three voice rules with exact source sites" {
+    let report = StaffReport {}
+    let draft = rehearsal_draft(exercise_source(),mut report)?
+    assert draft.song.notes == 8 && report.total == 3 && report.rules.len() == 3
+    assert report.rules[0] == 4 && report.rules[1] == 5 && report.rules[2] == 6
+    assert report.sites[0].line == 8 && report.sites[2].column == 12
+    let bad = try { check_staff(exercise_source())?; false } catch { Invalid { .. } => true }
+    assert bad
+}
+
+test "harmony and melody diagnostics coexist on the same draft" {
+    let text = "tempo 120\nkey C major\nmeter 2/4\nrule leap Tune 3\nharmony hold Chord\nchords C\npart Tune mono C4 G5 sine 22\n| C4 G4\npart Chord 3 C3 C5 bell 20\n| C3+E3+A3:48"
+    let report = StaffReport {}
+    let draft = rehearsal_draft(text,mut report)?
+    assert draft.chart.len() == 1 && report.total == 2 && report.rules[0] == 4 && report.rules[1] == 5
+    assert report.sites[1].line == 6
+    let invalid = try { check_staff(text)?; false } catch { Invalid { why } => why.contains("2 staff violations") }
+    assert invalid
+}
+
+test "rehearsal draft refuses malformed music" {
+    for bar in ["C4","C4 C#4","C4 C8","~ C4","C4+G4 C4"] {
+        let report = StaffReport {}
+        let failed = try { rehearsal_draft("tempo 100\nkey C major\nmeter 2/4\npart A mono C4 C6 sine 20\n| $bar",mut report)?; false } catch { Invalid { .. } => true }
+        assert failed
+    }
+}
