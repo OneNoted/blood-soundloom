@@ -69,3 +69,6 @@ run = "python3 tools/verify_editor.py"
 
 [tasks."test-musicxml"]
 run = "python3 tools/verify_musicxml.py"
+
+[tasks."test-workshop"]
+run = "python3 tools/verify_workshop.py"

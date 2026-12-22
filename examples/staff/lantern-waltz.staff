@@ -1,0 +1,153 @@
+tempo 116
+rate 24000
+at 576 110
+at 1152 121
+at 1584 106
+at 1656 88
+key Eb major
+meter 3/4
+patch willow organ 26 114 66 102
+patch brass bell 9 170 36 135
+patch felt sine 18 105 53 89
+patch gut triangle 31 130 51 115
+pattern home -:24 G3+Bb3:18!85 -:6 G3+Bb3:12!62 -:12
+pattern turn -:24 Ab3+D4+F4:18!77 -:6 Ab3+D4:12!58 -:12
+pattern mist -:24 G3+C4+Eb4:18!79 -:6 G3+C4:12!66 -:12
+pattern low -:24 Ab3+C4+Eb4:18!81 -:6 Ab3+C4:12!65 -:12
+pattern shade -:24 Eb4+G4:18!84 -:6 Eb4+G4:12!60 -:12
+rule leap Air 7
+rule parallels Air Bass
+rule leading Air
+rule spacing Air Bass 12 40
+rule cadence Air Bass authentic 8
+rule cadence Air Bass authentic 16
+rule cadence Air Bass authentic 24
+harmony broken Bass Keys
+chords Eb
+chords Gm7/Bb
+chords Cm7
+chords Bb7
+chords Abmaj7
+chords Fm7
+chords Bb7
+chords Eb
+chords Cm
+chords Ab
+chords Eb/G
+chords Bb7
+chords Cm
+chords Fm
+chords Bb7
+chords Eb
+chords Abmaj7
+chords Gm7
+chords Cm7
+chords Bb7
+chords Ab
+chords Fm7
+chords Bb7
+chords Eb
+
+part Air mono G3 Bb5 willow:72 26@42
+| G4:12!84 Bb4:12!90 Eb5:36!92 G5:12!78
+| F5:36!86 Bb4:12 C5:12 Bb4:12!73
+| G4:24 Eb4:12!85 G4:12 Bb4:24!90
+| ~:24 Ab4:12!82 G4:12 F4:24!74
+| Eb4:12!75 G4:12!88 C5:36 Eb5:12!80
+| C5:24 Ab4:12 G4:12 F4:24
+| Bb4:24!95 C5:12 Bb4:12 D5:24
+| Eb5:72!94
+| -:12 G4:12!77 C5:24 Eb5:12!85 G5:12!88
+| Ab5:24!92 G5:12 Eb5:12 C5:24!81
+| Bb4:24 Eb5:12 F5:12 G5:24
+| F5:24!91 Bb4:24 -:24
+| G4:12!78 Bb4:12 C5:24!94 G4:24
+| Ab4:24 C5:12 Eb5:12 F5:24
+| ~:24 C5:12 Bb4:12 D5:24
+| Eb5:72!82
+| C5:12 Eb5:12 G5:36!96 Ab5:12!84
+| Bb5:24!92 G5:12 F5:12 Bb4:24
+| C5:24!94 Eb5:12 C5:12 G4:24
+| ~:12 Ab4:12 Bb4:24 F4:24!72
+| Eb4:12 G4:12 Ab4:36!95 C5:12
+| F5:24 Eb5:12 C5:12 Ab4:24
+| Bb4:12!84 C5:12 D5:12 Eb5:12 F5:24!81
+| Eb5:72!86
+
+part Glass mono G4 C6 brass:11 12@76
+| -:72
+| -:48 D5:12!75 F5:12!65
+| G5:24!74 -:48
+| -:48 D5:12!65 F5:12!70
+| G5:36!80 -:36
+| -:48 Ab5:12!72 F5:12!70
+| D5:24 -:48
+| -:24 Bb4:12!60 Eb5:12!70 G5:24!78
+| -:72
+| -:48 G5:12 C6:12!74
+| -:72
+| -:24 D5:12 F5:12 Ab5:24
+| G5:36!88 -:36
+| -:72
+| -:48 Ab5:12 F5:12!85
+| G5:24!94 ~:24 -:24
+| -:72
+| -:48 D5:12 F5:12
+| G5:36!84 -:36
+| -:24 D5:12 F5:12 Ab5:24!74
+| G5:24!80 -:48
+| -:48 C5:12 F5:12!74
+| D5:12 F5:12 Ab5:24 D5:24!79
+| Eb5:24!67 Bb4:12!58 G4:12!51 Eb5:24!61
+
+part Keys 3 G3 G5 felt:5 15@32
+| @home
+| -:24 G3+D4:18!84 -:6 G3+D4:12!64 -:12
+| -:24 G3+Bb3+Eb4:24 Bb3+Eb4:24!67
+| @turn
+| @mist
+| @low
+| @turn
+| G3+Bb3:48!90 -:24
+| @shade
+| -:24 C4+Eb4:24!76 C4+Eb4:12!60 -:12
+| -:24 Bb3+Eb4:24!86 Bb3+Eb4:12!60 -:12
+| @turn
+| @shade
+| -:24 Ab3+C4:24!87 Ab3+C4:12!62 -:12
+| @turn
+| G3+Bb3:72!83
+| @mist
+| -:24 Bb3+D4+F4:24 Bb3+D4:24!68
+| -:24 G3+Bb3+Eb4:24 Bb3+Eb4:24!68
+| @turn
+| -:24 C4+Eb4:24 C4+Eb4:12!72 -:12
+| @low
+| Ab3+D4+F4:48!78 Ab3+D4:24!65
+| G3+Bb3+Eb4:72!83
+
+part Bass mono Eb2 Eb4 gut:44 29@52
+| Eb3:36!90 -:12 Bb3:24!61
+| Bb2:48 F3:24!65
+| C3:36!90 -:12 G3:24!75
+| Bb2:48 F3:24!62
+| Ab2:36!93 -:12 Eb3:24!76
+| F2:48 C3:24!64
+| Bb2:72!88
+| Eb3:72!84
+| C3:48 G3:24!65
+| Ab2:48 Eb3:24!66
+| G2:48 Eb3:24!71
+| Bb2:72!87
+| C3:48 G3:24!70
+| F2:48 C3:24!67
+| Bb2:72!90
+| Eb3:72!84
+| Ab2:48 Eb3:24!74
+| G2:48 D3:24!67
+| C3:36!90 -:12 G3:24!72
+| Bb2:48 F3:24!62
+| Ab2:48 Eb3:24!74
+| F2:48 C3:24!67
+| Bb2:72!88
+| Eb2:72!98

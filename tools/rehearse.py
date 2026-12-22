@@ -14,6 +14,8 @@ from build_player import package
 MAX_SCORE = 1048576
 EXAMPLES = {
     "Glass House": "glass-house.staff",
+    "Workshop · Lantern Waltz": "lantern-draft.staff",
+    "Lantern Waltz": "lantern-waltz.staff",
     "Copper Steps": "copper-steps.staff",
     "Blue Hour": "blue-hour.staff",
     "Late Light": "late-light.staff",
