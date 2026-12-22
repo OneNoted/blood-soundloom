@@ -75,7 +75,7 @@
   </div>
   <div id="sampleMessage" role="status"></div>
   <div id="samplePanel" hidden>
-    <canvas id="sampleScope" width="1400" height="320" aria-label="Sample waveform. Move the trim and loop points below."></canvas>
+    <div class="scopeFrame"><canvas id="sampleScope" width="1400" height="320" aria-label="Sample waveform. Move the trim and loop points below."></canvas><i id="sampleCursor" hidden></i></div>
     <div class="strip">
       <output id="sampleTime"></output>
       <label><input type="checkbox" id="sampleSnap"> Snap to zero</label>

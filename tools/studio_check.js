@@ -142,6 +142,7 @@ async function checkStudio() {
   change("sampleReverse", 1)
   click("sampleListen")
   expect($("sampleListen").textContent.includes("Stop"), "Sample audition")
+  expect(!$("sampleCursor").hidden,"Preview cursor missing")
   click("sampleListen")
   click("sampleZoom")
   expect($("sampleZoom").textContent === "Show all", "Sample zoom")

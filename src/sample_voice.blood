@@ -34,10 +34,10 @@ fn voice_length(voice: SampleVoice, gate: u64) -> u64 {
     if available < gate { available } else { gate }
 }
 
-fn source_value(kit: [u8], voice: SampleVoice, index: u64) -> i64 {
+fn voice_index(voice: SampleVoice, index: u64) -> u64 {
     let frame = index
     if voice.mode == 0 {
-        if frame >= voice.end - voice.first { return 0 }
+        if frame >= voice.end - voice.first { return voice.end }
     } else if frame >= voice.lead {
         let age = frame - voice.lead
         if voice.mode == 1 {
@@ -48,7 +48,20 @@ fn source_value(kit: [u8], voice: SampleVoice, index: u64) -> i64 {
             frame = voice.lead + (if phase < voice.cycle { phase } else { period - phase })
         }
     }
-    let position = if voice.reverse { voice.end - 1 - frame } else { voice.first + frame }
+    if voice.reverse { voice.end - 1 - frame } else { voice.first + frame }
+}
+
+@export("sampleCursor")
+pub fn sample_cursor(kit: [u8], row: u64, age: u64) -> u64 {
+    let pos = sample_slot(kit, row)
+    if pos == 0 { return 0 }
+    let voice = sample_voice(kit, pos, kit[pos].to_u64(), 24000)
+    voice_index(voice, age)
+}
+
+fn source_value(kit: [u8], voice: SampleVoice, index: u64) -> i64 {
+    let position = voice_index(voice, index)
+    if position >= voice.end { return 0 }
     read_sample(kit, voice.offset, position)
 }
 
@@ -86,7 +99,7 @@ pub fn preview_kit(data: [u8], kit: [u8], row: u64, key: u8, rate: u64, mut pcm:
     let pos = slot(kit, row)
     if kit[pos] == 0 { return preview(data, row, key, rate, mut pcm) }
     if !valid(data) || rate < 8000 || rate > 48000 || pcm.len() > rate * 5 { return false }
-    if !valid_key(data[lane(row)], key) { return false }
+    if key < 12 || key > 107 { return false }
     let voice = sample_voice(kit, pos, key.to_u64(), rate)
     let duration = voice_length(voice, pcm.len())
     let shape = lane_shape(data, row)

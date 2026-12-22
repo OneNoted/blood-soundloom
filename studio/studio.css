@@ -147,3 +147,6 @@ summary {cursor:pointer;color:var(--ink)}
   #sampleScope {height:135px}
   #sampler button {font-size:13px;padding:8px}
 }
+.scopeFrame {position:relative;overflow:hidden;border-radius:6px;margin-bottom:10px}
+.scopeFrame #sampleScope {margin-bottom:0}
+#sampleCursor {position:absolute;inset:0 auto 0 0;width:2px;background:white;box-shadow:0 0 5px #fff;pointer-events:none}

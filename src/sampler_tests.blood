@@ -296,3 +296,18 @@ test "baked one-shots keep tuning without sampler regions" {
     assert scan_sample(out.view_of(), 48, mut info) == 0 && info.mode == 0 && info.root == 60
     assert little16(out, 88) == 10 && little16(out, 96) == 50
 }
+
+test "a sampled drum lane can audition its root and show the actual source frame" {
+    let grid = Vec.filled(project_size(), 0u8)
+    assert reset(mut grid)
+    let bank = staircase(2, 1)
+    let pcm = Vec.filled(2400, 0i32)
+    assert preview_kit(grid.view_of(), bank.view_of(), 0, 60, 24000, mut pcm)
+    assert !note_edit(mut grid, 0, 0, 0, 60, 100, 100, 1)
+    let wanted: Vec<u64> = [5,4,3,2,3,4,3,2,3]
+    for i in 0..wanted.len() {
+        assert sample_cursor(bank.view_of(), 0, i) == wanted[i]
+    }
+    let one = staircase(0, 0)
+    assert sample_cursor(one.view_of(), 0, 5) == 6
+}

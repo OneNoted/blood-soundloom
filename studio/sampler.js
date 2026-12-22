@@ -14,6 +14,7 @@ function bindSampler() {
   function stopPreview() {
     audioSource?.stop()
     audioSource = null
+    $("sampleCursor").hidden = true
     $("sampleListen").textContent = "▶ Preview"
   }
 
@@ -136,6 +137,17 @@ function bindSampler() {
     }
     audioSource = playSamples(new Int32Array(wasm.memory.buffer, scratch, frames), 1, 0, false)
     const playing = audioSource
+    const start = context.currentTime
+    function track() {
+      if (playing !== audioSource) return
+      const elapsed = Math.floor((context.currentTime - start) * rate)
+      const location = Number(wasm.sampleCursor(...args(), BigInt(elapsed)))
+      const cursor = $("sampleCursor")
+      cursor.hidden = location < windowStart || location >= windowEnd
+      cursor.style.left = (location - windowStart) * 100 / (windowEnd - windowStart) + "%"
+      requestAnimationFrame(track)
+    }
+    track()
     playing.onended = () => { if (audioSource === playing) stopPreview() }
     $("sampleListen").textContent = "■ Stop"
   }
