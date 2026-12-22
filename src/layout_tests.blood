@@ -105,3 +105,30 @@ test "mixer controls and markers reject invalid changes" {
     assert !set_mix_master(mut image, 201) && !move_marker(mut image, 0, 22400)
     assert image == before
 }
+
+test "packed arrangement rendering equals the native mix at arbitrary offsets" {
+    let source = "source note a.loom\ntrack pad 80 50\ntrack echo 40 75\nplay pad note 0 trim 50 350 fade 10 5\nplay echo note 100 trim 20 120 repeat 2 50\nride echo 0=50,10 200=95,60"
+    let clip = from_score("tempo 120\nsquare 60 A4:24")?
+    let lengths: Vec<u64> = [clip.frames]
+    let plan = resolve_timeline(parse_timeline(source)?, lengths)?
+    let data = pack_layout(plan, lengths)?
+    let production = Production { timeline: plan, clips: [clip] }
+    let engine = prepare_bounce(production, Bounce { end: 300 })?
+    let pool = read_source(engine.sources[0], 0, clip.frames)?
+    let bus = Vec.filled(344, 0i32)
+    let out = Vec.filled(344, 0i32)
+    for track in 0..3 {
+        let expected = mix_window(engine, 87, 172, track)?
+        assert render_layout(data.view_of(), pool.view_of(), 87, track, mut bus, mut out)
+        assert out == expected
+    }
+    assert !render_layout(data.view_of(), pool[0..100], 87, 0, mut bus, mut out)
+}
+
+test "packed output meters report prior to hard limiting" {
+    let samples: Vec<i32> = [-32768,32767,50000,-55000,0,10]
+    let levels: [u64; 2] = [0; 2]
+    assert limit_layout(mut samples, mut levels)
+    assert levels[0] == 55000 && levels[1] == 2
+    assert samples[2] == 32767 && samples[3] == -32768
+}
