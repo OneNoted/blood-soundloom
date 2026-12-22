@@ -1,10 +1,11 @@
 import csv
-import os
 import re
 import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+from print_pdf import print_pdf
 
 
 def run(*args, expected=0):
@@ -48,18 +49,9 @@ def inspect(root, name, selection, track):
     return page
 
 
-def print_pdf(root, page):
+def check_pdf(root, page):
     out = root / "score.pdf"
-    subprocess.run(
-        [
-            os.environ.get("CHROMIUM", "chromium"),
-            "--headless", "--no-first-run", "--disable-background-networking",
-            "--disable-gpu", "--disable-extensions", "--no-pdf-header-footer",
-            f"--user-data-dir={root / 'profile'}", f"--print-to-pdf={out}", page.as_uri(),
-        ],
-        env={**os.environ, "XDG_CONFIG_HOME": str(root), "CHROMIUM_USER_FLAGS": ""},
-        capture_output=True, timeout=30, check=True,
-    )
+    print_pdf(root, page, out)
     data = out.read_bytes()
     assert data.startswith(b"%PDF-") and data.rstrip().endswith(b"%%EOF")
     assert len(re.findall(rb"/Type\s*/Page\b",data)) >= 2
@@ -68,7 +60,7 @@ def print_pdf(root, page):
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder)
     full = inspect(root, "sunroom", [], None)
-    print_pdf(root, full)
+    check_pdf(root, full)
     inspect(root, "copper-steps", ["Strings"], 2)
     inspect(root, "glass-house", [], None)
     run("sheet", "examples/staff/unrehearsed.staff", root / "bad.html", expected=2)

@@ -72,3 +72,10 @@ run = "python3 tools/verify_musicxml.py"
 
 [tasks."test-workshop"]
 run = "python3 tools/verify_workshop.py"
+
+[tasks.kit]
+depends = ["wasm"]
+run = "python3 tools/build_kit.py"
+
+[tasks.lantern]
+depends = ["kit"]
