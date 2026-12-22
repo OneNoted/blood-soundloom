@@ -29,3 +29,31 @@ test "mid-side width is mono compatible and keeps float headroom" {
     apply_width(mut samples, 0.0)
     assert samples[0] == 0.0 && samples[2] == 0.5 && samples[3] == 0.5
 }
+
+test "biquad gain at DC, cutoff and Nyquist" {
+    let low = design_filter("lowpass", 1000.0, 0.70710678, 0.0, 48000)?
+    let high = design_filter("highpass", 1000.0, 0.70710678, 0.0, 48000)?
+    assert (response(low, 0.0, 48000) - 1.0).abs() < 1e-8
+    assert response(low, 24000.0, 48000) < 1e-8 && response(high, 0.0, 48000) < 1e-8
+    assert (response(high, 1000.0, 48000) - 0.70710678).abs() < 1e-7
+    let eq = design_filter("eq", 3000.0, 1.5, 6.0, 48000)?
+    assert (response(eq, 3000.0, 48000) - amplitude(6.0)).abs() < 1e-7
+    let notch = design_filter("notch", 50.0, 20.0, 0.0, 48000)?
+    assert response(notch, 50.0, 48000) < 0.00001
+    let bad = try { design_filter("eq", 4000.0, 1.0, 0.0, 8000)?; false } catch { Invalid { .. } => true }
+    assert bad
+}
+
+test "separate stereo filter memory and arbitrary block splits" {
+    let section = design_filter("lowpass", 1200.0, 0.71, 0.0, 44100)?
+    let first = StereoDelay {}
+    let second = StereoDelay {}
+    let all: Vec<f64> = [1.0,0.0,0.0,0.0,0.0,0.0]
+    let a: Vec<f64> = [1.0,0.0]
+    let b: Vec<f64> = [0.0,0.0,0.0,0.0]
+    apply_filter(mut all, 2, section, mut first)
+    apply_filter(mut a, 2, section, mut second)
+    apply_filter(mut b, 2, section, mut second)
+    assert all[2] == b[0] && all[4] == b[2] && b[2] != 0.0
+    assert all[1] == 0.0 && all[3] == 0.0 && all[5] == 0.0
+}

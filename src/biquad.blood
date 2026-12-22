@@ -1,0 +1,63 @@
+namespace soundloom
+
+copy struct Biquad {
+    b0: f64,
+    b1: f64,
+    b2: f64,
+    a1: f64,
+    a2: f64,
+}
+
+copy struct DelayPair {
+    z1: f64 = 0.0,
+    z2: f64 = 0.0,
+}
+
+copy struct StereoDelay {
+    left: DelayPair = DelayPair {},
+    right: DelayPair = DelayPair {},
+}
+
+fn design_filter(kind: str, hz: f64, q: f64, db: f64, rate: u64) -> Biquad fails { Invalid } {
+    if hz < 5.0 || hz * 2.0 >= rate.to_f64() { fail Invalid { why: "frequency must be at least 5 Hz and below Nyquist" } }
+    if q < 0.1 || q > 50.0 || db < -24.0 || db > 24.0 { fail Invalid { why: "expected Q 0.1..50 and gain -24..24 dB" } }
+    let radians = 6.283185307179586 * hz / rate.to_f64()
+    let c = radians.cos()
+    let alpha = radians.sin() / (2.0 * q)
+    let k = if kind == "eq" { amplitude(db * 0.5) } else { 1.0 }
+    let a0 = 1.0 + alpha / k
+    let a1 = -2.0 * c / a0
+    let a2 = (1.0 - alpha / k) / a0
+    if kind == "highpass" || kind == "lowpass" {
+        let sign = if kind == "highpass" { -1.0 } else { 1.0 }
+        let b = (1.0 - sign * c) / (2.0 * a0)
+        return Biquad { b0: b, b1: sign * 2.0 * b, b2: b, a1: a1, a2: a2 }
+    }
+    if kind == "notch" { return Biquad { b0: 1.0 / a0, b1: a1, b2: 1.0 / a0, a1: a1, a2: a2 } }
+    if kind != "eq" { fail Invalid { why: "unknown filter $kind" } }
+    Biquad { b0: (1.0 + alpha * k) / a0, b1: a1, b2: (1.0 - alpha * k) / a0, a1: a1, a2: a2 }
+}
+
+fn response(f: Biquad, frequency: f64, rate: u64) -> f64 {
+    let theta = 6.283185307179586 * frequency / rate.to_f64()
+    let x = f.b0 + f.b1 * theta.cos() + f.b2 * (2.0 * theta).cos()
+    let y = f.b1 * theta.sin() + f.b2 * (2.0 * theta).sin()
+    let a = 1.0 + f.a1 * theta.cos() + f.a2 * (2.0 * theta).cos()
+    let b = f.a1 * theta.sin() + f.a2 * (2.0 * theta).sin()
+    ((x * x + y * y) / (a * a + b * b)).sqrt()
+}
+
+fn filter_one(x: f64, f: Biquad, mut delay: DelayPair) -> f64 {
+    let y = f.b0 * x + delay.z1
+    delay.z1 = f.b1 * x - f.a1 * y + delay.z2
+    delay.z2 = f.b2 * x - f.a2 * y
+    y
+}
+
+fn apply_filter(mut samples: [f64], channels: u64, f: Biquad, mut state: StereoDelay) {
+    for i in 0..(samples.len() / channels) {
+        let at = i * channels
+        samples[at] = filter_one(samples[at], f, mut state.left)
+        if channels == 2 { samples[at + 1] = filter_one(samples[at + 1], f, mut state.right) }
+    }
+}
