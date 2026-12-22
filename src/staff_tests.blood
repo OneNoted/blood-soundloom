@@ -161,3 +161,19 @@ test "parallel intervals retain direction and compound span" {
     let crossed = pair_windows(low,high)
     assert crossed[0].distance == -19 && interval_class(crossed[0]) == "fifth"
 }
+
+test "motion reports retain both written locations when only one part attacks" {
+    let source = "tempo 110\nkey G major\nmeter 2/4\npart Air mono G4 G5 sine 30\n| G4 A4\npart Low mono G2 D4 bell 15\n| C3:48"
+    let checked = check_staff(source)?
+    let bytes = motion_table(checked,"Air","Low")?
+    let text = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+    assert text.contains("0,24,G4,C3,19,fifth,entry,5,3,7,3")
+    assert text.contains("24,48,A4,C3,21,sixth,oblique,5,6,7,3")
+    for name in ["Air","Missing"] {
+        let rejected = try { motion_table(checked,"Air",name)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+    let poly = check_staff("tempo 110\nkey G major\nmeter 2/4\npart Air 2 G4 G5 sine 30\n| G4 A4\npart Low mono G2 D4 bell 15\n| C3:48")?
+    let rejected = try { motion_table(poly,"Air","Low")?; false } catch { Invalid { .. } => true }
+    assert rejected
+}

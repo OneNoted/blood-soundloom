@@ -57,6 +57,10 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
     }
     let next = std.sys.Env.arg(3) ?? ""
     let last = std.sys.Env.arg(4) ?? ""
+    if cmd == "motion" && last != "" && std.sys.Env.arg(5) is std.Option.None {
+        save(last,motion_table(read_checked(name)?,arg,next)?)?
+        return 0u8
+    }
     if cmd == "response" && arg != "" && std.sys.Env.arg(4) is std.Option.None {
         let rec = recording(name)?
         show_response(load_recipe(rec, arg)?, rec.pcm.rate, next)?
@@ -177,6 +181,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         return 0u8
     }
     std.sys.Stdio.eprintln("usage: soundloom COMMAND ...")
+    std.sys.Stdio.eprintln("  motion SCORE.staff UPPER LOWER OUTPUT.csv")
     std.sys.Stdio.eprintln("  check SCORE.staff [OUTPUT.loom] | origins SCORE.staff OUTPUT.csv")
     std.sys.Stdio.eprintln("  takes INPUT.wav (cues | loops | quiet DB GAP MARGIN) [PREFIX]")
     std.sys.Stdio.eprintln("  (tune | spectrum) INPUT.wav [START [LENGTH [CHANNEL [A4]]]]")
