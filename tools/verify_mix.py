@@ -34,6 +34,10 @@ def studio_mix(root):
         "play hook lead 250 trim 100 22000 fade 120 600\n"
         "mark First 0\nmark Middle 1b\nmark Last 19000\n"
     )
+    expanded = root / "plain.mix"
+    run("flatten", project, expanded)
+    assert run("timeline", project) == run("timeline", expanded)
+    assert "repeat" not in expanded.read_text()
     out = root / "mix.wav"
     assert "clipped 0 samples" in run("bounce", project, out)
     full = samples(out)

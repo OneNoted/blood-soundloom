@@ -148,3 +148,20 @@ test "name tables retain source selectors and UTF-8 filenames" {
     labels.pop()
     assert !valid_names(layout.view_of(), labels.view_of())
 }
+
+test "layout export round-trips edits and controls at exact frame positions" {
+    let source = "clock 137 3\nsource note @cue:Theme élève 2.wav\ntrack pad 80 50 mute\nplay pad note 0 repeat 3 6t gain 67 fade 5 10\nmark Start 0\nride pad 0=100,50 2b=85,35"
+    let plan = resolve_timeline(parse_timeline(source)?, [1000])?
+    let layout = pack_layout(plan, [1000])?
+    let labels = layout_names(plan)
+    assert drag_clip(mut layout, 1, 0, 0, 5123, 0)
+    let out = Vec.filled(4096, 0u8)
+    let n = write_layout(layout.view_of(), labels.view_of(), mut out)
+    assert n > 0
+    let text = std.text.from_utf8_slice(out[0..n]) ?? ""
+    assert text.contains("play pad note 5123") && text.contains("source note @cue:Theme élève 2.wav")
+    let again = resolve_timeline(parse_timeline(text)?, [1000])?
+    assert pack_layout(again, [1000])? == layout && layout_names(again) == labels
+    let short: [u8; 10] = [0; 10]
+    assert write_layout(layout.view_of(), labels.view_of(), mut short) == 0
+}
