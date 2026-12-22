@@ -1,0 +1,30 @@
+namespace soundloom
+
+test "mode offsets rotate relative to the written tonic" {
+    let a = scale("D","dorian")?
+    let b = scale("C","major")?
+    for i in 12..108 { assert in_key(a,i) == in_key(b,i) }
+    assert in_key(scale("F#","minor")?,pitch("Db4"))
+    assert !in_key(scale("F#","minor")?,pitch("F4"))
+    assert in_key(scale("F#","harmonic-minor")?,pitch("F4"))
+    assert !in_key(scale("F#","harmonic-minor")?,pitch("E4"))
+    for mode in ["major","dorian","phrygian","lydian","mixolydian","minor","locrian","harmonic-minor"] {
+        let k = scale("Bb",mode)?
+        let count = 0u64
+        for i in 60..72 { if in_key(k,i) { count += 1 } }
+        assert count == 7 && in_key(k,pitch("A#3"))
+    }
+}
+
+test "pitch hints respect endpoints and limited parts" {
+    let k = scale("C","major")?
+    assert nearest_pitch(k,61,60,72) == "C4"
+    assert nearest_pitch(k,61,61,72) == "D4"
+    assert nearest_pitch(k,107,12,12) == "C0"
+    assert nearest_pitch(k,12,107,107) == "B7"
+    assert nearest_pitch(k,60,61,61) == ""
+    for name in ["C4","A##","h",""] {
+        let bad = try { scale(name,"major")?; false } catch { Invalid { .. } => true }
+        assert bad
+    }
+}

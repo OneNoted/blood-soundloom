@@ -1,0 +1,50 @@
+namespace soundloom
+
+struct Scale {
+    name: str,
+    tonic: u64,
+    degrees: [u64; 7],
+}
+
+fn scale(root: str, mode: str) -> Scale fails { Invalid } {
+    let key = pitch("${root}4")
+    if key == 0 { fail Invalid { why: "expected a tonic such as C, F# or Bb" } }
+    let modes = ["major","dorian","phrygian","lydian","mixolydian","minor","locrian"]
+    let major: [u64; 7] = [0,2,4,5,7,9,11]
+    let rotation = 7u64
+    for i in 0..7 { if modes[i] == mode { rotation = i } }
+    if mode == "harmonic-minor" { rotation = 5 }
+    if rotation == 7 { fail Invalid { why: "unknown mode $mode, try major or minor" } }
+    let degrees: [u64; 7] = [0; 7]
+    for i in 0..7 {
+        degrees[i] = (major[(rotation + i) % 7] + 12 - major[rotation]) % 12
+    }
+    if mode == "harmonic-minor" { degrees[6] = 11 }
+    Scale { name: "$root $mode", tonic: key % 12, degrees: degrees }
+}
+
+fn in_key(k: Scale, key: u64) -> bool {
+    let distance = (key + 12 - k.tonic) % 12
+    for i in 0..7 { if distance == k.degrees[i] { return true } }
+    false
+}
+
+fn pitch_name(key: u64) -> str {
+    if key < 12 || key > 107 { return "" }
+    let bytes: [u8; 3] = [0;3]
+    let n = write_key(mut bytes,0,key.to_u8())
+    std.text.from_utf8_slice(bytes[0..n]) ?? ""
+}
+
+fn nearest_pitch(k: Scale, key: u64, low: u64, high: u64) -> str {
+    let found = 0u64
+    let best = 108u64
+    for i in low..(high+1) {
+        let distance = if i >= key { i-key } else { key-i }
+        if distance < best && in_key(k,i) {
+            found = i
+            best = distance
+        }
+    }
+    pitch_name(found)
+}
