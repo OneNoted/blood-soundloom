@@ -57,3 +57,38 @@ test "separate stereo filter memory and arbitrary block splits" {
     assert all[2] == b[0] && all[4] == b[2] && b[2] != 0.0
     assert all[1] == 0.0 && all[3] == 0.0 && all[5] == 0.0
 }
+
+test "a linked compressor keeps the quiet channel in proportion" {
+    let curve = compressor(-12.0, 4.0, 0, 0)?
+    let state = Detector {}
+    let block: Vec<f64> = [0.01,-0.01,0.25,-1.0,0.02,0.03]
+    apply_dynamics(mut block, 2, curve, mut state)
+    assert block[0] == 0.01 && block[4] == 0.02
+    assert (block[3] + amplitude(-9.0)).abs() < 1e-8 && block[2] == -block[3] / 4.0
+    assert db_text(state.minimum) == "-9.00"
+}
+
+test "linked gate opens, holds and closes with hysteresis across blocks" {
+    let curve = noise_gate(-20.0, 40.0, 0, 2, 0)?
+    let state = Detector {}
+    let first: Vec<f64> = [0.08,0.11,0.08,0.05]
+    let next: Vec<f64> = [0.05,0.05,0.08,0.2]
+    apply_dynamics(mut first, 1, curve, mut state)
+    apply_dynamics(mut next, 1, curve, mut state)
+    assert (first[0] - 0.0008).abs() < 1e-8 && first[2] == 0.08
+    assert first[3] == 0.05 && next[0] == 0.05
+    assert (next[1] - 0.0005).abs() < 1e-8 && next[3] == 0.2
+}
+
+test "attack and recovery use one-pole time constants" {
+    let curve = compressor(-6.0, 2.0, 8, 4)?
+    let state = Detector {}
+    let loud = Vec.filled(8, 1.0)
+    apply_dynamics(mut loud, 1, curve, mut state)
+    let target = amplitude(-3.0)
+    assert (state.gain - target - (1.0 - target) * 0.36787944117).abs() < 1e-8
+    let at = state.gain
+    let quiet = Vec.filled(4, 0.01)
+    apply_dynamics(mut quiet, 1, curve, mut state)
+    assert (1.0 - state.gain - (1.0 - at) * 0.36787944117).abs() < 1e-8
+}

@@ -1,0 +1,78 @@
+namespace soundloom
+
+copy struct Dynamics {
+    threshold: f64,
+    attack: f64,
+    release: f64,
+    exponent: f64 = 0.0,
+    floor: f64 = 0.0,
+    hold: u64 = 0,
+    gate: bool = false,
+}
+
+copy struct Detector {
+    gain: f64 = 1.0,
+    minimum: f64 = 1.0,
+    started: bool = false,
+    open: bool = false,
+    remaining: u64 = 0,
+}
+
+fn time_constant(frames: u64) -> f64 {
+    if frames == 0 { return 0.0 }
+    (-1.0 / frames.to_f64()).exp()
+}
+
+fn compressor(db: f64, ratio: f64, attack: u64, release: u64) -> Dynamics fails { Invalid } {
+    if db < -96.0 || db > 0.0 || ratio < 1.0 || ratio > 100.0 { fail Invalid { why: "invalid compression threshold or ratio" } }
+    Dynamics {
+        threshold: amplitude(db), exponent: 1.0 - 1.0 / ratio,
+        attack: time_constant(attack), release: time_constant(release),
+    }
+}
+
+fn noise_gate(db: f64, depth: f64, attack: u64, hold: u64, release: u64) -> Dynamics fails { Invalid } {
+    if db < -96.0 || db > 0.0 || depth < 0.0 || depth > 120.0 { fail Invalid { why: "invalid gate threshold or depth" } }
+    Dynamics {
+        gate: true, threshold: amplitude(db), floor: amplitude(-depth), hold: hold,
+        attack: time_constant(attack), release: time_constant(release),
+    }
+}
+
+fn gate_target(peak: f64, curve: Dynamics, mut state: Detector) -> f64 {
+    if !state.started { state.gain = curve.floor; state.started = true }
+    if peak >= curve.threshold || (state.open && peak >= 0.7071067811865476 * curve.threshold) {
+        state.open = true
+        state.remaining = curve.hold
+    } else if state.remaining > 0 {
+        state.remaining -= 1
+    } else { state.open = false }
+    if state.open { 1.0 } else { curve.floor }
+}
+
+fn dynamics_gain(peak: f64, curve: Dynamics, mut state: Detector) -> f64 {
+    let target = 1.0
+    if curve.gate {
+        target = gate_target(peak, curve, mut state)
+    } else if peak > curve.threshold {
+        target = (curve.threshold / peak).pow(curve.exponent)
+    }
+    let attack = if curve.gate { target > state.gain } else { target < state.gain }
+    let alpha = if attack { curve.attack } else { curve.release }
+    state.gain = target + alpha * (state.gain - target)
+    if state.gain < state.minimum { state.minimum = state.gain }
+    state.gain
+}
+
+fn apply_dynamics(mut samples: [f64], channels: u64, curve: Dynamics, mut state: Detector) {
+    for frame in 0..(samples.len() / channels) {
+        let start = frame * channels
+        let peak = samples[start].abs()
+        if channels == 2 && samples[start + 1].abs() > peak {
+            peak = samples[start + 1].abs()
+        }
+        let gain = dynamics_gain(peak, curve, mut state)
+        samples[start] *= gain
+        if channels == 2 { samples[start + 1] *= gain }
+    }
+}
