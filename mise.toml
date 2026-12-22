@@ -58,3 +58,11 @@ run = "python3 tools/build_player.py"
 [tasks."test-player"]
 depends = ["wasm"]
 run = "python3 tools/verify_player.py"
+
+[tasks.rehearse]
+depends = ["wasm"]
+run = "python3 tools/rehearse.py"
+
+[tasks."test-rehearse"]
+depends = ["wasm"]
+run = "python3 tools/verify_editor.py"

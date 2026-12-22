@@ -1,0 +1,64 @@
+async function checkEditor() {
+  const expect = (condition,error)=>{if (!condition) throw Error(error+" · "+$("diagnosis").textContent)}
+  const press = async node=>{
+    expect(node && !node.disabled,"button unavailable")
+    node.click()
+    await lastReview
+  }
+  const pick = async name=>{
+    baseline = written()
+    $("library").value = name
+    $("library").onchange()
+    await lastReview
+  }
+  await startup
+  await lastReview
+  expect(reviewed && engine.part.length===2,"start")
+  expect(document.documentElement.scrollWidth<=window.innerWidth,"layout overflow")
+  const original = written()
+  const note = document.querySelector(".note")
+  note.dispatchEvent(new MouseEvent("click",{bubbles:true}))
+  expect(selected && selected.key===64 && !source.hidden,"select")
+  $("velocity").value = 60
+  await press(document.querySelector("[data-edit=velocity]"))
+  expect(reviewed && written().includes("E4:12!60"),"change")
+  await press($("undo"))
+  expect(reviewed && written()===original,"undo")
+  await press($("redo"))
+  expect(reviewed && written().includes("E4:12!60"),"redo")
+  await pick("Exercise · Pitch and meter")
+  expect(!reviewed && $("play").disabled && all($("problems"),".issue").length===4,"broken staff")
+  $("problems").querySelector(".jump").click()
+  expect(written().slice(source.selectionStart,source.selectionEnd)==="C#5:12","jump")
+  for (const action of ["borrow","fill","remove","pitch"]) {
+    await press(document.querySelector(".fix[data-action="+action+"]"))
+  }
+  expect(reviewed && !document.querySelector(".issue"),"apply repairs")
+  $("play").click()
+  expect(player && player.source.buffer.length>1000,"repaired playback")
+  $("back").click()
+  await pick("Copper Steps")
+  document.querySelector(".note[data-pattern='1']").dispatchEvent(new MouseEvent("click",{bubbles:true}))
+  expect(!$("unfold").hidden,"pattern")
+  await press($("unfold"))
+  expect(reviewed && !$("selection").hidden,"local expansion")
+  const rest = document.querySelector(".event:not([data-rest-line='0']) .rest")
+  rest.dispatchEvent(new MouseEvent("click",{bubbles:true}))
+  expect(selected && selected.key===0,"select rest")
+  await pick("Cloister template")
+  expect(!reviewed,"template became playable")
+  await press($("voice"))
+  expect(reviewed && engine.part.length===5 && written().includes("?C#5:24"),"voice")
+  $("visible").value = "Bass"
+  $("visible").onchange()
+  await lastReview
+  expect(reviewed && engine.gains()[1]===0 && engine.gains()[0]===100,"single part")
+  const midi = await request("/midi",{source:written()})
+  expect((await midi.blob()).size>100,"midi")
+  const file = await request("/player",{source:written(),part:"Bass"})
+  const page = await file.text()
+  expect(page.includes("id='plan'") && !page.includes("id=\"editor\""),"offline player")
+  baseline = written()
+  document.body.textContent = "PASS editor"
+}
+checkEditor().catch(e=>{document.body.textContent="FAIL "+e.stack})

@@ -1,0 +1,50 @@
+:root { --rail:190px; --editor:348px }
+#transport { gap:10px }
+.brand { width:160px }
+#editor { position:fixed; right:0; top:var(--top,64px); bottom:0; width:var(--editor); overflow:auto; background:#fff; border-left:1px solid var(--line); z-index:4 }
+#editor section:not(.issue) { padding:14px 16px; border-bottom:1px solid var(--line) }
+#editor h2 { margin:0 0 8px }
+#editor button,#editor select,.upload,#editor input { padding:5px 8px; border-radius:5px; font-size:12px }
+#editor select { min-width:0; flex:1 }
+#editor input { background:white; border:1px solid var(--line); color:inherit; font:13px monospace; width:68px; cursor:text }
+#editor .inline { display:flex; gap:5px; margin-top:7px; align-items:center }
+#editor .inline button { flex:auto }
+#editor .inline label { font-size:12px }
+.upload { cursor:pointer; border:1px solid var(--line) }
+#editor input#pitch { flex:1; min-width:46px; width:60px }
+#selectionHint,#where { color:#597069; font-size:12px; font-weight:normal }
+#selectionHint { margin:6px 0 0; line-height:1.45 }
+#paper { margin-right:var(--editor); padding:14px }
+#paper main { min-width:690px; padding:22px }
+#paper main header { padding-bottom:12px }
+#paper .note.chosen,#paper .rest.chosen { color:#ca4516; fill:currentColor }
+#paper .event:not([data-rest-line="0"]) .rest { pointer-events:all; cursor:pointer }
+#paper .event:not([data-rest-line="0"]) .rest:hover { fill:#ca4516 }
+#paper.stale main { opacity:.4; pointer-events:none; filter:grayscale(1) }
+#paper.stale::before { content:"Previous score · Check the draft to update"; display:block; font-size:14px; padding:12px; color:#843410; background:#ffdfca }
+#paper.waiting::before { content:"Choose a score or fix the highlighted lines to start rehearsal."; display:block; margin:15vh auto; font-size:1.25rem; text-align:center; max-width:32ch; color:#547268 }
+.codebox { display:grid; grid-template-columns:38px minmax(0,1fr); overflow:hidden; background:#172a2c; border-radius:7px; padding:9px 0; color:#ebf9f4 }
+#source,#numbers { font:13px/20px ui-monospace,monospace; padding:0; margin:0; border:none; white-space:pre; background:transparent; color:inherit; height:clamp(180px,30vh,500px) }
+#source { resize:none; overflow:auto; tab-size:2 }
+#numbers { text-align:right; color:#89a59d; padding-right:8px; overflow:hidden; user-select:none }
+#source::selection { color:#132e27; background:#9cf4d6 }
+#check,#save,#unfold { color:white; background:#006754; border-color:#006754 }
+#diagnosis { color:#006754; display:block; margin:12px 0 2px; font-weight:600; font-size:13px }
+#diagnosis.error { color:#a2351e }
+.issue { margin:8px 0; padding:9px; border-radius:5px; background:#fff0e4 }
+#editor .issue .jump { font-size:13px; line-height:1.5; text-align:left; color:#8c310f; border:0; display:block; width:100%; padding:0; overflow-wrap:anywhere }
+#editor .issue .fix { color:var(--ink); margin:6px 6px 0 0; background:white }
+body.hide-editor #editor { display:none }
+body.hide-editor #paper { margin-right:0 }
+@media (max-width:1120px) {
+  #editor { box-shadow:-8px 0 24px #182f3424; width:min(var(--editor),100%) }
+  #paper { margin-right:0 }
+  .brand { width:auto }
+  #transport { gap:6px }
+}
+@media print {
+  #editor { display:none }
+  #paper,#paper main { margin:0; padding:0; min-width:0 }
+}
+#numbers.located { background:linear-gradient(to bottom,transparent var(--pos),#266654 var(--pos),#266654 calc(var(--pos) + 20px),transparent calc(var(--pos) + 20px)); background-attachment:local }
+#editor #visible { min-width:106px }
