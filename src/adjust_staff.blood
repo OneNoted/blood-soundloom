@@ -66,7 +66,8 @@ fn adjust_staff(source: str, line: u64, column: u64, key: u64, action: str, valu
     let new = if action == "unfold" {
         unfold_token(target.text,staff)?
     } else if target.text.starts_with("~") || action == "tie" || action == "detach" || action == "divide" {
-        edit_hold(check_staff(source)?,line,column,key,action,value,target.text)?
+        let report = StaffReport {}
+        edit_hold(rehearsal_draft(source,mut report)?,line,column,key,action,value,target.text)?
     } else {
         revise_event(target.text,key,staff.k,action,value)?
     }

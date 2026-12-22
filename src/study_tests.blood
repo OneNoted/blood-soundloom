@@ -155,3 +155,15 @@ test "the same flats appear in leading-tone, leap and chord reports as on the st
     assert report.errors[1].contains("resolve D5 to Eb5")
     assert report.errors[2].contains("Eb4") && report.errors[2].contains("remove Eb add F")
 }
+
+test "a tied draft can gain a passing note without abandoning the leap rule" {
+    let source = "tempo 108\nkey C major\nmeter 3/4\nrule leap Tune 4\npart Tune mono C4 G5 sine 20\n| C4 ~:24 G4"
+    let text = adjust_staff(source,6,6,60,"detach","")?
+    let fixed = adjust_staff(text,6,6,60,"pitch","E4")?
+    let checked = check_staff(fixed)?
+    assert checked.song.notes == 3 && checked.song.tracks[0].voice.notes[1].key == 64
+    let divided = adjust_staff(source,6,6,60,"divide","12")?
+    assert divided.contains("C4 ~:12 ~:12 G4")
+    let broken = try { adjust_staff("$source G4",6,6,60,"detach","")?; false } catch { Invalid { .. } => true }
+    assert broken
+}
