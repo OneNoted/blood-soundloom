@@ -46,6 +46,7 @@ A root is a capital letter with an optional sharp or flat. Append a suffix to ch
 Doublings are fine. Omissions, substitutions and extra pitch classes fail the comparison. A chord symbol doesn't grant permission for a pitch outside the staff key. Authorize the individual written tone as usual, for example `?F#2` under `D7/F#` in F major.
 
 ## Pick the timing policy
+
 For lead sheets and extracted solo lines, write `harmony chart` without any part names. The checker validates the chord names and total duration of every bar. Pitch matching is disabled in this mode, so a soloist can follow the symbols without playing the full harmony. To validate an accompaniment, replace that declaration with one of the groups below.
 
 - **hold** checks the entire sounding interval. Any attack or release can trigger a new comparison. A missing note after a short gate is an error.

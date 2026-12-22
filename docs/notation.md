@@ -45,3 +45,7 @@ The rehearsal plan supports up to 30 minutes and 512 bars. Each playback or down
 ## Engraving
 
 Run `mise run run -- musicxml examples/staff/sunroom.staff build/horn.musicxml Horn` to write the horn line with chord cues. Omit Horn for all parts. In the rehearsal editor choose **MusicXML** for the visible selection. The [MusicXML guide](releases/v0.24.0.md) describes the rhythm and signature conventions.
+
+## Opening an existing part
+
+Choose Open in the [rehearsal editor](rehearsal.md) or run `mise run run -- fromxml examples/staff/rain-glass.musicxml build/rain.staff`. The [import guide](releases/v0.25.0.md) covers supported MusicXML, timing and conversion limits.
