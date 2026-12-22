@@ -125,3 +125,25 @@ summary {cursor:pointer;color:var(--ink)}
 #roll .strip {margin:10px 0;flex-wrap:wrap}
 #record {color:#ffd2c6}
 #record[aria-pressed=true] {background:#f29980;color:#14282d}
+#sample {margin-left:auto;background:#334953;color:var(--lane);padding:4px 9px}
+#sampler {width:min(94vw,800px);background:#203640;color:#eef4f7}
+#sampler .strip {flex-wrap:wrap;justify-content:space-between}
+#sampler h2 {color:var(--lane);margin-right:auto;font-size:18px}
+#sampleMessage {margin:14px 0;color:var(--muted);overflow-wrap:anywhere}
+#samplePanel small {display:block;margin:16px 0;color:var(--muted)}
+#sampleScope {display:block;background:#0e2028;touch-action:none;width:100%;height:185px;cursor:ew-resize;padding:0;margin-bottom:10px}
+#sampleTime {color:var(--lane);font:14px ui-monospace,monospace}
+#sampleSnap {accent-color:#ffd07f}
+#applySample {background:var(--lane);color:#152832;font-weight:650}
+#dropSample {margin-right:auto}
+.sampleFields {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:end;margin-top:12px}
+.sampleFields input,.sampleFields select {display:block;width:100%;font:15px system-ui,sans-serif;background:#132932;border:0;color:white;margin-top:3px;padding:8px;border-radius:5px}
+.sampleFields label:has(#sampleStart),.sampleFields label:has(#sampleEnd) {color:var(--lane)}
+.sampleFields label:has(#loopStart),.sampleFields label:has(#loopEnd) {color:#ffd07f}
+#sampleListen {height:37px}
+@media(max-width:600px){
+  #sampler {padding:14px}
+  .sampleFields {grid-template-columns:1fr 1fr}
+  #sampleScope {height:135px}
+  #sampler button {font-size:13px;padding:8px}
+}

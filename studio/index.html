@@ -46,7 +46,7 @@
   <div id="grid"></div>
 </section>
 <section class="controls">
-  <div id="channel"><h2>Lane</h2><div class="fields"></div><div class="group" id="moves">
+  <div id="channel"><div class="strip"><h2>Lane</h2><button id="sample">Load sample</button></div><div class="fields"></div><div class="group" id="moves">
     <button id="back" title="Rotate one step left">←</button><button id="forward" title="Rotate one step right">→</button>
     <button id="down">−12</button><button id="up">+12</button>
   </div></div>
@@ -66,6 +66,40 @@
   <p>Open accepts .slp projects, .slb sampled sessions and MIDI sketches up to sixteen bars. MIDI import rounds starts to sixteenths, preserves held notes up to 252 steps and approximates voices. Keep a project file to preserve all settings.</p>
   <p>Playback follows your edits. Export WAV renders the current loop mode. Save project downloads all eight patterns as a .slp file or a .slb session if you use samples. Tracker edits preserve loaded samples. MIDI and tracker downloads contain notes and controls only. Save before closing this page.</p>
   <form method="dialog"><button>Close</button></form>
+</dialog>
+<dialog id="sampler" aria-labelledby="sampleTitle">
+  <div class="strip">
+    <h2 id="sampleTitle">Sample</h2>
+    <button id="pickSample">Open WAV</button><input id="sampleFile" type="file" accept=".wav" hidden>
+    <button id="cancelSample">Cancel</button>
+  </div>
+  <div id="sampleMessage" role="status"></div>
+  <div id="samplePanel" hidden>
+    <canvas id="sampleScope" width="1400" height="320" aria-label="Sample waveform. Move the trim and loop points below."></canvas>
+    <div class="strip">
+      <output id="sampleTime"></output>
+      <label><input type="checkbox" id="sampleSnap"> Snap to zero</label>
+      <button id="sampleZoom">Zoom to trim</button>
+    </div>
+    <div class="sampleFields">
+      <label>Start<input id="sampleStart" type="number" min="0"></label>
+      <label>End<input id="sampleEnd" type="number" min="1"></label>
+      <label>Loop in<input id="loopStart" type="number" min="0"></label>
+      <label>Loop out<input id="loopEnd" type="number" min="1"></label>
+    </div>
+    <div class="sampleFields">
+      <label>Root<select id="sampleRoot"></select></label>
+      <label>Playback<select id="sampleMode"><option value="0">Once</option><option value="1">Loop</option><option value="2">Ping-pong</option></select></label>
+      <label>Direction<select id="sampleReverse"><option value="0">Forward</option><option value="1">Reverse</option></select></label>
+      <button id="sampleListen">▶ Preview</button>
+    </div>
+    <small>Drag above the waveform center to trim or below to loop. Positions use frames at 24 kHz. Preview plays the root note.</small>
+    <div class="strip">
+      <button id="dropSample">Use synth</button>
+      <button id="sampleWav">Save cut ↓</button>
+      <button id="applySample">Apply sample</button>
+    </div>
+  </div>
 </dialog>
 <dialog id="tracker">
   <h2>Tracker text</h2>

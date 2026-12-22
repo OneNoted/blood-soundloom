@@ -59,17 +59,24 @@ def exercise(root, viewport, project=None):
         session = re.search(r"<body[^>]*>SESSION ([A-Za-z0-9+\/=]+) ([0-9a-f]{64})", result.stdout)
         assert session, result.stdout.partition("<body")[2][:500]
         return base64.b64decode(session.group(1)), session.group(2)
-    match = re.search(r"<body[^>]*>PASS ([0-9a-f]{64}) ([A-Za-z0-9+/=]+) ([A-Za-z0-9+/=]+)", result.stdout)
+    match = re.search(r"<body[^>]*>PASS ([0-9a-f]{64}) ([A-Za-z0-9+/=]+) ([A-Za-z0-9+/=]+) ([0-9a-f]{64}) ([A-Za-z0-9+/=]+)", result.stdout)
     if not match:
         raise AssertionError(result.stdout.partition("<body")[2][:500])
     print("Studio", viewport, "passed")
-    return match.group(1), base64.b64decode(match.group(2)), base64.b64decode(match.group(3))
+    return match.group(1), base64.b64decode(match.group(2)), base64.b64decode(match.group(3)), match.group(4), base64.b64decode(match.group(5))
 
 
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder)
-    digest, midi, data = exercise(root, "1360,960")
-    assert exercise(root, "412,915") == (digest, midi, data)
+    desktop = exercise(root, "1360,960")
+    assert exercise(root, "412,915") == desktop
+    digest, midi, data, bank_digest, bank_data = desktop
+    edited = root / "edited.slb"
+    edited.write_bytes(bank_data)
+    converted = root / "edited.wav"
+    subprocess.run(["transfusion", "run", "--", "mix", edited, converted], check=True)
+    assert hashlib.sha256(converted.read_bytes()).hexdigest() == bank_digest
+    print("Waveform edits and sample playback match the native render")
     project = root / "take.slp"
     project.write_bytes(data)
     mid = root / "take.mid"

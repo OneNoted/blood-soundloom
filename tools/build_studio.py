@@ -33,7 +33,7 @@ def assemble(project=None):
     source = Path("studio")
     build = Path("build")
     html = (source / "index.html").read_text()
-    scripts = ("engine.js", "roll.js", "keyboard.js", "editor.js")
+    scripts = ("engine.js", "roll.js", "keyboard.js", "sampler.js", "editor.js")
     parts = {
         "STUDIO_WASM": base64.b64encode((build / "studio.wasm").read_bytes()).decode(),
         "STUDIO_PROJECT": base64.b64encode(project_bytes(project)).decode(),

@@ -122,6 +122,7 @@ function configure() {
 }
 
 function controls() {
+  $("sample").textContent = samplePos(row) ? "Edit sample" : "Load sample"
   sliders.forEach((id, i) => show(id, Number(call("shapeControl", BigInt(row), BigInt(i)))))
 
   for (const [id,n] of Object.entries({bpm:3,volume:5,swing:6,delay:7,time:8,tone:9,drive:10})) show(id,data[n])
@@ -405,6 +406,7 @@ configure()
 makeGrid()
 bindRoll()
 bindKeyboard()
+bindSampler()
 bind()
 refresh()
 say(embedded ? "Session loaded" : "Demo · Low tide")
