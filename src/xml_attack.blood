@@ -32,14 +32,10 @@ fn append_tone(mut a: XmlAttack, tone: XmlTone) fails { Invalid } {
 fn append_attack(mut bar: XmlBar, a: XmlAttack) fails { Invalid } {
     let n = bar.events.len()
     let open = n != 0 && bar.events[n-1].start
-    if open != a.stop { fail Invalid { why: "unmatched tie in measure, split across-bar ties first" } }
+    if n != 0 && open != a.stop { fail Invalid { why: "unmatched tie in measure" } }
     if bar.ticks+a.duration > 3072 { fail Invalid { why: "bar longer than 3072 ticks" } }
     if open {
-        let prior = bar.events[n-1]
-        if prior.keys.len() != a.keys.len() { fail Invalid { why: "tie must hold the full chord" } }
-        for key in a.keys {
-            if !prior.keys.contains(key) { fail Invalid { why: "tie must keep the same pitches" } }
-        }
+        xml_tied_pitches(bar.events[n-1],a)?
         bar.events[n-1].duration += a.duration
         bar.events[n-1].start = a.start
     } else { bar.events.push(a) }
@@ -48,11 +44,11 @@ fn append_attack(mut bar: XmlBar, a: XmlAttack) fails { Invalid } {
 
 fn write_xml_bar(mut out: Vec<u8>, bar: XmlBar, k: Scale) fails { Invalid } {
     if bar.events.len() == 0 { fail Invalid { why: "write out rests in empty measures" } }
-    if bar.events[bar.events.len()-1].start { fail Invalid { why: "split across-bar ties first" } }
     out.push(124u8)
     for event in bar.events {
         if event.keys.len() == 0 { rest_text(mut out,event.duration); continue }
-        if event.duration > 960 { fail Invalid { why: "held attack exceeds 960 ticks" } }
+        if event.stop { hold_text(mut out,event.duration); continue }
+        let length = if event.duration > 960 { 960u64 } else { event.duration }
         out.push(32u8)
         for i in 0..event.keys.len() {
             if i != 0 { out.push(43u8) }
@@ -60,8 +56,9 @@ fn write_xml_bar(mut out: Vec<u8>, bar: XmlBar, k: Scale) fails { Invalid } {
             if !in_key(k,key) { out.push(63u8) }
             out.push_str(scale_spelling(k,key))
         }
-        out.push_str(":${event.duration}")
+        out.push_str(":$length")
         if event.velocity != 100 { out.push_str("!${event.velocity}") }
+        hold_text(mut out,event.duration-length)
     }
     out.push(10u8)
 }

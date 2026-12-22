@@ -16,7 +16,11 @@ fn xml_line(mut h: XmlHeader, doc: Vec<XmlNode>, part: u64, name: str, sound: st
     let measures = children(doc,part,"measure")
     if measures.len() == 0 { fail Invalid { why: "$name needs at least one measure" } }
     for i in 0..measures.len() {
-        let bar = try { read_measure(mut h,doc,measures[i],mut divisions,at)? } catch {
+        let bar = try {
+            let item = read_measure(mut h,doc,measures[i],mut divisions,at)?
+            xml_join(line.bars,item,i+1 == measures.len())?
+            item
+        } catch {
             Invalid { why } => fail Invalid { why: "$name measure ${i+1}: $why" }
         }
         for a in bar.events {

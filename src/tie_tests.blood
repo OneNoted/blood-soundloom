@@ -77,3 +77,31 @@ test "a tie from a pattern keeps the first attack editable as a pattern call" {
     assert line.events[2].pitches[0].pattern == 0 && line.events[2].tie_in
     assert line.events[2].pitches[1].site.bar == 2
 }
+
+test "MusicXML ties crossing measures roundtrip the sounding attacks" {
+    let source = tied_duet()?
+    let xml = musicxml(source,"Duet","")?
+    let bytes = import_musicxml(std.text.from_utf8_slice(xml.view_of()) ?? "")?
+    let text = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+    assert text.contains("| ~:72 G4:24") && text.contains("| ~:96")
+    let checked = check_staff(text)?
+    assert checked.song.notes == 5 && checked.song.tracks[0].voice.notes[1].velocity == 62
+    assert checked.song.tracks[1].voice.notes[1].end == 192
+}
+
+test "ties preserve full multi-measure chains and long held values" {
+    let source = check_staff("tempo 120\nkey C major\nmeter 12/1\npart Air mono C4 G5 sine 20\n| G4:960 ~:192\n| ~:960 ~:192\n| ~:960 ~:192")?
+    let xml = musicxml(source,"Drone","")?
+    let bytes = import_musicxml(std.text.from_utf8_slice(xml.view_of()) ?? "")?
+    let checked = check_staff(std.text.from_utf8_slice(bytes.view_of()) ?? "")?
+    assert checked.song.notes == 1 && checked.song.tracks[0].voice.notes[0].end == 3456
+}
+
+test "a tie cannot change a chord pitch across a barline" {
+    let left = XmlBar {}
+    let right = XmlBar {}
+    append_attack(mut left,import_test_attack(60,64,96,false,true)?)?
+    append_attack(mut right,import_test_attack(60,65,96,true,false)?)?
+    let bad = try { xml_join([left],right,true)?; false } catch { Invalid { why } => why.contains("pitch") }
+    assert bad
+}

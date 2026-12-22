@@ -67,13 +67,14 @@ test "MusicXML joins tied chords and authorizes out of key pitches" {
 
 test "MusicXML refuses orphaned ties and incomplete chord continuations" {
     let bar = XmlBar {}
-    let bad = try { append_attack(mut bar,import_test_attack(60,63,12,true,false)?)?; false } catch { Invalid { .. } => true }
+    let orphan = XmlBar {}
+    append_attack(mut orphan,import_test_attack(60,63,12,true,false)?)?
+    let bad = try { xml_join([],orphan,false)?; false } catch { Invalid { .. } => true }
     assert bad
     append_attack(mut bar,import_test_attack(60,63,24,false,true)?)?
     let wrong = try { append_attack(mut bar,import_test_attack(60,64,24,true,false)?)?; false } catch { Invalid { .. } => true }
     assert wrong
-    let bytes: Vec<u8> = []
-    let open = try { write_xml_bar(mut bytes,bar,scale("C","major")?)?; false } catch { Invalid { .. } => true }
+    let open = try { xml_join([],bar,true)?; false } catch { Invalid { .. } => true }
     assert open
 }
 
