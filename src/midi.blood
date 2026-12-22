@@ -70,25 +70,16 @@ fn chunk(mut out: Vec<u8>, bytes: Vec<u8>) {
 }
 
 pub fn midi(song: Song) -> Vec<u8> fails { Invalid } {
+    write_midi(song,StaffMeter { ticks: 0, pickup: 0 },[],[])?
+}
+
+fn write_midi(song: Song, meter: StaffMeter, chart: Vec<ChordMark>, names: Vec<str>) -> Vec<u8> fails { Invalid } {
     if song.ticks > 268435455 { fail Invalid { why: "score exceeds MIDI tick range" } }
     let out = std.text.to_bytes("MThd")
     let header: Vec<u8> = [0, 0, 0, 6, 0, 1, 0, (song.tracks.len() + 1).to_u8(), 0, 24]
     for b in header { out.push(b) }
-    let tempo: Vec<u8> = []
-    let tick = 0u64
-    for mark in song.tempos {
-        delta(mut tempo, mark.tick - tick)
-        tick = mark.tick
-        let us = (60000000 + mark.bpm / 2) / mark.bpm
-        tempo.push(255u8)
-        tempo.push(81u8)
-        tempo.push(3u8)
-        tempo.push((us >> 16).to_u8())
-        tempo.push(((us >> 8) & 255).to_u8())
-        tempo.push((us & 255).to_u8())
-    }
-    finish_track(mut tempo, song.ticks - tick)
-    chunk(mut out, tempo)
+    chunk(mut out,conductor(song,meter,chart))
+    let index = 0u64
     let channel = 0u8
     for track in song.tracks {
         if track.instrument == "drums" {
@@ -97,7 +88,15 @@ pub fn midi(song: Song) -> Vec<u8> fails { Invalid } {
         }
         if channel == 9 { channel += 1 }
         if channel >= 16 { fail Invalid { why: "MIDI supports 15 melodic tracks" } }
-        chunk(mut out, midi_events(track, channel))
+        let events = midi_events(track, channel)
+        if names.len() == 0 { chunk(mut out,events) }
+        else {
+            let named: Vec<u8> = []
+            midi_text(mut named,0,3,names[index])
+            named.push_bytes(events.view_of())
+            chunk(mut out,named)
+        }
+        index += 1
         channel += 1
     }
     out

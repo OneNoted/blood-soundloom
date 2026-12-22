@@ -1,0 +1,54 @@
+namespace soundloom
+
+fn midi_text(mut out: Vec<u8>, ticks: u64, kind: u8, value: str) {
+    delta(mut out,ticks)
+    out.push(255u8)
+    out.push(kind)
+    delta(mut out,value.len())
+    out.push_str(value)
+}
+
+fn conductor(song: Song, meter: StaffMeter, chart: Vec<ChordMark>) -> Vec<u8> {
+    let out: Vec<u8> = []
+    if meter.unit > 0 {
+        let exponent = 0u8
+        let denominator = meter.unit
+        while denominator > 1 {
+            exponent += 1
+            denominator /= 2
+        }
+        let click = if meter.unit == 8 && meter.beats >= 6 && meter.beats % 3 == 0 { 36u8 } else { (96/meter.unit).to_u8() }
+        let signature: [u8;8] = [0,255,88,4,meter.beats.to_u8(),exponent,click,8]
+        out.push_bytes(signature)
+    }
+    let i = 0u64
+    let j = 0u64
+    let tick = 0u64
+    while i < song.tempos.len() || j < chart.len() {
+        if i < song.tempos.len() && (j == chart.len() || song.tempos[i].tick <= chart[j].start) {
+            let mark = song.tempos[i]
+            delta(mut out,mark.tick-tick)
+            tick = mark.tick
+            let us = (60000000+mark.bpm/2)/mark.bpm
+            out.push(255u8)
+            out.push(81u8)
+            out.push(3u8)
+            out.push((us >> 16).to_u8())
+            out.push(((us >> 8) & 255).to_u8())
+            out.push((us & 255).to_u8())
+            i += 1
+        } else {
+            midi_text(mut out,chart[j].start-tick,6,chart[j].symbol.name)
+            tick = chart[j].start
+            j += 1
+        }
+    }
+    finish_track(mut out,song.ticks-tick)
+    out
+}
+
+fn staff_midi(checked: CheckedScore) -> Vec<u8> fails { Invalid } {
+    let names: Vec<str> = []
+    for part in checked.staff.parts { names.push(part.name) }
+    write_midi(checked.song,checked.staff.meter,checked.chart,names)?
+}

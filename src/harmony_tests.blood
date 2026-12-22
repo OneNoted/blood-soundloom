@@ -123,3 +123,16 @@ test "the chart table follows tempo changes and preserves written symbols" {
     let missing = try { chart_table(solo)?; false } catch { Invalid { .. } => true }
     assert missing
 }
+
+test "the conductor merges chord markers with simultaneous tempo events" {
+    let source = "tempo 120\nat 36 90\nkey C major\nmeter 6/8\nharmony hold Keys\nchords C:36 F\npart Keys 3 C3 F5 organ 15\n| C3+E3+G3:36 F3+A3+C4:36"
+    let checked = check_staff(source)?
+    let track = conductor(checked.song,checked.staff.meter,checked.chart)
+    assert track[0] == 0 && track[1] == 255 && track[2] == 88 && track[4] == 6 && track[5] == 3
+    assert track[10] == 81 && track[15] == 0 && track[17] == 6 && track[19] == 'C'
+    assert track[20] == 36 && track[22] == 81 && track[27] == 0 && track[29] == 6 && track[31] == 'F'
+    assert track[32] == 36 && track[34] == 47
+    let bytes = staff_midi(checked)?
+    let p = 22 + track.len() + 8
+    assert bytes[p] == 0 && bytes[p+1] == 255 && bytes[p+2] == 3 && bytes[p+3] == 4 && bytes[p+4] == 'K'
+}

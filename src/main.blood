@@ -148,6 +148,10 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
     }
     if (cmd == "events" || cmd == "render" || cmd == "midi" || cmd == "mix" || cmd == "perform") && output != "" && std.sys.Env.arg(3) is std.Option.None {
         if std.sys.Fs.exists(output)? { fail Invalid { why: "choose a new output file" } }
+        if cmd == "midi" && name.ends_with(".staff") {
+            save(output,staff_midi(read_checked(name)?)?)?
+            return 0u8
+        }
         if cmd == "mix" || cmd == "perform" {
             let project = read_session(name)?
             if cmd == "mix" {

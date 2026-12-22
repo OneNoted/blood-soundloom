@@ -3,6 +3,8 @@ namespace soundloom
 copy struct StaffMeter {
     ticks: u64,
     pickup: u64,
+    beats: u64 = 0,
+    unit: u64 = 0,
 }
 
 fn staff_meter(line: str) -> StaffMeter fails { Invalid } {
@@ -18,7 +20,7 @@ fn staff_meter(line: str) -> StaffMeter fails { Invalid } {
         if fields[2] != "pickup" { fail Invalid { why: "expected pickup TICKS" } }
         pickup = number(fields[3],1,ticks-1)?
     }
-    StaffMeter { ticks: ticks, pickup: pickup }
+    StaffMeter { ticks: ticks, pickup: pickup, beats: beats, unit: unit }
 }
 
 fn bar_ticks(m: StaffMeter, index: u64, count: u64) -> u64 fails { Invalid } {
