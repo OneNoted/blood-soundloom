@@ -74,3 +74,27 @@ test "region reports keep source coordinates independent from timeline offsets" 
     let plan = resolve_timeline(parse_timeline(source)?, [1000])?
     assert region_csv(plan, plan.regions[0]) == "pad,note,24000,24500,500,1000,80,40,100"
 }
+
+test "region intersections handle trims and arbitrary export slices" {
+    let source = Region { track: 0, source: 0, at: 100, first: 25, end: 65, line: 1 }
+    assert intersection(source, 60, 40).count == 0
+    assert intersection(source, 140, 50).count == 0
+    let a = intersection(source, 98, 30)
+    assert a.skip == 2 && a.age == 0 && a.count == 28
+    let b = intersection(source, 127, 14)
+    assert b.skip == 0 && b.age == 27 && b.count == 13
+}
+
+test "component fades and signed summation survive split rendering" {
+    let source: Vec<i32> = [20000,-20000,20000,-20000,20000,-20000,20000,-20000,20000,-20000,20000,-20000]
+    let all = Vec.filled(14, 0i32)
+    let cut = Vec.filled(6, 0i32)
+    for i in 0..2 {
+        assert layer_region(mut all, source.view_of(), 1, 0, 0, 6, 6, 3, 3, 125)
+        assert layer_region(mut cut, source.view_of(), 0, 3, 3, 3, 6, 3, 3, 125)
+    }
+    assert all[2] == 0 && all[4] == 25000 && all[7] == -50000
+    assert all[12] == 0 && all[13] == 0
+    for i in 0..6 { assert cut[i] == all[i + 8] }
+    assert !layer_region(mut all, source.view_of(), 0, 2, 0, 6, 6, 0, 0, 100)
+}
