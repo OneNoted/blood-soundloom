@@ -132,3 +132,19 @@ test "packed output meters report prior to hard limiting" {
     assert levels[0] == 55000 && levels[1] == 2
     assert samples[2] == 32767 && samples[3] == -32768
 }
+
+test "name tables retain source selectors and UTF-8 filenames" {
+    let source = "source note @cue:Theme élève 2.wav\ntrack pad 80 50\nplay pad note 0\nmark Start 0"
+    let plan = resolve_timeline(parse_timeline(source)?, [1000])?
+    let layout = pack_layout(plan, [1000])?
+    let labels = layout_names(plan)
+    assert valid_names(layout.view_of(), labels.view_of())
+    let a = little_read(labels, 4)
+    let b = little_read(labels, 8)
+    let file = std.text.from_utf8_slice(labels[a..b]) ?? ""
+    assert file == "@cue:Theme élève 2.wav"
+    labels[a] = 10
+    assert !valid_names(layout.view_of(), labels.view_of())
+    labels.pop()
+    assert !valid_names(layout.view_of(), labels.view_of())
+}
