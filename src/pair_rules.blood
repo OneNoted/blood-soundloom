@@ -28,7 +28,7 @@ fn first_accent(start: u64, step: u64, pickup: u64) -> u64 {
     pickup + (start-pickup+step-1)/step*step
 }
 
-fn pair_issue(rule: PairRule, pairs: Vec<PairWindow>, i: u64, meter: StaffMeter) -> str {
+fn pair_issue(rule: PairRule, pairs: Vec<PairWindow>, i: u64, meter: StaffMeter, k: Scale) -> str {
     let pair = pairs[i]
     if rule is PairRule.Spacing { low, high } {
         if pair.distance < low || pair.distance > high {
@@ -45,7 +45,7 @@ fn pair_issue(rule: PairRule, pairs: Vec<PairWindow>, i: u64, meter: StaffMeter)
     if rule is PairRule.Parallels {
         if i == 0 { return "" }
         if parallel_perfect(pairs[i-1],pair) {
-            return "parallel ${interval_class(pair)} into ${pitch_name(pair.high)} over ${pitch_name(pair.low)}, hold one pitch or move in contrary motion"
+            return "parallel ${interval_class(pair)} into ${scale_spelling(k,pair.high)} over ${scale_spelling(k,pair.low)}, hold one pitch or move in contrary motion"
         }
     }
     ""
@@ -71,7 +71,7 @@ fn check_duet(score: CheckedScore, fields: Vec<str>, source: u64, mut report: St
     let low = line_index(score,fields[3])?
     let pairs = duet_windows(score,high,low)?
     for i in 0..pairs.len() {
-        let issue = pair_issue(rule,pairs,i,score.staff.meter)
+        let issue = pair_issue(rule,pairs,i,score.staff.meter,score.staff.k)
         if issue != "" { pair_diagnostic(score,high,low,pairs[i],source,issue,mut report) }
     }
 }

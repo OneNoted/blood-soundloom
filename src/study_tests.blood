@@ -146,3 +146,12 @@ test "a structurally broken draft cannot play and a checked sheet has no draft l
     let good = practice_html(tied_duet()?,"Air","")?
     assert !(std.text.from_utf8_slice(good.view_of()) ?? "").contains("draftFlag")
 }
+
+test "the same flats appear in leading-tone, leap and chord reports as on the staff" {
+    let source = "tempo 108\nkey Eb major\nmeter 3/4\nrule leap Tune 7\nrule leading Tune\nharmony hold Keys\nchords Gm7\npart Tune mono C4 G5 sine 20\n| Eb4 D5 F5\npart Keys 4 C3 F5 bell 20\n| G3+Bb3+D4+Eb4:72"
+    let report = StaffReport {}
+    rehearsal_draft(source,mut report)?
+    assert report.errors[0].contains("Eb4 to D5")
+    assert report.errors[1].contains("resolve D5 to Eb5")
+    assert report.errors[2].contains("Eb4") && report.errors[2].contains("remove Eb add F")
+}

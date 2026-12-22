@@ -39,19 +39,29 @@ fn offending_note(score: CheckedScore, group: HarmonyGroup, diff: ChordMismatch)
             if diff.extra == 0 && diff.bass != key { continue }
             if diff.extra != 0 && diff.extra & (1u64 << (key%12)) == 0 { continue }
             let site = score.maps[i].sites[j]
-            return " (${score.staff.parts[i].name} at ${site.line}:${site.column}, ${pitch_name(key)})"
+            return " (${score.staff.parts[i].name} at ${site.line}:${site.column}, ${scale_spelling(score.staff.k,key)})"
         }
     }
     ""
+}
+
+fn chord_labels(k: Scale, mask: u64) -> str {
+    let out: Vec<u8> = []
+    for pc in 0..12 {
+        if mask & (1u64 << pc) == 0 { continue }
+        if out.len() != 0 { out.push(32u8) }
+        out.push_str(shifted_class(pc,k,0))
+    }
+    std.text.from_utf8_slice(out.view_of()) ?? ""
 }
 
 fn harmony_issue(score: CheckedScore, group: HarmonyGroup, mark: ChordMark, diff: ChordMismatch) -> str {
     let site = mark.site
     let text = "${site.line}:${site.column} ${mark.symbol.name} bar ${site.bar} tick ${site.tick+diff.at-mark.start}${offending_note(score,group,diff)}"
     let out = std.text.to_bytes("$text:")
-    if diff.extra != 0 { out.push_str(" remove ${class_names(diff.extra)}") }
-    if diff.missing != 0 { out.push_str(" add ${class_names(diff.missing)}") }
-    if mark.symbol.tones != 0 && diff.bass != 0 { out.push_str(" put ${class_name(mark.symbol.bass)} below ${pitch_name(diff.bass)} or change inversion") }
+    if diff.extra != 0 { out.push_str(" remove ${chord_labels(score.staff.k,diff.extra)}") }
+    if diff.missing != 0 { out.push_str(" add ${chord_labels(score.staff.k,diff.missing)}") }
+    if mark.symbol.tones != 0 && diff.bass != 0 { out.push_str(" put ${shifted_class(mark.symbol.bass,score.staff.k,0)} below ${scale_spelling(score.staff.k,diff.bass)} or change inversion") }
     std.text.from_utf8_slice(out.view_of()) ?? "chord mismatch"
 }
 

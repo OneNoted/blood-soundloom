@@ -32,8 +32,8 @@ fn check_melody(score: CheckedScore, index: u64, rule: MelodyRule, source: u64, 
         if rule is MelodyRule.Leading {
             if (key+1) % 12 != score.staff.k.tonic { continue }
             if follows(notes,i) && notes[i+1].key == key+1 { continue }
-            let target = if key == 107 { "the tonic one semitone up in a lower register" } else { pitch_name(key+1) }
-            diagnose(mut report,part,sites[i],"rule on line $source: resolve ${pitch_name(key)} to $target without a gap")
+            let target = if key == 107 { "the tonic one semitone up in a lower register" } else { scale_spelling(score.staff.k,key+1) }
+            diagnose(mut report,part,sites[i],"rule on line $source: resolve ${scale_spelling(score.staff.k,key)} to $target without a gap")
             continue
         }
         if i == 0 || !follows(notes,i-1) { continue }
@@ -41,13 +41,13 @@ fn check_melody(score: CheckedScore, index: u64, rule: MelodyRule, source: u64, 
         let span = (key.to_i64()-prior.to_i64()).abs().to_u64()
         if rule is MelodyRule.Leap { limit } {
             if span > limit {
-                diagnose(mut report,part,sites[i],"rule on line $source: ${pitch_name(prior)} to ${pitch_name(key)} spans $span semitones, insert a passing tone or limit the leap to $limit")
+                diagnose(mut report,part,sites[i],"rule on line $source: ${scale_spelling(score.staff.k,prior)} to ${scale_spelling(score.staff.k,key)} spans $span semitones, insert a passing tone or limit the leap to $limit")
             }
         }
         if rule is MelodyRule.Recovery { threshold } {
             if span >= threshold && !recovery_ok(notes,i,key>prior) {
                 let direction = if key>prior { "down" } else { "up" }
-                diagnose(mut report,part,sites[i],"rule on line $source: recover after ${pitch_name(key)} by stepping $direction one or two semitones")
+                diagnose(mut report,part,sites[i],"rule on line $source: recover after ${scale_spelling(score.staff.k,key)} by stepping $direction one or two semitones")
             }
         }
     }
