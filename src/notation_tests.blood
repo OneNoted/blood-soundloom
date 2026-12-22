@@ -24,3 +24,32 @@ test "printed rests retain complementary bar boundaries in the bass part" {
     assert line.bars[2].first == 2 && line.bars[2].limit == 4
     assert line.events[1].pitches[0].degree == 20
 }
+
+test "the rhythm table separates dots, flags and nonstandard tick labels" {
+    let a = printed_duration(36)
+    assert a.base == 24 && a.dot && a.flags == 0
+    assert printed_duration(9).flags == 2 && printed_duration(3).flags == 3
+    assert printed_duration(8).base == 0 && printed_duration(8).ticks == 8
+}
+
+test "seconds and dense accidentals occupy different columns" {
+    let source = "tempo 110\nkey C major\nmeter 3/4\npart Keys 4 C3 C6 bell 20\n| ?C#4+?D#4+G4 C4+D4 G4"
+    let line = notation_line(check_staff(source)?,0)?
+    let altered: [bool;56] = [false;56]
+    let chord = position_chord(line.events[0],line.bottom,mut altered)
+    assert chord.heads[0].x != chord.heads[1].x
+    assert chord.heads[0].sign != chord.heads[1].sign && chord.heads[0].symbol == "sharp"
+    let next = position_chord(line.events[1],line.bottom,mut altered)
+    assert next.heads[0].symbol == "natural" && next.heads[1].symbol == "natural"
+    let last = position_chord(line.events[2],line.bottom,mut altered)
+    assert last.heads[0].symbol == ""
+}
+
+test "stem direction and ledger height follow staff position" {
+    let line = notation_line(proof_score()?,0)?
+    let altered: [bool;56] = [false;56]
+    let low = position_chord(line.events[1],line.bottom,mut altered)
+    let upper = position_chord(line.events[5],line.bottom,mut altered)
+    assert !low.down && upper.down
+    assert upper.heads[0].y == -30 && upper.stem_end >= 2
+}

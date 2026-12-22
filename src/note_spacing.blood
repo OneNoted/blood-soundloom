@@ -1,0 +1,94 @@
+namespace soundloom
+
+copy struct PrintedDuration {
+    ticks: u64,
+    base: u64 = 0,
+    dot: bool = false,
+    flags: u64 = 0,
+}
+
+fn printed_duration(ticks: u64) -> PrintedDuration {
+    let base = 96u64
+    let flags = 0u64
+    while base >= 3 {
+        if ticks == base || ticks*2 == base*3 {
+            return PrintedDuration { ticks: ticks, base: base, dot: ticks != base, flags: flags }
+        }
+        base /= 2
+        if base < 24 { flags += 1 }
+    }
+    PrintedDuration { ticks: ticks }
+}
+
+struct PlacedHead {
+    x: i64,
+    y: i64,
+    sign: i64,
+    symbol: str,
+}
+
+struct PlacedChord {
+    heads: Vec<PlacedHead> = [],
+    down: bool,
+    stem_start: i64,
+    stem_end: i64,
+    left: i64 = 8,
+    right: i64 = 8,
+}
+
+fn accidental_symbol(p: PrintedPitch, cancel: bool) -> str {
+    if p.name.len() == 3 {
+        return if p.name.byte(1) == '#' { "sharp" } else { "flat" }
+    }
+    if cancel { "natural" } else { "" }
+}
+
+fn position_chord(event: PrintedEvent, bottom: i64, mut altered: [bool]) -> PlacedChord {
+    let low = 100i64
+    let high = -100i64
+    for p in event.pitches {
+        if p.degree < low { low = p.degree }
+        if p.degree > high { high = p.degree }
+    }
+    let down = low+high >= 2*(bottom+4)
+    let direction = if down { 1i64 } else { -1i64 }
+    let origin = if down { high } else { low }
+    let end = if down { low } else { high }
+    let y = (bottom-end)*5 + 32*direction
+    if down && y < -20 { y = -20 }
+    if !down && y > -20 { y = -20 }
+    let placed = PlacedChord { down: down, stem_start: (bottom-origin)*5, stem_end: y }
+    for p in event.pitches {
+        let v = (bottom-p.degree)*5
+        let x = 0i64
+        let j = 0u64
+        while j < placed.heads.len() {
+            let other = placed.heads[j]
+            if (v-other.y).abs() <= 5 && x == other.x {
+                x -= direction*11
+                j = 0
+            } else { j += 1 }
+        }
+        let symbol = accidental_symbol(p,altered[p.degree.to_u64()])
+        altered[p.degree.to_u64()] = p.name.len() == 3
+        if x-8 < -placed.left { placed.left = 8-x }
+        if x+8 > placed.right { placed.right = x+8 }
+        placed.heads.push(PlacedHead { x: x, y: v, sign: 0, symbol: symbol })
+    }
+    let start = -placed.left-7
+    for i in 0..placed.heads.len() {
+        if placed.heads[i].symbol == "" { continue }
+        let x = start
+        let v = placed.heads[i].y
+        let j = 0u64
+        while j < i {
+            if placed.heads[j].sign == x && (v-placed.heads[j].y).abs() < 30 {
+                x -= 11
+                j = 0
+            } else { j += 1 }
+        }
+        placed.heads[i].sign = x
+        if 6-x > placed.left { placed.left = 6-x }
+    }
+    placed
+}
