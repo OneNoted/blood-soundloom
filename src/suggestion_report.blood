@@ -1,0 +1,45 @@
+namespace soundloom
+
+struct PitchReview {
+    score: CheckedScore,
+    options: Vec<PitchOption>,
+}
+
+fn review_pitch(source: str, issue: u64) -> PitchReview fails { Invalid } {
+    let report = StaffReport {}
+    let score = rehearsal_draft(source,mut report)?
+    if issue == 0 || issue > report.rules.len() { fail Invalid { why: "choose a current issue from the check report" } }
+    let options = pitch_options(score,report,issue-1)?
+    PitchReview { score: score, options: options }
+}
+
+fn suggestion_table(source: str, issue: u64) -> Vec<u8> fails { Invalid } {
+    let review = review_pitch(source,issue)?
+    let score = review.score
+    let out = std.text.to_bytes("issue,choice,part,bar,tick,line,column,key,before,after,remaining\n")
+    for i in 0..review.options.len() {
+        let item = review.options[i]
+        let site = score.maps[item.part].sites[item.note]
+        let name = score.staff.parts[item.part].name
+        let key = score.song.tracks[item.part].voice.notes[item.note].key
+        let before = scale_spelling(score.staff.k,key)
+        let after = scale_spelling(score.staff.k,item.key)
+        out.push_str("$issue,${i+1},$name,${site.bar},${site.tick},${site.line},${site.column},$key,$before,$after,${item.remaining}\n")
+    }
+    out
+}
+
+fn resolve_issue(source: str, issue: u64, choice: u64) -> str fails { Invalid } {
+    let review = review_pitch(source,issue)?
+    if choice == 0 || choice > review.options.len() { fail Invalid { why: "choose an available pitch alternative" } }
+    let score = review.score
+    let item = review.options[choice-1]
+    let site = score.maps[item.part].sites[item.note]
+    let key = score.song.tracks[item.part].voice.notes[item.note].key
+    let after = scale_spelling(score.staff.k,item.key)
+    let text = adjust_staff(source,site.line,site.column,key,"pitch",after)?
+    let report = StaffReport {}
+    rehearsal_draft(text,mut report)?
+    if report.total != item.remaining { fail Invalid { why: "edited source differs from the preview" } }
+    text
+}

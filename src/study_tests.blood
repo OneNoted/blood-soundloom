@@ -99,3 +99,26 @@ test "no in-range substitution can bridge a large leap with fixed harmony" {
     let draft = rehearsal_draft(source,mut report)?
     assert report.total == 1 && pitch_options(draft,report,0)?.len() == 0
 }
+
+test "a selected repair rewrites only the requested token and rechecks the draft" {
+    let source = exercise_source()
+    let bytes = suggestion_table(source,2)?
+    let text = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+    assert text.contains("2,1,Reed,1,72,8,12,69,A4,C5,1")
+    let next = resolve_issue(source,2,1)?
+    assert next.contains("| G4 A4 B4 C5\n")
+    let report = StaffReport {}
+    rehearsal_draft(next,mut report)?
+    assert report.total == 1
+    let final = resolve_issue(next,1,1)?
+    assert check_staff(final)?.song.notes == 8
+}
+
+test "missing issues or choices never trigger an implicit edit" {
+    for number in [0u64,4u64] {
+        let missing = try { suggestion_table(exercise_source(),number)?; false } catch { Invalid { .. } => true }
+        assert missing
+        let absent = try { resolve_issue(exercise_source(),1,number)?; false } catch { Invalid { .. } => true }
+        assert absent
+    }
+}
