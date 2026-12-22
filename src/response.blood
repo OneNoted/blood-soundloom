@@ -1,0 +1,35 @@
+namespace soundloom
+
+copy struct Response {
+    mid: f64 = 1.0,
+    side: f64 = 1.0,
+}
+
+fn static_response(recipe: Recipe, hz: f64, rate: u64) -> Response fails { Invalid } {
+    if hz < 0.0 || hz * 2.0 > rate.to_f64() { fail Invalid { why: "frequency outside the source range" } }
+    let result = Response {}
+    for step in recipe.stages {
+        let scale = 1.0
+        match step {
+            Processor.Level { gain } => { scale = gain },
+            Processor.Spread { factor } => { result.side *= factor },
+            Processor.Filter { section } => { scale = response(section, hz, rate) },
+            Processor.Dynamic { .. } => {},
+            Processor.Envelope { .. } => {},
+        }
+        result.mid *= scale
+        result.side *= scale
+    }
+    result
+}
+
+fn show_response(recipe: Recipe, rate: u64, query: str) needs { std.sys.Stdio } fails { Invalid } {
+    std.sys.Stdio.println("Hz,static_mid_dB,static_side_dB")
+    let hz = if query == "" { 10.0 } else { bounded_decimal(query, 0.0, rate.to_f64() / 2.0)? }
+    while hz * 2.0 <= rate.to_f64() {
+        let value = static_response(recipe, hz, rate)?
+        std.sys.Stdio.println("${hundredths(hz)},${db_text(value.mid)},${db_text(value.side)}")
+        if query != "" { break }
+        hz *= 2.0.pow(1.0 / 12.0)
+    }
+}

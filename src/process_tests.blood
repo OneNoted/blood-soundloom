@@ -209,3 +209,12 @@ test "batch arguments are complete input-output pairs" {
         assert rejected
     }
 }
+
+test "static response combines filter, level and mid-side width" {
+    let source = "gain -2\neq 1000 2 +6\nwidth 50\ncompress -10 3 0 2\nnormalize peak -1"
+    let recipe = parse_recipe(source, 44100, 2, 44100)?
+    let gain = static_response(recipe, 1000.0, 44100)?
+    assert db_text(gain.mid) == "4.00" && db_text(gain.side) == "-2.02"
+    let rejected = try { static_response(recipe, 23000.0, 44100)?; false } catch { Invalid { .. } => true }
+    assert rejected
+}
