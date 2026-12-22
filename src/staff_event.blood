@@ -10,12 +10,15 @@ copy struct ScoreSite {
 struct StaffReport {
     total: u64 = 0,
     errors: Vec<str> = [],
+    sites: Vec<ScoreSite> = [],
+    repairs: Vec<Repair> = [],
     notes: u64 = 0,
 }
 
 fn diagnose(mut report: StaffReport, part: StaffPart, site: ScoreSite, reason: str) {
     report.total += 1
     if report.errors.len() >= 32 { return }
+    report.sites.push(site)
     report.errors.push("${site.line}:${site.column} ${part.name} bar ${site.bar} tick ${site.tick}: $reason")
 }
 
@@ -61,6 +64,7 @@ fn check_event(token: str, patterns: Vec<Pattern>, k: Scale, part: StaffPart, si
         here.tick += note.start
         if simultaneous == part.polyphony+1 {
             diagnose(mut report,part,here,"too many simultaneous notes in $token, keep at most ${part.polyphony} or split the chord across parts")
+            offer(mut report,token,note.key,"remove","","Remove ${pitch_name(note.key)}")
         }
         let outside = note.key < part.low || note.key > part.high
         if !outside && (in_key(k,note.key) || event.borrowed.contains(note.key)) { continue }
@@ -69,9 +73,12 @@ fn check_event(token: str, patterns: Vec<Pattern>, k: Scale, part: StaffPart, si
         let fix = if suggested == "" { "widen the written range" } else { "try $suggested" }
         if outside {
             diagnose(mut report,part,here,"$name in $token outside ${pitch_name(part.low)}..${pitch_name(part.high)}, $fix")
+            offer_pitch(mut report,token,event,note.key,suggested)
         } else {
             let permission = if token.starts_with("@") { "spell out the pattern with ?$name" } else { "write ?$name" }
             diagnose(mut report,part,here,"$name outside ${k.name} in $token, $fix or $permission")
+            offer_pitch(mut report,token,event,note.key,suggested)
+            offer(mut report,token,note.key,"borrow","","Allow $name")
         }
     }
     event

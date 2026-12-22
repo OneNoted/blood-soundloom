@@ -53,14 +53,19 @@ fn check_bar(draft: StaffDraft, part: StaffPart, index: u64, mut out: Vec<u8>, m
             suggestion = if gap <= 960 { "add -:$gap" } else { "add $gap ticks of rests" }
         } else { suggestion = "shorten by ${site.tick-target} ticks" }
         diagnose(mut report,part,site,"expected $target ticks, found ${site.tick}, $suggestion")
+        if site.tick < target { offer(mut report,"",0,"fill","","Fill with rest") }
     }
     site.tick
 }
 
 pub fn check_staff(text: str) -> CheckedScore fails { Invalid } {
+    let report = StaffReport {}
+    compile_staff(text,mut report)?
+}
+
+fn compile_staff(text: str, mut report: StaffReport) -> CheckedScore fails { Invalid } {
     let draft = read_staff(text)?
     let out = draft.prelude
-    let report = StaffReport {}
     let maps: Vec<PartMap> = []
     let count = draft.parts[0].bars.len()
     for part in draft.parts {
@@ -84,7 +89,7 @@ pub fn check_staff(text: str) -> CheckedScore fails { Invalid } {
     let song = parse(plain)?
     if song.notes != report.notes { fail Invalid { why: "expanded note count changed during compilation" } }
     let score = CheckedScore { staff: draft, song: song, loom: out, maps: maps }
-    check_rules(score)?
-    score.chart = check_harmony(score)?
+    check_rules(score,mut report)?
+    score.chart = check_harmony(score,mut report)?
     score
 }

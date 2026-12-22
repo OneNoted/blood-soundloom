@@ -67,3 +67,31 @@ test "a short literal bar can be filled from its written location without distur
     let bad = try { adjust_staff(fixed,5,3,0,"fill","")?; false } catch { Invalid { .. } => true }
     assert bad
 }
+
+test "the checker carries exact actionable edits through a failed draft" {
+    let source = "tempo 110\nkey C major\nmeter 2/4\npart Air mono C4 C6 sine 20\n| C#4 D4:12\n| G4+A4 G4"
+    let report = StaffReport {}
+    let bad = try { compile_staff(source,mut report)?; false } catch { Invalid { .. } => true }
+    assert bad && report.sites.len() == 3 && report.repairs.len() == 4
+    let fix = report.repairs[0]
+    assert fix.action == "pitch" && fix.value == "C4" && fix.issue == 0
+    assert report.repairs[1].action == "borrow" && report.repairs[2].action == "fill"
+    assert report.repairs[3].key == pitch("A4") && report.repairs[3].action == "remove"
+    let fixed = source
+    for i in [3u64,2u64,0u64] {
+        let change = report.repairs[i]
+        let site = report.sites[change.issue]
+        fixed = adjust_staff(fixed,site.line,site.column,change.key,change.action,change.value)?
+    }
+    assert check_staff(fixed)?.song.ticks == 96
+}
+
+test "expanded patterns offer expansion and rule errors retain locations" {
+    let source = "tempo 110\nkey C major\nmeter 1/4\npattern cell F#4\npart Air mono C4 C6 sine 20\n| @cell"
+    let report = StaffReport {}
+    let bad = try { compile_staff(source,mut report)?; false } catch { Invalid { .. } => true }
+    assert bad && report.repairs.len() == 1 && report.repairs[0].action == "unfold"
+    let rules = StaffReport {}
+    let failed = try { compile_staff("tempo 110\nkey C major\nmeter 2/4\nrule leap A 3\npart A mono C4 C6 sine 20\n| C4 G4",mut rules)?; false } catch { Invalid { .. } => true }
+    assert failed && rules.sites[0].line == 6 && rules.sites[0].column == 6 && rules.repairs.len() == 0
+}

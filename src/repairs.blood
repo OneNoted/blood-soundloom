@@ -1,0 +1,29 @@
+namespace soundloom
+
+struct Repair {
+    issue: u64,
+    key: u64,
+    action: str,
+    value: str,
+    title: str,
+}
+
+fn offer(mut report: StaffReport, token: str, key: u64, action: str, value: str, title: str) {
+    if report.total == 0 || report.total > report.errors.len() { return }
+    let issue = report.total-1
+    if token.starts_with("@") {
+        if report.repairs.len() > 0 && report.repairs[report.repairs.len()-1].issue == issue { return }
+        report.repairs.push(Repair { issue: issue, key: key, action: "unfold", value: "", title: "Expand this call" })
+        return
+    }
+    report.repairs.push(Repair { issue: issue, key: key, action: action, value: value, title: title })
+}
+
+fn offer_pitch(mut report: StaffReport, token: str, event: StaffEvent, key: u64, replacement: str) {
+    if replacement == "" { return }
+    let target = pitch(replacement)
+    if !token.starts_with("@") {
+        for note in event.voice.notes { if note.key == target { return } }
+    }
+    offer(mut report,token,key,"pitch",replacement,"Use $replacement")
+}

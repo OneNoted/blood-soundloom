@@ -68,8 +68,7 @@ fn apply_rule(score: CheckedScore, fields: Vec<str>, line: u64, mut report: Staf
     check_melody(score,index,rule,line,mut report)
 }
 
-fn check_rules(score: CheckedScore) fails { Invalid } {
-    let report = StaffReport {}
+fn check_rules(score: CheckedScore, mut report: StaffReport) fails { Invalid } {
     for rule in score.staff.rules {
         try {
             apply_rule(score,mix_words(rule.text),rule.line,mut report)?

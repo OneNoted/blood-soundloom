@@ -55,7 +55,7 @@ fn harmony_issue(score: CheckedScore, group: HarmonyGroup, mark: ChordMark, diff
     std.text.from_utf8_slice(out.view_of()) ?? "chord mismatch"
 }
 
-fn check_harmony(score: CheckedScore) -> Vec<ChordMark> fails { Invalid } {
+fn check_harmony(score: CheckedScore, mut report: StaffReport) -> Vec<ChordMark> fails { Invalid } {
     let staff = score.staff
     if staff.harmony.line == 0 {
         if staff.chords.len() != 0 { fail Invalid { why: "line ${staff.chords[0].line}: declare harmony MODE PART before writing chords" } }
@@ -68,9 +68,10 @@ fn check_harmony(score: CheckedScore) -> Vec<ChordMark> fails { Invalid } {
     let windows = sonorities(score.song,group.parts)
     let issues = mismatches(chart,windows,group.mode)
     if issues.len() != 0 {
-        let report = StaffReport { total: issues.len() }
+        report.total = issues.len()
         for diff in issues {
             if report.errors.len() == 32 { break }
+            report.sites.push(chart[diff.index].site)
             report.errors.push(harmony_issue(score,group,chart[diff.index],diff))
         }
         fail Invalid { why: invalid_staff(report) }
