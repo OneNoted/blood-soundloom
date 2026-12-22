@@ -53,3 +53,31 @@ test "parts require a readable name, playable range and polyphony" {
         assert rejected
     }
 }
+
+test "permission to borrow a single chord pitch cannot leak to adjacent notes" {
+    let k = scale("D","minor")?
+    let part = staff_part("part Keys 3 D3 C6 bell 20",3)?
+    let site = ScoreSite { line: 9, column: 7, bar: 2, tick: 12 }
+    let report = StaffReport {}
+    let e = check_event("?C#4+E4+F#4:12!40",[],k,part,site,mut report)?
+    assert e.text == "C#4+E4+F#4:12!40" && e.voice.ticks == 12 && e.voice.notes[0].velocity == 40
+    assert report.total == 1 && report.errors[0].contains("9:7 Keys bar 2") && report.errors[0].contains("?F#4")
+    check_event("?C#7",[],k,part,site,mut report)?
+    assert report.total == 2 && report.errors[1].contains("D3..C6")
+}
+
+test "expanded patterns are checked for key, range and polyphony" {
+    let k = scale("C","major")?
+    let part = staff_part("part Lead mono C4 C5 bell 20",1)?
+    let site = ScoreSite { line: 9, column: 4, bar: 1, tick: 0 }
+    let report = StaffReport {}
+    let patterns = [Pattern { name: "test", voice: sequence("C4+E4 B4 C5")? }]
+    check_event("@test^1",patterns,k,part,site,mut report)?
+    assert report.total == 3
+    assert report.errors[0].contains("C#4") && report.errors[1].contains("simultaneous")
+    assert report.errors[2].contains("C#5")
+    for token in ["?@test","@test?","?-:12","A4:1?2","x2"] {
+        let rejected = try { check_event(token,patterns,k,part,site,mut report)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}
