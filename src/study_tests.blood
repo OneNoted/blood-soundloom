@@ -31,3 +31,31 @@ test "rehearsal draft refuses malformed music" {
         assert failed
     }
 }
+
+test "candidate neighborhoods include both voices at a parallel and the next resolution" {
+    let report = StaffReport {}
+    let draft = rehearsal_draft(exercise_source(),mut report)?
+    let parallel = issue_notes(draft,report,0)?
+    assert parallel.len() == 6 && parallel[0].part == 0 && parallel[0].note == 1
+    let leading = issue_notes(draft,report,1)?
+    assert leading[0].part == 0 && leading[0].note == 3
+    assert issue_tick(draft,report.sites[1]) == 48
+    let cadence = issue_notes(draft,report,2)?
+    assert cadence.len() == 4 && cadence[0].note == 3
+}
+
+test "harmony neighborhoods consider individual chord members at a mid-bar change" {
+    let source = "tempo 108\nkey C major\nmeter 4/4\nharmony hold Keys\nchords C:48 F\npart Keys 3 C3 C5 bell 20\n| C3+E3+G3:48 F3+B3+C4:48"
+    let report = StaffReport {}
+    let draft = rehearsal_draft(source,mut report)?
+    let targets = issue_notes(draft,report,0)?
+    assert targets.len() == 3 && targets[0].note == 3 && targets[2].note == 5
+    assert draft.song.tracks[0].voice.notes[targets[1].note].key == 59
+}
+
+test "a pattern may participate in a fault but is never rewritten by a local pitch suggestion" {
+    let source = "tempo 108\nkey C major\nmeter 2/4\npattern pair C4 G4\nrule leap Tune 3\npart Tune mono C4 C6 sine 20\n| @pair"
+    let report = StaffReport {}
+    let draft = rehearsal_draft(source,mut report)?
+    assert report.total == 1 && issue_notes(draft,report,0)?.len() == 0
+}
