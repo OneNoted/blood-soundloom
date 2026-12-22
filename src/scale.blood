@@ -46,5 +46,24 @@ fn nearest_pitch(k: Scale, key: u64, low: u64, high: u64) -> str {
             best = distance
         }
     }
-    pitch_name(found)
+    scale_spelling(k,found)
+}
+
+fn scale_spelling(k: Scale, key: u64) -> str {
+    if key < 12 || key > 107 { return "" }
+    let distance = (key+12-k.tonic)%12
+    let letters = "CDEFGAB"
+    let root = 0u64
+    while root < 7 && letters.byte(root) != k.name.byte(0) { root += 1 }
+    for i in 0..7 {
+        if distance != k.degrees[i] { continue }
+        let pos = (root+i)%7
+        let letter = letters[pos..pos+1]
+        let natural = pitch("${letter}4")%12
+        let delta = (key+12-natural)%12
+        if delta == 0 { return "$letter${key/12-1}" }
+        if delta == 1 && key > 12 { return "$letter#${(key-1)/12-1}" }
+        if delta == 11 && key < 107 { return "${letter}b${(key+1)/12-1}" }
+    }
+    pitch_name(key)
 }

@@ -152,3 +152,14 @@ test "unrelated staff errors still block the realized file" {
     let why = try { voice_source(source)?; "" } catch { Invalid { why } => why }
     assert why.contains("Solo") && why.contains("add -:72")
 }
+
+test "key-aware writing chooses the diatonic letter and preserves every rendered pitch" {
+    assert scale_spelling(scale("D","minor")?,70) == "Bb4"
+    assert scale_spelling(scale("C#","major")?,60) == "B#3"
+    assert scale_spelling(scale("Gb","major")?,59) == "Cb4"
+    assert scale_spelling(scale("F#","major")?,65) == "E#4"
+    for root in ["C","D","Bb","F#","C#","Gb","Cb","B#"] {
+        let k = scale(root,"major")?
+        for key in 12..108 { assert pitch(scale_spelling(k,key)) == key }
+    }
+}

@@ -13,7 +13,7 @@ fn write_voiced_row(mut out: Vec<u8>, plan: VoicePlan, result: VoiceSolution, ra
     while cursor < plan.chart.len() && plan.chart[cursor].site.bar == bar {
         let mark = plan.chart[cursor]
         let note = result.path[cursor].keys[rank]
-        let name = if note == 0 { "-" } else { pitch_name(note) }
+        let name = if note == 0 { "-" } else { scale_spelling(k,note) }
         let permission = if note != 0 && !in_key(k,note) { "?" } else { "" }
         out.push_str(" $permission$name:${mark.end-mark.start}")
         cursor += 1

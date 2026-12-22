@@ -61,7 +61,7 @@ def choir(root):
     run("voice",fixture,b)
     assert a.read_bytes() == b.read_bytes()
     text = a.read_text()
-    assert "?C#5:24" in text and "| *" not in text
+    assert "Bb2:72" in text and "?C#5:24" in text and "| *" not in text
     assert text.split("part Bells")[1] == fixture.read_text().split("part Bells")[1]
     run("check",a)
     run("motion",a,"Soprano","Bass",root / "outer.csv")
