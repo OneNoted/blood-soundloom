@@ -34,6 +34,14 @@ def studio_mix(root):
         "play hook lead 250 trim 100 22000 fade 120 600\n"
         "mark First 0\nmark Middle 1b\nmark Last 19000\n"
     )
+    frozen = root / "take.slx"
+    run("freeze", project, frozen)
+    packet = frozen.read_bytes()
+    tag, words, names, count = struct.unpack_from("<4sIII", packet)
+    assert tag == b"SLX\x01" and count == 10000 + 48000, (tag, count)
+    pcm = packet[16 + words * 8 + names:]
+    assert len(pcm) == count * 4 and pcm[:40000] == struct.pack("<hh", 8000, 8000) * 10000
+    assert max(struct.unpack("<96000h", pcm[40000:])) > 500
     expanded = root / "plain.mix"
     run("flatten", project, expanded)
     assert run("timeline", project) == run("timeline", expanded)

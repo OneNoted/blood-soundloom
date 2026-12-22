@@ -165,3 +165,18 @@ test "layout export round-trips edits and controls at exact frame positions" {
     let short: [u8; 10] = [0; 10]
     assert write_layout(layout.view_of(), labels.view_of(), mut short) == 0
 }
+
+test "frozen layouts carry exact word count, labels and stereo frame count" {
+    let source = "source note keys.loom\ntrack pad 80 50\nplay pad note 0"
+    let plan = resolve_timeline(parse_timeline(source)?, [12])?
+    let layout = pack_layout(plan, [12])?
+    let names = layout_names(plan)
+    let bytes = bundle_header(layout, names)?
+    assert !valid_packet(bytes.view_of())
+    for i in 0..48 { bytes.push(i.to_u8()) }
+    assert valid_packet(bytes.view_of())
+    assert little_read(bytes, 4) == layout.len() && little_read(bytes, 8) == names.len()
+    assert little_read(bytes, 12) == 12
+    bytes[15] = 255
+    assert !valid_packet(bytes.view_of())
+}
