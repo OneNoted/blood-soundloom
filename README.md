@@ -15,6 +15,8 @@ mise run run -- --help
 
 ## Checked scores
 
+Run `mise run player` and open `build/player.html` to rehearse Glass House offline. Click notes, solo a voice, loop a range or slow down with an optional count-in.
+
 Print a full score with `mise run run -- sheet examples/staff/copper-steps.staff score.html`, or add a part name after the output file. Open the standalone page and print to paper or PDF. The [notation guide](docs/notation.md) explains the symbols and limits.
 
 Try [Copper Steps](examples/staff/copper-steps.staff), a four-part dance in D minor. The optional [staff language](docs/staff.md) checks key membership, explicit chromatic notes, playable ranges, polyphony and bar lengths before rendering. Ordinary `.loom` scores stay freeform.
