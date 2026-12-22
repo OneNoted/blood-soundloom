@@ -311,3 +311,14 @@ Select a lane and choose **Load sample** or **Edit sample**. Drop a WAV into the
 Drag in the top half of the waveform to adjust the nearest trim edge. In Loop or Ping-pong mode, use the lower half for sustain boundaries. The four fields use zero-based frame positions after conversion to 24 kHz. Ends are exclusive. **Snap to zero** searches up to five milliseconds either way for a sign change. Preview uses the lane envelope at the sample root. It lasts up to five seconds. **Apply sample** commits the changes together. **Use synth** removes the sample from the lane. Undo restores it.
 
 **Save cut** downloads the current trimmed audio in playback order, with updated root and loop points, even before applying edits. The command-line equivalent is `mise run run -- bake lead.slb 5 cut.wav`. Bake omits the lane envelope, mix effects and transposition. To keep all source frames and editing controls, save the whole session.
+
+## Process recordings
+
+```sh
+mise run run -- response notes.wav examples/clean.fx 320
+mise run run -- audit notes.wav examples/clean.fx
+mise run run -- process notes.wav examples/clean.fx master.wav
+mise run run -- album examples/clean.fx a.wav first.wav b.wav second.wav
+```
+
+[Mastering recipes](docs/processing.md) combine gain, width, filters, gate, compression, fades, peak or RMS normalization and dither. Audit simulates the final quantization. Batch runs independent jobs. Album applies one shared normalization gain across all files.
