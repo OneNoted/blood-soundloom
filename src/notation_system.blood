@@ -38,7 +38,7 @@ fn draw_ruler(mut out: Vec<u8>, score: CheckedScore, bar: MeasureLayout, i: u64,
     out.push_str("<g class='boundary' data-x='${offset+width}' data-frame='${position(score.song,bar.end,score.song.rate)}'/></g>")
 }
 
-fn draw_bar(mut out: Vec<u8>, score: CheckedScore, line: NotationLine, bar: MeasureLayout, i: u64, offset: u64, width: u64, y: u64) {
+fn draw_bar(mut out: Vec<u8>, score: CheckedScore, line: NotationLine, bar: MeasureLayout, i: u64, offset: u64, width: u64, y: u64, first: bool, next: u64) {
     let altered: [bool;56] = [false;56]
     let cursor = 0u64
     let beam = BeamGroup { limit: 0 }
@@ -55,9 +55,16 @@ fn draw_bar(mut out: Vec<u8>, score: CheckedScore, line: NotationLine, bar: Meas
                 draw_beam(mut out,beam,x,column_x(bar,bar.columns[k],offset,width))
             }
         }
+        if event.tie_in && first && j == line.bars[i].first { draw_ties(mut out,event,line.bottom,offset,x-7,"in") }
+        if event.tie_out {
+            let to = tie_exit(bar,cursor,event,offset,width,next)
+            let side = if event.end == bar.end && next == 0 { "out" } else { "full" }
+            draw_ties(mut out,event,line.bottom,x+7,to,side)
+        }
+        let held = if event.tie_in { 1u64 } else { 0u64 }
         let start = position(score.song,event.start,score.song.rate)
         let end = position(score.song,event.end,score.song.rate)
-        out.push_str("<g class='event' data-start='$start' data-end='$end' data-rest-line='${event.rest_line}' data-rest-column='${event.rest_column}' data-tick='${event.start}' data-length='${event.end-event.start}' transform='translate($x 0)'>")
+        out.push_str("<g class='event' data-start='$start' data-end='$end' data-held='$held' data-rest-line='${event.rest_line}' data-rest-column='${event.rest_column}' data-tick='${event.start}' data-length='${event.end-event.start}' transform='translate($x 0)'>")
         draw_grouped_event(mut out,event,line.part,line.bottom,mut altered,beam)
         out.push_str("</g>")
     }
@@ -86,7 +93,8 @@ fn draw_system(mut out: Vec<u8>, book: BookLayout, score: CheckedScore, start: u
         let bar = book.bars[i]
         let width = if i+1 == end { available+176-offset } else { bar.width*available/total }
         draw_ruler(mut out,score,bar,i,offset,width)
-        for j in 0..book.lines.len() { draw_bar(mut out,score,book.lines[j],bar,i,offset,width,levels[j]) }
+        let next = if i+1 == end { 0u64 } else { offset+width+book.bars[i+1].columns[0].x }
+        for j in 0..book.lines.len() { draw_bar(mut out,score,book.lines[j],bar,i,offset,width,levels[j],i == start,next) }
         offset += width
     }
     out.push_str("</svg>")

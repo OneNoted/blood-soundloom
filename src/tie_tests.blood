@@ -105,3 +105,20 @@ test "a tie cannot change a chord pitch across a barline" {
     let bad = try { xml_join([left],right,true)?; false } catch { Invalid { why } => why.contains("pitch") }
     assert bad
 }
+
+test "score ties connect every sustained chord member" {
+    let bytes = sheet_html(tied_duet()?,"Held","")?
+    let text = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+    assert text.split("class='tie'").len() == 6
+    assert text.split("data-held='1'").len() == 4
+    assert text.split("data-note='1' data-key='64'").len() == 3
+}
+
+test "a tie wraps to the next system instead of crossing the margin" {
+    let checked = check_staff("tempo 120\nkey C major\nmeter 4/4\npart Air mono C4 C6 sine 20\n| C4:96\n| ~:96\n| ~:96\n| ~:96\n| ~:96")?
+    let bytes = sheet_html(checked,"Held","")?
+    let text = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+    assert text.split("class='system'").len() == 3
+    assert text.split("class='tie'").len() == 6
+    assert text.split("data-side='in'").len() == 2 && text.split("data-side='out'").len() == 2
+}
