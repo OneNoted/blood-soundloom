@@ -54,3 +54,5 @@ mise run test-staff
 The optional output of check is a free score retaining patterns and sounds. It drops constraints and local permissions. Keep editing the staff for continued checking. The CSV lists one row per note in the order of the events command. Line, byte column and bar start at one. Tick is relative to that bar, while start and end are absolute ticks. An end tick is exclusive. Expanded notes point at the pattern reference.
 
 Files can contain up to 1 MiB and share the score engine's limits. Malformed declarations or unparseable tokens stop the checker immediately. For well-formed music with rule violations, it reports a count and up to 32 locations. MIDI, audio and frozen sessions do not carry the checking rules.
+
+Use the optional [voice-leading rules](counterpoint.md) to check melodic leaps, two-part motion, dissonance treatment and selected cadences.

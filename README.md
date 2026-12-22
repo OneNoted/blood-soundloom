@@ -17,6 +17,8 @@ mise run run -- --help
 
 Try [Copper Steps](examples/staff/copper-steps.staff), a four-part dance in D minor. The optional [staff language](docs/staff.md) checks key membership, explicit chromatic notes, playable ranges, polyphony and bar lengths before rendering. Ordinary `.loom` scores stay freeform.
 
+[Glass House](examples/staff/glass-house.staff) uses additional [voice-leading rules](docs/counterpoint.md) for a duet. Run `mise run run -- motion examples/staff/glass-house.staff Reed Bow motion.csv` to examine its intervals and cadences.
+
 ```sh
 mise run run -- check examples/staff/copper-steps.staff
 mise run run -- render examples/staff/copper-steps.staff steps.wav
