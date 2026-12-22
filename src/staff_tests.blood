@@ -133,3 +133,31 @@ test "the staff map includes pattern expansions and chord origins in rendered or
     assert staff_summary(checked).contains("parts 2, bars per part 1, notes 5")
     assert song_clip(checked.song).frames == frame(48,110,24000)
 }
+
+test "a held voice is split only at relevant attacks and releases" {
+    let high = sequence("E4:36 F4:12 -:12 G4:12")?
+    let low = sequence("-:12 C3:12 D3:24 E3:24")?
+    let pairs = pair_windows(high,low)
+    assert pairs.len() == 4
+    assert pairs[0].start == 12 && pairs[0].end == 24
+    assert pairs[1].start == 24 && pairs[1].end == 36 && pairs[1].upper == 0
+    assert pairs[2].start == 36 && pairs[2].end == 48 && pairs[2].lower == 1
+    assert pairs[3].start == 60 && pairs[3].end == 72
+    assert motion_kind(pairs[0],pairs[1]) == "oblique"
+    assert motion_kind(pairs[2],pairs[3]) == "entry"
+}
+
+test "parallel intervals retain direction and compound span" {
+    let high = sequence("G4 A4 A4 C5 E5 F5")?
+    let low = sequence("C3 D3 D3 C3 F3 G3")?
+    let p = pair_windows(high,low)
+    assert p[0].distance == 19 && interval_class(p[0]) == "fifth"
+    assert motion_kind(p[0],p[1]) == "parallel"
+    assert motion_kind(p[1],p[2]) == "stationary"
+    assert motion_kind(p[2],p[3]) == "contrary"
+    assert motion_kind(p[3],p[4]) == "similar"
+    assert interval_class(p[3]) == "octave"
+    assert !consonant_pair(p[4]) && !consonant_pair(p[5])
+    let crossed = pair_windows(low,high)
+    assert crossed[0].distance == -19 && interval_class(crossed[0]) == "fifth"
+}
