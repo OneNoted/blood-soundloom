@@ -1,0 +1,25 @@
+namespace soundloom
+
+fn small_choir() -> str {
+    "tempo 110\nkey C major\nmeter 4/4\nharmony hold Bass Tenor Alto Lead\nchords C:48 G7/B\nchords C\npart Bass mono C2 C4 sine 15\n| *\npart Tenor mono G2 G4 sine 15\n| *\npart Alto mono C3 C5 organ 15\n| *\npart Lead mono G3 G5 bell 15\n"
+}
+
+test "voicing templates align slots with changes and accept pinned notes" {
+    let source = "${small_choir()}| G4 *\n| C5"
+    let job = voice_plan(read_staff(source)?)?
+    assert job.chart.len() == 3 && job.rows[0] == 0 && job.rows[3] == 3
+    assert job.slots[0].pins[3] == pitch("G4") && job.slots[1].pins[3] == 0
+    assert job.slots[2].pins[3] == pitch("C5") && job.slots[2].pins[0] == 0
+    let automatic = voice_plan(read_staff("${small_choir()}| *")?)?
+    assert automatic.slots[2].pins[3] == 0
+}
+
+test "wrong pins and incomplete templates do not fall back to guessed notes" {
+    for tail in ["| C5","| G4 D4 E4\n| *","| F4 *\n| *","| C7 *\n| *","| G4 D4\n| A4:96"] {
+        let issue = try { voice_plan(read_staff("${small_choir()}$tail")?)?; "" } catch { Invalid { why } => why }
+        assert issue.contains("Lead")
+    }
+    let source = "tempo 100\nkey C major\nmeter 4/4\nharmony hold A B C D\nchords C/E\npart A mono C2 C4 sine 10\n| G2\npart B mono G2 G4 sine 10\n| *\npart C mono C3 C5 sine 10\n| *\npart D mono G3 G5 sine 10\n| *"
+    let issue = try { voice_plan(read_staff(source)?)?; "" } catch { Invalid { why } => why }
+    assert issue.contains("bass") && issue.contains("C/E")
+}
