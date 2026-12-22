@@ -1,0 +1,73 @@
+namespace soundloom
+
+struct StaffDraft {
+    k: Scale,
+    meter: StaffMeter,
+    parts: Vec<StaffPart> = [],
+    patterns: Vec<Pattern> = [],
+    prelude: Vec<u8> = [],
+}
+
+fn check_sound(sound: str, patches: Vec<Patch>) -> str fails { Invalid } {
+    let trial = Song { bpm: 120 }
+    let patterns: Vec<Pattern> = []
+    let defs: Vec<Definition> = []
+    let sounds = patches
+    parse_line(mut trial,mut patterns,mut defs,mut sounds,"$sound C4")?
+    if trial.tracks.len() != 1 { fail Invalid { why: "expected a pitched instrument" } }
+    trial.tracks[0].instrument
+}
+
+fn read_staff(text: str) -> StaffDraft fails { Invalid } {
+    if text.len() > 1048576 { fail Invalid { why: "staff exceeds 1 MiB" } }
+    let draft = StaffDraft { k: scale("C","major")?, meter: StaffMeter { ticks: 0, pickup: 0 } }
+    let keyed = false
+    let song = Song {}
+    let defs: Vec<Definition> = []
+    let patches: Vec<Patch> = []
+    let index = 0u64
+    for raw in text.split("\n") {
+        index += 1
+        let line = raw.trim()
+        if line == "" || line.starts_with(";") { continue }
+        try {
+            let count = draft.parts.len()
+            if line.starts_with("| ") {
+                if count == 0 { fail Invalid { why: "declare a part before its first bar" } }
+                draft.parts[count-1].bars.push(StaffLine { line: index, text: raw })
+                continue
+            }
+            if line.starts_with("part ") {
+                if !keyed || draft.meter.ticks == 0 || song.bpm == 0 { fail Invalid { why: "declare tempo, key and meter before the first part" } }
+                if count >= 64 { fail Invalid { why: "at most 64 parts" } }
+                let part = staff_part(line,index)?
+                for item in draft.parts {
+                    if item.name == part.name { fail Invalid { why: "duplicate part ${part.name}" } }
+                }
+                if check_sound(part.sound,patches)? == "drums" { fail Invalid { why: "use pitched instruments in a staff and arrange percussion separately" } }
+                draft.parts.push(part)
+                continue
+            }
+            if count > 0 { fail Invalid { why: "start a new part or write | followed by one bar of music" } }
+            let w = mix_words(line)
+            if w[0] == "key" {
+                if keyed || w.len() != 3 { fail Invalid { why: "declare one key such as key F major" } }
+                draft.k = scale(w[1],w[2])?
+                keyed = true
+            } else if w[0] == "meter" {
+                if draft.meter.ticks != 0 { fail Invalid { why: "declare one meter" } }
+                draft.meter = staff_meter(line)?
+            } else {
+                let allowed = ["tempo","rate","at","patch","pattern","let","def"]
+                if !allowed.contains(w[0]) { fail Invalid { why: "use a named part instead of $line" } }
+                parse_line(mut song,mut draft.patterns,mut defs,mut patches,line)?
+                draft.prelude.push_str("$line\n")
+            }
+        } catch { Invalid { why } => fail Invalid { why: "line $index: $why" } }
+    }
+    if draft.parts.len() == 0 { fail Invalid { why: "declare at least one named part" } }
+    for part in draft.parts {
+        if part.bars.len() == 0 { fail Invalid { why: "line ${part.line}: add a bar after part ${part.name}" } }
+    }
+    draft
+}

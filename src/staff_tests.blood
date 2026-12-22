@@ -81,3 +81,21 @@ test "expanded patterns are checked for key, range and polyphony" {
         assert rejected
     }
 }
+
+test "a staff retains source locations, sounds and computed patterns" {
+    let source = "tempo 110\nkey G major\nmeter 3/4\npatch soft sine 20 50 80 70\npattern cell G4 B4 D5\nlet reflection = reverse(cell)\npart Air mono G4 G5 soft 30@70\n  | @reflection\npart Bell 3 G3 D5 bell:12 15\n| G3+B3+D4:72"
+    let staff = read_staff(source)?
+    assert staff.parts.len() == 2 && staff.parts[0].bars[0].line == 8
+    assert staff.parts[0].bars[0].text == "  | @reflection"
+    assert staff.patterns[1].voice.notes[0].key == pitch("D5")
+    assert staff.k.tonic == 7 && staff.meter.ticks == 72
+}
+
+test "staff declarations need an explicit key, meter and nonempty named parts" {
+    let head = "tempo 90\nkey C major\nmeter 2/4\n"
+    let part = "part Air mono C4 C6 sine 30\n| G4 C4"
+    for text in ["$head| C4 C4","$head$part\n$part","$head$part\nrate 16000","$head$part\n|","$head$part\nsine 20 C4","tempo 90\n$part","$head","${head}part Air mono C4 F5 sine 50","${head}part Air mono C4 F5 wrong 50\n| C4 C4","${head}key C major\n$part"] {
+        let rejected = try { read_staff(text)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}
