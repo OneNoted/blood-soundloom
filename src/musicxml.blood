@@ -32,7 +32,7 @@ fn xml_part(mut out: Vec<u8>, score: CheckedScore, index: u64, first: bool) fail
                 tempo += 1
             }
         }
-        for j in bar.first..bar.limit { xml_event(mut out,line.events[j]) }
+        xml_grouped_bar(mut out,line,i,score.staff.meter)
         if i+1 == line.bars.len() { out.push_str("<barline location='right'><bar-style>light-heavy</bar-style></barline>") }
         out.push_str("</measure>\n")
         if out.len() > 16777216 { fail Invalid { why: "MusicXML exceeds 16 MiB, export a single part or shorter movement" } }

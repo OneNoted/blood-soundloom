@@ -23,7 +23,7 @@ test "a long chord ties each member and reuses the same duration" {
     let event = line.events[1]
     event.end = event.start+60
     let out: Vec<u8> = []
-    xml_event(mut out,event)
+    xml_event(mut out,event,XmlGroup {})
     let text = std.text.from_utf8_slice(out.view_of()) ?? ""
     assert text.split("<chord/>").len() == 3
     assert text.split("<duration>48</duration>").len() == 3
@@ -34,7 +34,7 @@ test "a long chord ties each member and reuses the same duration" {
 
 test "rest segments never tie and preserve uncommon durations" {
     let out: Vec<u8> = []
-    xml_event(mut out,PrintedEvent { start: 5, end: 12 })
+    xml_event(mut out,PrintedEvent { start: 5, end: 12 },XmlGroup {})
     let text = std.text.from_utf8_slice(out.view_of()) ?? ""
     assert text.contains("<rest/>") && !text.contains("<tie")
     assert text.contains("<actual-notes>3</actual-notes><normal-notes>1</normal-notes>")
@@ -105,4 +105,30 @@ test "a selected line retains chord cues from the full arrangement" {
     assert text.split("<harmony>").len() == 3
     assert text.contains("<offset>48</offset></harmony>")
     assert !text.contains("<chord/>")
+}
+
+test "MusicXML beams divide a compound measure at the dotted beat" {
+    let source = "tempo 110\nkey C major\nmeter 6/8\npart Reed mono C4 C6 sine 20\n| C4:12 D4:12 E4:12 F4:12 G4:12 A4:12"
+    let bytes = musicxml(check_staff(source)?,"Six","")?
+    let text = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+    assert text.split("<beam number='1'>begin</beam>").len() == 3
+    assert text.split("<beam number='1'>continue</beam>").len() == 3
+    assert text.split("<beam number='1'>end</beam>").len() == 3
+}
+
+test "MusicXML triplet brackets span rests but beams do not" {
+    let source = "tempo 110\nkey C major\nmeter 3/4\npart Reed mono C4 C6 sine 20\n| C4:8 D4:8 E4:8 F4:8 -:8 A4:8 G4:6 A4:6 B4:6 C5:6"
+    let bytes = musicxml(check_staff(source)?,"Eight","")?
+    let text = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+    assert text.split("<tuplet type='start'/>").len() == 3
+    assert text.split("<tuplet type='stop'/>").len() == 3
+    assert text.split("<beam number='1'>begin</beam>").len() == 3
+    assert text.split("<beam number='2'>continue</beam>").len() == 3
+}
+
+test "MusicXML avoids inventing groups on incomplete triplet runs" {
+    let source = "tempo 110\nkey C major\nmeter 3/4\npart Reed mono C4 C6 sine 20\n| C4:8 D4:8 E4:56"
+    let bytes = musicxml(check_staff(source)?,"Study","")?
+    let text = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+    assert !text.contains("<tuplet") && !text.contains("<beam")
 }

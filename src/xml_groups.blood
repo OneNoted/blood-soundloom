@@ -1,0 +1,48 @@
+namespace soundloom
+
+copy struct XmlGroup {
+    flags: u64 = 0,
+    beam: str = "",
+    tuplet: str = "",
+}
+
+fn xml_triplet(line: NotationLine, i: u64, limit: u64) -> bool {
+    if i+3 > limit { return false }
+    let length = line.events[i].end-line.events[i].start
+    let value = xml_value(length)
+    if value.ticks != length || value.normal == 0 { return false }
+    for j in i+1..i+3 {
+        if line.events[j].end-line.events[j].start != length { return false }
+    }
+    true
+}
+
+fn xml_grouped_bar(mut out: Vec<u8>, line: NotationLine, index: u64, meter: StaffMeter) {
+    let bar = line.bars[index]
+    let i = bar.first
+    while i < bar.limit {
+        let group = beam_group(line,index,i,meter)
+        let triplet = xml_triplet(line,i,bar.limit)
+        if triplet {
+            group.limit = i+3
+            let length = line.events[i].end-line.events[i].start
+            group.flags = printed_duration(xml_nominal(xml_value(length).kind)).flags
+            for j in i..group.limit {
+                if line.events[j].pitches.len() == 0 { group.flags = 0 }
+            }
+        }
+        for j in i..group.limit {
+            let mark = XmlGroup {}
+            if group.flags > 0 {
+                mark.flags = group.flags
+                mark.beam = if j == i { "begin" } else if j+1 == group.limit { "end" } else { "continue" }
+            }
+            if triplet {
+                if j == i { mark.tuplet = "start" }
+                if j+1 == group.limit { mark.tuplet = "stop" }
+            }
+            xml_event(mut out,line.events[j],mark)
+        }
+        i = group.limit
+    }
+}

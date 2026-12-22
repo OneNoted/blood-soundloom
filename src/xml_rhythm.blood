@@ -39,7 +39,7 @@ fn xml_pitch(mut out: Vec<u8>, name: str) {
     out.push_str("<octave>${name[name.len()-1..name.len()]}</octave></pitch>")
 }
 
-fn xml_length(mut out: Vec<u8>, value: XmlValue, stop: bool, start: bool) {
+fn xml_length(mut out: Vec<u8>, value: XmlValue, stop: bool, start: bool, group: XmlGroup) {
     out.push_str("<duration>${value.ticks}</duration>")
     if stop { out.push_str("<tie type='stop'/>") }
     if start { out.push_str("<tie type='start'/>") }
@@ -48,29 +48,34 @@ fn xml_length(mut out: Vec<u8>, value: XmlValue, stop: bool, start: bool) {
     if value.normal != 0 {
         out.push_str("<time-modification><actual-notes>3</actual-notes><normal-notes>${value.normal}</normal-notes></time-modification>")
     }
-    if stop || start {
+    for i in 0..group.flags {
+        out.push_str("<beam number='${i+1}'>${group.beam}</beam>")
+    }
+    if stop || start || group.tuplet != "" {
         out.push_str("<notations>")
         if stop { out.push_str("<tied type='stop'/>") }
         if start { out.push_str("<tied type='start'/>") }
+        if group.tuplet != "" { out.push_str("<tuplet type='${group.tuplet}'/>") }
         out.push_str("</notations>")
     }
     out.push_str("</note>\n")
 }
 
-fn xml_event(mut out: Vec<u8>, event: PrintedEvent) {
+
+fn xml_event(mut out: Vec<u8>, event: PrintedEvent, group: XmlGroup) {
     let at = event.start
     while at < event.end {
         let value = xml_value(event.end-at)
         if event.pitches.len() == 0 {
             out.push_str("<note><rest/>")
-            xml_length(mut out,value,false,false)
+            xml_length(mut out,value,false,false,group)
         }
         for i in 0..event.pitches.len() {
             let p = event.pitches[i]
             out.push_str("<note dynamics='${p.velocity}'>")
             if i != 0 { out.push_str("<chord/>") }
             xml_pitch(mut out,p.name)
-            xml_length(mut out,value,at != event.start,at+value.ticks < event.end)
+            xml_length(mut out,value,at != event.start,at+value.ticks < event.end,if i == 0 { group } else { XmlGroup {} })
         }
         at += value.ticks
     }
