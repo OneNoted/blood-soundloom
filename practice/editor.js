@@ -237,7 +237,14 @@ $("open").onchange = async event=>{
   event.target.value = ""
   if (!file) return
   if (file.size>1048576) return diagnostic("Open up to 1 MiB",true)
-  if (accept(await file.text(),file.name.replace(/\.(staff|choir)$/i,""))) $("library").selectedIndex = -1
+  try {
+    let text = await file.text()
+    if (/\.(musicxml|xml)$/i.test(file.name)) {
+      diagnostic("Reading MusicXML…")
+      text = await (await request("/fromxml",{source:text})).text()
+    }
+    if (accept(text,file.name.replace(/\.(staff|choir|musicxml|xml|txt)$/i,""))) $("library").selectedIndex = -1
+  } catch(e) { diagnostic(e.message,true) }
 }
 $("save").onclick = ()=>{
   download([written()],title+(written().includes("| *")?".choir":".staff"),"text/plain")

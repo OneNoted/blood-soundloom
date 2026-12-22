@@ -98,7 +98,42 @@ def check(root, name, lengths, tempo_map, selected=""):
             assert len(cues) == 21 and cues[2] == (144, "dominant", "G")
         expected = [[int(r[f]) for f in ("start_tick","end_tick","key","velocity")] for r in rows if "P"+r["track"] == part.get("id")]
         assert notes == expected
-    return music
+    restored = prefix.with_suffix(".staff")
+    report = prefix.with_suffix(".restored.csv")
+    run("fromxml",music,restored)
+    run("events",restored,report)
+    imported = list(csv.DictReader(report.read_text().splitlines()))
+    wanted = [r for r in rows if "P"+r["track"] in specs]
+    if selected:
+        for row in wanted:
+            row["track"] = "1"
+    assert imported == wanted
+    if not selected:
+        original_midi = prefix.with_suffix(".original.mid")
+        imported_midi = prefix.with_suffix(".imported.mid")
+        run("midi",score,original_midi)
+        run("midi",restored,imported_midi)
+        assert original_midi.read_bytes() == imported_midi.read_bytes()
+
+
+def check_fixture(root):
+    external = Path("examples/staff/rain-glass.musicxml")
+    restored = root/"rain.staff"
+    events = root/"rain.csv"
+    run("fromxml",external,restored)
+    run("events",restored,events)
+    rows = list(csv.DictReader(events.read_text().splitlines()))
+    assert [int(r["key"]) for r in rows] == [62,65,69,70,67,70,72,69,67,65,63,62,58]
+    assert all(r["pan"]=="40" and r["gain"]=="25" for r in rows)
+    assert rows[0]["velocity"]=="85" and rows[11]["start_tick"]=="216"
+    text = restored.read_text()
+    assert "tempo 102" in text and "at 216 84" in text
+    assert "key Bb major" in text and "chords Bbmaj7" in text
+    bad = root/"off-grid.musicxml"
+    bad.write_text(external.read_text().replace("<duration>240", "<duration>241", 1))
+    output = root/"wrong.staff"
+    result = subprocess.run(["transfusion","run","--","fromxml",bad,output],text=True,capture_output=True)
+    assert result.returncode == 2 and "Alto_Reed measure 1" in result.stderr and not output.exists()
 
 
 with tempfile.TemporaryDirectory() as folder:
@@ -107,4 +142,5 @@ with tempfile.TemporaryDirectory() as folder:
     check(root, "sunroom", [96]*16, [(0,112),(768,116),(1344,104)])
     check(root, "sunroom", [96]*16, [(0,112),(768,116),(1344,104)], "Horn")
     check(root, "blue-hour", [96]*8, [(0,90),(384,96),(672,82)])
-    print("MusicXML timings, ties, rhythms, velocities, tempo map and chord cues matched")
+    check_fixture(root)
+    print("MusicXML timing, pitch, velocity, hand-written input, restored events and MIDI bytes matched")

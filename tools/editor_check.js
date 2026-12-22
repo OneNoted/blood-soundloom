@@ -62,6 +62,13 @@ async function checkEditor() {
   const page = await file.text()
   expect(page.includes("id='plan'") && !page.includes("id=\"editor\""),"offline player")
   baseline = written()
+  const imported = new File([new XMLSerializer().serializeToString(xmlPage)],"My bass.musicxml")
+  await $("open").onchange({target:{files:[imported]}})
+  await lastReview
+  expect(reviewed && engine.part.length===1 && title==="My bass","reopen single part MusicXML")
+  const retained = written()
+  await $("open").onchange({target:{files:[new File(["<score-timewise/>"],"bad.xml")]}})
+  expect($("diagnosis").classList.contains("error") && written()===retained && reviewed,"keep prior score")
   document.body.textContent = "PASS editor"
 }
 checkEditor().catch(e=>{document.body.textContent="FAIL "+e.stack})

@@ -63,6 +63,10 @@ def process(route, data):
         root = Path(folder)
         source = root / "score.staff"
         source.write_text(text)
+        if route == "/fromxml":
+            changed = root / "imported.staff"
+            run("fromxml",source,changed)
+            return "text/plain", read_score(changed).encode()
         if route in {"/adjust","/voice"}:
             changed = root / "edited.staff"
             if route == "/voice":
@@ -115,7 +119,7 @@ class LocalEditor(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.headers.get("Host") != self.server.authority or self.headers.get("Origin") != "http://"+self.server.authority:
             return self.send(403,"text/plain",b"Use the local editor page")
-        if self.path not in {"/review","/adjust","/voice","/midi","/player","/musicxml"}:
+        if self.path not in {"/review","/adjust","/voice","/midi","/player","/musicxml","/fromxml"}:
             return self.send(404,"text/plain",b"Unknown request")
         if self.headers.get_content_type() != "application/json":
             return self.send(415,"text/plain",b"Expected JSON")
