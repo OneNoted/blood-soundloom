@@ -1,0 +1,13 @@
+tempo 108
+key D minor
+meter 3/4
+part Reed mono A3 A5 organ 21
+| D4 F4 A4
+| Bb4 C#5:12 D5
+| G4+Bb4 F4 E4
+| D4:72
+part Bass mono C2 C4 sine 20
+| D2:48 F2
+| Bb1:72
+| G2:48 A2
+| D2:72

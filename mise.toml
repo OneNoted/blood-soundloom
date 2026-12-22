@@ -44,3 +44,6 @@ run = "python3 tools/build_arranger.py"
 [tasks."test-arranger"]
 depends = ["wasm"]
 run = "python3 tools/verify_arranger.py"
+
+[tasks."test-staff"]
+run = "python3 tools/verify_staff.py"

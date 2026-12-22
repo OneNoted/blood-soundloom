@@ -1,0 +1,90 @@
+tempo 114
+rate 24000
+key D minor
+meter 6/8 pickup 12
+patch pine organ 26 88 72 65
+patch brass bell 8 156 44 93
+patch felt sine 18 98 77 110
+pattern rise D5:24 F5:12 A5:24 G5:12!78
+pattern answer E5:24 G5:12 C6:24 A5:12
+pattern turn A5:12 G5:12 F5:12 E5:24 C5:12
+pattern lace D4:12 A4:12 F4:12 D4:12 A4:12!65 F4:12
+pattern salt G3:12 D4:12 Bb3:12 G3:12 D4:12!65 Bb3:12
+let tide = reverse(lace)
+let hush = level(tide,65)
+
+part Piper mono A4 C6 pine:74 25@44
+| A4:12
+| @rise
+| F5:36 D5:24 A4:12
+| @answer
+| G5:36 E5:24 C5:12
+| F5:24 A5:12 Bb5:24 A5:12
+| G5:24 F5:12 D5:24 Bb4:12
+| E5:36 ?C#5:24 A4:12
+| D5:48 -:12 A4:12
+| @rise
+| @turn
+| D5:24 G5:12 Bb5:24 D5:12
+| E5:24 C5:12 G5:24 C5:12
+| A5:36 C6:24 A5:12
+| G5:24 D5:12 F5:24 E5:12
+| D5:12 E5:12 F5:12 E5:24 ?C#5:12
+| D5:60
+
+part Mallets 2 C4 C6 brass:12 12@80
+| -:12
+| -:72
+| -:36 A4:12 D5:12 F5:12
+| -:72
+| -:36 C5:12 E5:12 G5:12
+| D5+F5:36 -:36
+| Bb4+D5:36 -:36
+| A4+E5:36 G4+?C#5:36
+| F4+A4:36 -:36
+| -:12 F4:12 A4:12 D5:24 A4:12
+| -:12 C5:12 A4:12 G4:24 E4:12
+| -:12 G4:12 Bb4:12 D5:24 Bb4:12
+| -:12 G4:12 C5:12 E5:24 G5:12
+| -:12 F5:12 A5:12 F5:24 C5:12
+| -:12 Bb4:12 D5:12 Bb4:24 G4:12
+| G4+Bb4:36 E4+?C#5:36
+| F4+A4:60
+
+part Strings 2 G3 C5 pluck:26 17@21
+| -:12
+| @lace
+| Bb3:12 F4:12 D4:12 Bb3:12 F4:12 D4:12
+| C4:12 G4:12 E4:12 C4:12 G4:12 E4:12
+| C4+G4:24 -:12 E4+G4:24 -:12
+| Bb3:12 F4:12 D4:12 Bb3:12 F4:12 D4:12
+| @salt
+| A3:12 E4:12 ?C#4:12 A3:12 G4:12 E4:12
+| @hush
+| @tide
+| C4:12 A4:12 F4:12 C4:12 G4:12 E4:12
+| @salt
+| C4:12 G4:12 E4:12 C4:12 G4:12 E4:12
+| C4:12 A4:12 F4:12 C4:12 A4:12 F4:12
+| @salt
+| A3:12 D4:12 F4:12 A3:12 E4:12 ?C#4:12
+| D4+A4:60
+
+part Bass mono G1 D3 felt:33 27@52
+| -:12
+| D2:36 A2:24 C3:12
+| Bb2:36 F2:36
+| C2:36 G2:24 A2:12
+| C3:36 G2:36
+| Bb2:36 F2:36
+| G2:36 D2:36
+| A1:36 A2:36
+| D2:60 -:12
+| D2:36 A2:24 C3:12
+| F2:36 C2:36
+| G2:36 D2:24 Bb2:12
+| C2:36 G2:36
+| F2:36 C3:36
+| G2:36 D2:36
+| A1:36 A2:36
+| D2:60
