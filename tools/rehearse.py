@@ -72,6 +72,15 @@ def process(route, data):
             changed = root / "imported.staff"
             run("fromxml",source,changed)
             return "text/plain", read_score(changed).encode()
+        if route in {"/suggest","/resolve"}:
+            issue = data.get("issue")
+            if type(issue) is not int or not 1 <= issue <= 32:
+                raise ValueError("Choose an issue")
+            if route == "/suggest":
+                report = root / "suggestions.csv"
+                run("suggest",source,report,str(issue))
+                with report.open() as fp:
+                    return "application/json", json.dumps(list(csv.DictReader(fp))).encode()
         if route in {"/keys","/rekey"}:
             policy = data.get("policy","together")
             if policy not in ("fit","together","up","down"):
@@ -81,10 +90,15 @@ def process(route, data):
             run("keys",source,report,policy)
             with report.open() as fp:
                 return "application/json", json.dumps(list(csv.DictReader(fp))).encode()
-        if route in {"/adjust","/voice","/rekey","/register"}:
+        if route in {"/adjust","/voice","/rekey","/register","/resolve"}:
             changed = root / "edited.staff"
             if route == "/voice":
                 run("voice",source,changed)
+            elif route == "/resolve":
+                choice = data.get("choice")
+                if type(choice) is not int or not 1 <= choice <= 3:
+                    raise ValueError("Choose a pitch alternative")
+                run("resolve",source,changed,str(issue),str(choice))
             elif route == "/rekey":
                 key = data.get("tonic")
                 if not isinstance(key,str) or not re.fullmatch(r"[A-G][#b]?",key):
@@ -146,7 +160,7 @@ class LocalEditor(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.headers.get("Host") != self.server.authority or self.headers.get("Origin") != "http://"+self.server.authority:
             return self.send(403,"text/plain",b"Use the local editor page")
-        if self.path not in {"/review","/adjust","/voice","/midi","/player","/musicxml","/fromxml","/keys","/rekey","/register"}:
+        if self.path not in {"/review","/adjust","/voice","/midi","/player","/musicxml","/fromxml","/keys","/rekey","/register","/suggest","/resolve"}:
             return self.send(404,"text/plain",b"Unknown request")
         if self.headers.get_content_type() != "application/json":
             return self.send(415,"text/plain",b"Expected JSON")

@@ -59,3 +59,13 @@ body.hide-editor #paper { margin-right:0 }
 #keyOptions .inline button { flex:none }
 #keyOptions .inline #targetKey { flex:1.28 }
 #keyOptions .inline select { padding:5px 3px }
+#draftFlag,#trialLabel { display:inline-block; padding:4px 8px; border-radius:4px; background:#ffdfca; color:#843410; font:bold 13px system-ui; margin-left:12px }
+#trialLabel { background:#cff6e7; color:#075247 }
+#paper .fault.note,#paper .fault.chord,#paper .fault .number { color:#b43e1d; fill:#b43e1d }
+#paper .trial.note { color:#077a64; fill:#077a64 }
+.issue button:not(.jump) { background:white }
+.issue .choice { display:grid; gap:4px; padding:8px; border-radius:5px; margin-top:6px; background:#fff; font-size:12px }
+.issue .choice .inline { margin-top:2px }
+.issue .choice .apply { background:#006754; border-color:#006754; color:white }
+.issue .choices { font-size:13px }
+.issue .audition[aria-pressed="true"] { border-color:#006754; background:#cff6e7; color:#075247 }

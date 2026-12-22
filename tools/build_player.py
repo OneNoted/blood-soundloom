@@ -23,7 +23,7 @@ def package(page, editor=False):
     if editor:
         view += (ui / "editor.html").read_text()
         styles += (ui / "editor.css").read_text()
-        scripts.extend(["editor.js","keys.js"])
+        scripts.extend(["editor.js","keys.js","workshop.js"])
     runtime = "\n".join((ui / name).read_text() for name in scripts)
     wasm = base64.b64encode(Path("build/studio.wasm").read_bytes()).decode()
     script = f"<script type='application/octet-stream' id='module'>{wasm}</script><script>{runtime}</script>"

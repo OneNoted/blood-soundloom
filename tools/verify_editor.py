@@ -7,7 +7,7 @@ from rehearse import make_server
 
 
 def exercise(server, root, viewport):
-    result = headless(root,"http://"+server.authority+"/",viewport,12000)
+    result = headless(root,"http://"+server.authority+"/",viewport,24000)
     assert "<body>PASS editor" in result or ">PASS editor</body>" in result, result.partition("<body")[2][:500]
     print("Editor",viewport,"passed")
 

@@ -6,11 +6,11 @@ const all = (node,selector) => Array.from(node.querySelectorAll(selector))
 const moduleData = Uint8Array.from(atob($("module").textContent),c=>c.charCodeAt(0))
 const binary = new WebAssembly.Module(moduleData)
 
-function openPerformance() {
+function openPerformance(doc=document) {
   const wasm = new WebAssembly.Instance(binary).exports
-  const domain = $("plan").content.textContent.split(" ").map(BigInt)
-  const names = $("ensemble").dataset.names.split(" ")
-  const focus = $("ensemble").dataset.selection
+  const domain = doc.getElementById("plan").content.textContent.split(" ").map(BigInt)
+  const names = doc.getElementById("ensemble").dataset.names.split(" ")
+  const focus = doc.getElementById("ensemble").dataset.selection
   const rate = Number(domain[2]), channels = Number(domain[3])
   const part = names.map(name=>({name,level:100,mute:false,solo:focus===name}))
   const allocate = bytes => wasm.blood_alloc(bytes,8)
@@ -53,7 +53,7 @@ function openPerformance() {
     return new Int32Array(memory,output,length).slice()
   }
   function countIn(bpm,speed,bars,volume) {
-    const {beats,unit} = $("ensemble").dataset
+    const {beats,unit} = doc.getElementById("ensemble").dataset
     const args = [rate,bpm,beats,unit,speed,bars].map(BigInt)
     const n = Number(wasm.countFrames(...args))
     if (!n || n>rate*60) throw Error("Choose a shorter count-in")

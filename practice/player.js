@@ -1,5 +1,5 @@
 let engine, measures, systems, context, player, cursor = 0, loop = false
-let lastSystem, preview, selectedNote, onNote
+let lastSystem, preview, selectedNote, onNote, onStop
 const bounds = () => [measures[num("first")].start,measures[num("last")].end]
 const message = (text,error=false) => {
   $("message").textContent = text
@@ -21,8 +21,8 @@ function vector(parent,tag,attributes) {
   parent.append(element)
   return element
 }
-function amplitude() {
-  const result = engine.render(...bounds(),num("speed"),num("click"))
+function amplitude(performance=engine) {
+  const result = performance.render(...bounds(),num("speed"),num("click"))
   const peak = result.peak ? (20*Math.log10(result.peak/32768)).toFixed(2) : "−∞"
   $("levels").textContent = peak+" dBFS · "+result.clipped+" clipped"
   $("levels").classList.toggle("error",result.clipped>0)
@@ -77,6 +77,7 @@ function positionNow() {
   return loop ? first+frames%(end-first) : Math.min(end,first+frames)
 }
 function stop(pause=false) {
+  if (onStop) onStop()
   if (player) {
     if (pause) cursor = positionNow()
     player.lead?.stop()
@@ -96,13 +97,13 @@ function frameLoop() {
   if (context.currentTime<player.when) $("clock").textContent = "−"+(player.when-context.currentTime).toFixed(1)
   player.animation = requestAnimationFrame(frameLoop)
 }
-function play() {
+function play(performance=engine) {
   if (player) return stop(true)
   stop()
   startContext()
   const speed = num("speed")
   const [first,end] = bounds()
-  const {samples} = amplitude()
+  const {samples} = amplitude(performance)
   const {channels,rate} = engine
   const audio = context.createBuffer(channels,samples.length/channels,rate)
   for (let c=0;c<channels;c++) {

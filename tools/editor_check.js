@@ -103,6 +103,39 @@ async function checkEditor() {
   const retained = written()
   await $("open").onchange({target:{files:[new File(["<score-timewise/>"],"bad.xml")]}})
   expect($("diagnosis").classList.contains("error") && written()===retained && reviewed,"keep prior score")
+  await pick("Workshop · Lantern Waltz")
+  const exports = ["midi","musicxml","print","playerFile","wav"]
+  const draft = written()
+  expect(reviewed && draftPlayback && !$("play").disabled && exports.every(id=>$(id).disabled),"draft transport")
+  expect($("draftFlag") && document.querySelector(".note.fault") && document.querySelector(".chord.fault"),"marked problems")
+  engine.part[1].level = 41
+  for (const [left,choice,first,last] of [[5,1,1,2],[3,0,6,8],[1,0,17,19]]) {
+    const issues = all($("problems"),".issue")
+    expect(issues.length===left,"issue count")
+    const issue = issues[0]
+    const before = written()
+    issue.querySelector(".hear").click()
+    expect(player && num("first")===first-1 && num("last")===last-1,"hear the surrounding bars")
+    const heard = player.source.buffer.getChannelData(0).slice()
+    stop()
+    await issue.querySelector(".suggest").onclick()
+    const row = all(issue,".choice")[choice]
+    expect(row,issue.textContent)
+    await row.querySelector(".audition").onclick()
+    expect(player && $("trialLabel") && written()===before,"preview keeps source")
+    const alternative = player.source.buffer.getChannelData(0).slice()
+    expect(heard.length===alternative.length && heard.some((x,i)=>x!==alternative[i]),"audible change")
+    await press(row.querySelector(".apply"))
+    expect(reviewed && written()!==before && engine.part[1].level===41,"apply and keep mix")
+    $("play").click()
+    expect(player && player.source.buffer.getChannelData(0).every((x,i)=>x===alternative[i]),"trial audio matches saved arrangement")
+    stop()
+  }
+  expect(written()===library["Lantern Waltz"] && !$("draftFlag") && exports.every(id=>!$(id).disabled),"verified edition")
+  await press($("undo"))
+  expect(draftPlayback && $("wav").disabled && written()!==draft,"undo final pitch")
+  await press($("redo"))
+  expect(written()===library["Lantern Waltz"] && !draftPlayback,"redo final pitch")
   document.body.textContent = "PASS editor"
 }
 checkEditor().catch(e=>{document.body.textContent="FAIL "+e.stack})

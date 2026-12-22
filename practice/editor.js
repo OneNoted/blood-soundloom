@@ -4,7 +4,7 @@ const source = $("source")
 const undoStack = [], redoStack = []
 const historyLimit = 32
 let title = "Study", selected, library, revision = 0, pending, baseline = "", checkpoint = ""
-let reviewed = false, typed = false, certifiedSource, lastReview
+let draftPlayback = false, reviewed = false, typed = false, mountedSource, lastReview
 const starter = "tempo 108\nrate 24000\nkey C major\nmeter 4/4\n\npart Tune mono C4 C6 sine 30\n| C4 D4 E4 G4\n| F4 E4 D4 C4\n"
 const written = () => source.value
 function editorVisible(visible) {
@@ -13,9 +13,10 @@ function editorVisible(visible) {
 }
 function updateButtons() {
   const valid = reviewed && checkpoint===written()
-  for (const id of ["play","back","wav","print","loop","whole","first","last","reset","midi","musicxml","playerFile"]) $(id).disabled = !valid
+  for (const id of ["play","back","loop","whole","first","last","reset"]) $(id).disabled = !valid
+  for (const id of ["wav","print","midi","musicxml","playerFile"]) $(id).disabled = !valid || draftPlayback
   $("controls").inert = !valid
-  $("keyPanel").hidden = !valid
+  $("keyPanel").hidden = !valid || draftPlayback
   $("paper").classList.toggle("stale",!valid && !!engine)
   $("paper").classList.toggle("waiting",!engine)
   $("paper").inert = !valid
@@ -113,6 +114,7 @@ function showIssues(issues) {
     const line = Number(issue.dataset.line)
     const column = Number(issue.dataset.column)
     issue.querySelector(".jump").onclick = ()=>selectText(line,column,true)
+    if (issue.dataset.issue) workshopControls(issue)
     for (const button of all(issue,".fix")) {
       button.onclick = ()=>review("/adjust",{line,column,key:Number(button.dataset.key),action:button.dataset.action,value:button.dataset.value})
     }
@@ -165,8 +167,9 @@ function showScore(doc,reset,anchor) {
     if (target) inspectNote(target)
   }
   reviewed = true
-  certifiedSource = written()
-  if ($("keyOptions").open) refreshKeys()
+  draftPlayback = !!$("draftFlag")
+  mountedSource = written()
+  if (!draftPlayback && $("keyOptions").open) refreshKeys()
   diagnostic("Checked · "+measures.length+" bars · "+engine.part.length+" parts")
   if (reset && window.innerWidth<=1120) editorVisible(false)
 }
@@ -185,6 +188,7 @@ async function performReview(path="/review",args={},reset=false) {
   typed = false
   clearSelection()
   updateButtons()
+  const priorIssues = all($("problems"),".issue")
   $("problems").replaceChildren()
   diagnostic("Checking…")
   try {
@@ -199,12 +203,14 @@ async function performReview(path="/review",args={},reset=false) {
     checkpoint = written()
     const doc = new DOMParser().parseFromString(update.page,"text/html")
     const issues = doc.getElementById("issues")
+    issues?.remove()
+    if (!issues || doc.getElementById("plan")) showScore(doc,reset,anchor)
     if (issues) showIssues(issues)
-    else showScore(doc,reset,anchor)
   } catch(e) {
     if (revision!==id) return
     diagnostic(e.message,true)
-    reviewed = !!engine && certifiedSource===written() && checkpoint===written()
+    reviewed = !!engine && mountedSource===written() && checkpoint===written()
+    if (text===written() && !reset) $("problems").replaceChildren(...priorIssues)
     editorVisible(true)
     $("diagnosis").scrollIntoView({block:"nearest"})
   }
