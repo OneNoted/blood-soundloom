@@ -57,3 +57,10 @@ fn consonant_pair(pair: PairWindow) -> bool {
     let degree = pair.distance.abs().to_u64() % 12
     degree == 0 || degree == 3 || degree == 4 || degree == 7 || degree == 8 || degree == 9
 }
+
+fn parallel_perfect(prior: PairWindow, pair: PairWindow) -> bool {
+    let direction = motion_kind(prior,pair)
+    if direction != "parallel" && direction != "similar" { return false }
+    let size = pair.distance.abs()%12
+    prior.distance.abs()%12 == size && (size == 0 || size == 7)
+}

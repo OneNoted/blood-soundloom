@@ -44,11 +44,7 @@ fn pair_issue(rule: PairRule, pairs: Vec<PairWindow>, i: u64, meter: StaffMeter)
     }
     if rule is PairRule.Parallels {
         if i == 0 { return "" }
-        let prior = pairs[i-1]
-        let direction = motion_kind(prior,pair)
-        if direction != "parallel" && direction != "similar" { return "" }
-        let size = pair.distance.abs() % 12
-        if prior.distance.abs() % 12 == size && (size == 0 || size == 7) {
+        if parallel_perfect(pairs[i-1],pair) {
             return "parallel ${interval_class(pair)} into ${pitch_name(pair.high)} over ${pitch_name(pair.low)}, hold one pitch or move in contrary motion"
         }
     }

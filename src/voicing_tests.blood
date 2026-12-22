@@ -70,3 +70,33 @@ test "an impossible ninth chord is distinct from an explicit silent slot" {
     let silence = candidates(plan,limits,0)
     assert silence.len() == 1 && silence[0].keys[3] == 0 && silence[0].cost == 0
 }
+
+test "transition scoring rejects a specified parallel and a single excessive leap" {
+    let a = Voicing { keys: [48,55,64,67] }
+    let b = Voicing { keys: [50,57,65,69] }
+    let k = scale("C","major")?
+    let limits = SearchLimits {}
+    assert link_cost(a,b,limits,k,1) == 52
+    limits.parallel[12] = true
+    assert link_cost(a,b,limits,k,1) < 0
+    limits.parallel[12] = false
+    limits.leaps[1] = 1
+    assert link_cost(a,b,limits,k,1) < 0
+    assert link_cost(a,Voicing {},limits,k,1) == 0
+}
+
+test "a cadence must be approached and a leading voice must resolve through a real transition" {
+    let a = Voicing { keys: [43,50,55,59] }
+    let b = Voicing { keys: [48,52,55,60] }
+    let k = scale("C","major")?
+    let limits = SearchLimits {}
+    limits.leading[3] = true
+    assert link_cost(a,Voicing {},limits,k,1) < 0
+    assert link_cost(a,b,limits,k,1) >= 0
+    limits.cadences.push(CadenceTarget { index: 1, high: 3, low: 0, style: "authentic" })
+    assert link_cost(a,b,limits,k,1) >= 0
+    assert link_cost(Voicing {},b,limits,k,1) < 0
+    let wrong = b
+    wrong.keys[0] = 52
+    assert link_cost(a,wrong,limits,k,1) < 0
+}
