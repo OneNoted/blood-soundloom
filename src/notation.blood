@@ -1,0 +1,87 @@
+namespace soundloom
+
+struct PrintedPitch {
+    key: u64,
+    name: str,
+    degree: i64,
+    site: ScoreSite,
+    note: u64,
+}
+
+struct PrintedEvent {
+    start: u64,
+    end: u64,
+    pitches: Vec<PrintedPitch> = [],
+}
+
+copy struct PrintedBar {
+    start: u64,
+    end: u64,
+    first: u64,
+    limit: u64,
+}
+
+struct NotationLine {
+    part: u64,
+    name: str,
+    treble: bool,
+    bottom: i64,
+    min: i64,
+    max: i64,
+    events: Vec<PrintedEvent> = [],
+    bars: Vec<PrintedBar> = [],
+}
+
+fn diatonic_position(name: str) -> i64 {
+    let letters = "CDEFGAB"
+    let pos = 0u64
+    while pos < 7 && letters.byte(pos) != name.byte(0) { pos += 1 }
+    (name.byte(name.len()-1).to_i64()-48)*7+pos.to_i64()
+}
+
+fn notation_line(score: CheckedScore, index: u64) -> NotationLine fails { Invalid } {
+    if index >= score.song.tracks.len() { fail Invalid { why: "unknown part number" } }
+    let part = score.staff.parts[index]
+    let notes = score.song.tracks[index].voice.notes
+    let sum = 0u64
+    for note in notes { sum += note.key }
+    let center = if notes.len() > 0 { sum/notes.len() } else { (part.low+part.high)/2 }
+    let bottom = if center >= 60 { 30i64 } else { 18i64 }
+    if center >= 84 { bottom += 7 }
+    if center < 36 { bottom -= 7 }
+    let line = NotationLine {
+        part: index, name: part.name, treble: center >= 60,
+        bottom: bottom, min: bottom, max: bottom+8,
+    }
+    let next = 0u64
+    let at = 0u64
+    for bar in 0..part.bars.len() {
+        let start = at
+        let end = cadence_boundary(score.staff,bar+1)
+        let first = line.events.len()
+        while next < notes.len() && notes[next].start < end {
+            let note = notes[next]
+            if note.start < at || note.end > end { fail Invalid { why: "overlap across written event boundaries" } }
+            if at < note.start { line.events.push(PrintedEvent { start: at, end: note.start }) }
+            let event = PrintedEvent { start: note.start, end: note.end }
+            while next < notes.len() && notes[next].start == note.start {
+                if notes[next].end != note.end { fail Invalid { why: "chord has independent releases" } }
+                let key = notes[next].key
+                let name = scale_spelling(score.staff.k,key)
+                let degree = diatonic_position(name)
+                if degree < line.min { line.min = degree }
+                if degree > line.max { line.max = degree }
+                event.pitches.push(PrintedPitch {
+                    key: key, name: name, degree: degree, site: score.maps[index].sites[next], note: next,
+                })
+                next += 1
+            }
+            line.events.push(event)
+            at = note.end
+        }
+        if at < end { line.events.push(PrintedEvent { start: at, end: end }) }
+        line.bars.push(PrintedBar { start: start, end: end, first: first, limit: line.events.len() })
+        at = end
+    }
+    line
+}

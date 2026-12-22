@@ -1,0 +1,26 @@
+namespace soundloom
+
+fn proof_score() -> CheckedScore fails { Invalid } {
+    check_staff("tempo 120\nkey D minor\nmeter 3/4 pickup 12\npart Air 2 A3 C6 bell 16\n| A4:12\n| F4+Bb4:36 -:12 E4\n| ?C#5:12 D5:48\npart Low mono C2 C4 sine 20\n| -:12\n| Bb2:72\n| A2:12 D3:48")?
+}
+
+test "printed notes share chord attacks and preserve the source map" {
+    let checked = proof_score()?
+    let line = notation_line(checked,0)?
+    assert line.treble && line.bars.len() == 3 && line.events.len() == 6
+    let chord = line.events[1]
+    assert chord.start == 12 && chord.end == 48 && chord.pitches.len() == 2
+    assert chord.pitches[1].name == "Bb4" && chord.pitches[1].degree == 34
+    assert chord.pitches[0].site.line == 6 && chord.pitches[1].note == 2
+    assert line.events[2].pitches.len() == 0 && line.events[2].end == 60
+    assert line.events[4].pitches[0].name == "C#5"
+}
+
+test "printed rests retain complementary bar boundaries in the bass part" {
+    let line = notation_line(proof_score()?,1)?
+    assert !line.treble && line.events[0].pitches.len() == 0
+    assert line.events[0].start == 0 && line.events[0].end == 12
+    assert line.bars[2].start == 84 && line.bars[2].end == 144
+    assert line.bars[2].first == 2 && line.bars[2].limit == 4
+    assert line.events[1].pitches[0].degree == 20
+}
