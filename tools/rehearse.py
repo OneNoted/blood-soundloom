@@ -1,4 +1,5 @@
 import argparse
+import csv
 import json
 import re
 import subprocess
@@ -16,6 +17,7 @@ EXAMPLES = {
     "Copper Steps": "copper-steps.staff",
     "Blue Hour": "blue-hour.staff",
     "Late Light": "late-light.staff",
+    "High Wire": "high-wire.staff",
     "Sunroom": "sunroom.staff",
     "Cloister template": "cloister.choir",
     "Exercise · Pitch and meter": "unrehearsed.staff",
@@ -68,10 +70,32 @@ def process(route, data):
             changed = root / "imported.staff"
             run("fromxml",source,changed)
             return "text/plain", read_score(changed).encode()
-        if route in {"/adjust","/voice"}:
+        if route in {"/keys","/rekey"}:
+            policy = data.get("policy","together")
+            if policy not in ("fit","together","up","down"):
+                raise ValueError("Choose a transposition policy")
+        if route == "/keys":
+            report = root / "keys.csv"
+            run("keys",source,report,policy)
+            with report.open() as fp:
+                return "application/json", json.dumps(list(csv.DictReader(fp))).encode()
+        if route in {"/adjust","/voice","/rekey","/register"}:
             changed = root / "edited.staff"
             if route == "/voice":
                 run("voice",source,changed)
+            elif route == "/rekey":
+                key = data.get("tonic")
+                if not isinstance(key,str) or not re.fullmatch(r"[A-G][#b]?",key):
+                    raise ValueError("Choose a tonic")
+                run("rekey",source,changed,key,policy)
+            elif route == "/register":
+                name = data.get("line")
+                shift = data.get("octaves")
+                if not isinstance(name,str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,47}",name):
+                    raise ValueError("Choose a part")
+                if shift not in ("1","-1"):
+                    raise ValueError("Choose one octave up or down")
+                run("register",source,changed,name,shift)
             else:
                 run("adjust",source,changed,*edit_arguments(data))
             text = read_score(changed)
@@ -120,7 +144,7 @@ class LocalEditor(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.headers.get("Host") != self.server.authority or self.headers.get("Origin") != "http://"+self.server.authority:
             return self.send(403,"text/plain",b"Use the local editor page")
-        if self.path not in {"/review","/adjust","/voice","/midi","/player","/musicxml","/fromxml"}:
+        if self.path not in {"/review","/adjust","/voice","/midi","/player","/musicxml","/fromxml","/keys","/rekey","/register"}:
             return self.send(404,"text/plain",b"Unknown request")
         if self.headers.get_content_type() != "application/json":
             return self.send(415,"text/plain",b"Expected JSON")

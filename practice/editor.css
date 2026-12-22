@@ -49,3 +49,13 @@ body.hide-editor #paper { margin-right:0 }
 }
 #numbers.located { background:linear-gradient(to bottom,transparent var(--pos),#266654 var(--pos),#266654 calc(var(--pos) + 20px),transparent calc(var(--pos) + 20px)); background-attachment:local }
 #editor #visible { min-width:106px }
+#keyOptions summary { cursor:pointer; font-size:14px; font-weight:650 }
+#keyStatus { display:block; font-size:12px; line-height:1.55; margin:9px 0; color:#006754 }
+#keyStatus.error { color:#a2351e }
+#ranges { width:100%; table-layout:fixed; border-collapse:collapse; text-align:left; font-size:12px }
+#ranges td,#ranges th { border-bottom:1px solid var(--line); padding:4px 2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-variant-numeric:tabular-nums }
+#ranges th:nth-child(3) { width:42px }
+#ranges td:nth-child(3) { color:#006754; font-weight:bold }
+#keyOptions .inline button { flex:none }
+#keyOptions .inline #targetKey { flex:1.28 }
+#keyOptions .inline select { padding:5px 3px }

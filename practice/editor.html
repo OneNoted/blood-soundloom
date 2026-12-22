@@ -12,6 +12,31 @@
 <button id="musicxml" title="Export the visible score for engraving">MusicXML</button>
 </div>
 </section>
+<section id="keyPanel">
+<details id="keyOptions">
+<summary>Key &amp; register</summary>
+<div class="inline">
+<select id="keyPolicy" aria-label="How to transpose">
+<option value="together">Together</option>
+<option value="fit">Fit each part</option>
+<option value="up">All up</option>
+<option value="down">All down</option>
+</select>
+<select id="targetKey" aria-label="New key"></select>
+<button id="applyKey">Apply</button>
+</div>
+<output id="keyStatus"></output>
+<table id="ranges">
+<thead><tr><th>Part</th><th>Now</th><th>Shift</th><th>After</th></tr></thead>
+<tbody id="keyRows"></tbody>
+</table>
+<div class="inline">
+<select id="octavePart" aria-label="Change register for"></select>
+<button data-octave="-1">− Octave</button>
+<button data-octave="1">+ Octave</button>
+</div>
+</details>
+</section>
 <section>
 <h2>Selection <output id="where">Click a note</output></h2>
 <div id="selection" hidden>

@@ -1,0 +1,50 @@
+tempo 122
+rate 24000
+at 672 110
+key C major
+meter 4/4
+patch willow organ 18 115 56 94
+patch rose sine 8 96 53 130
+patch low triangle 24 118 63 104
+rule spacing Air Mid 5 16
+rule spacing Mid Low 0 32
+rule leap Air 7
+harmony chart
+chords Cmaj7
+chords Dm7
+chords Em7
+chords F6
+chords Dm7
+chords C/E
+chords Fmaj7:48 G7/D
+chords Cmaj7
+
+part Air mono C4 G5 willow:72 20@38
+| E5:12 D5:12 E5:24 G5:36 E5:12
+| F5:36 E5:12 D5:24 B4:24
+| B4:12 D5:12 E5:24 G5:24 F5:12 E5:12
+| D5:36 C5:12 B4:24 C5:24
+| D5:12 E5:12 F5:36 E5:12 D5:24
+| C5:36 D5:12 E5:24 G5:24
+| F5:24 E5:12 C5:12 D5:36 B4:12
+| C5:48 ~:24 -:24
+
+part Mid mono F3 D5 rose:12 17@70
+| E4:48 G4:48
+| A4:24 G4:24 F4:24 E4:24
+| F4:24 G4:24 B4:24 G4:24
+| F4:48 E4:24 G4:24
+| F4:24 A4:48 F4:24
+| G4:48 E4:24 G4:24
+| A4:24 G4:24 F4:24 E4:24
+| E4:72 G4:24
+
+part Low mono G2 G3 low:33 27@51
+| C3:48 -:12 C3:12 D3:24
+| D3:48 A2:24 C3:24
+| E3:72 C3:24
+| F3:48 C3:48
+| D3:48 A2:24 C3:24
+| E3:48 C3:48
+| F3:48 D3:24 G2:24
+| C3:96

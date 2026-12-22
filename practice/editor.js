@@ -15,6 +15,7 @@ function updateButtons() {
   const valid = reviewed && checkpoint===written()
   for (const id of ["play","back","wav","print","loop","whole","first","last","reset","midi","musicxml","playerFile"]) $(id).disabled = !valid
   $("controls").inert = !valid
+  $("keyPanel").hidden = !valid
   $("paper").classList.toggle("stale",!valid && !!engine)
   $("paper").classList.toggle("waiting",!engine)
   $("paper").inert = !valid
@@ -165,6 +166,7 @@ function showScore(doc,reset,anchor) {
   }
   reviewed = true
   certifiedSource = written()
+  if ($("keyOptions").open) refreshKeys()
   diagnostic("Checked · "+measures.length+" bars · "+engine.part.length+" parts")
   if (reset && window.innerWidth<=1120) editorVisible(false)
 }

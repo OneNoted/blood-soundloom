@@ -16,6 +16,17 @@ async function checkEditor() {
   expect(reviewed && engine.part.length===2,"start")
   expect(document.documentElement.scrollWidth<=window.innerWidth,"layout overflow")
   const original = written()
+  await refreshKeys()
+  expect($("keyRows").children.length===2 && $("targetKey").options.length===12,"available keys")
+  $("targetKey").value = "F"
+  paintKeys()
+  expect($("applyKey").disabled && $("keyStatus").textContent.includes("Reed"),"blocked range")
+  $("targetKey").value = "D"
+  paintKeys()
+  await press($("applyKey"))
+  expect(reviewed && written().includes("key D major"),"change key")
+  await press($("undo"))
+  expect(reviewed && written()===original,"undo key")
   const note = document.querySelector(".note")
   note.dispatchEvent(new MouseEvent("click",{bubbles:true}))
   expect(selected && selected.key===64 && !source.hidden,"select")
@@ -60,6 +71,14 @@ async function checkEditor() {
   $("duration").value = 12
   await press(document.querySelector("[data-edit=divide]"))
   expect(reviewed && written().includes("~:12 ~:12"),"split tied value")
+  await pick("High Wire")
+  $("keyPolicy").value = "fit"
+  await refreshKeys()
+  $("targetKey").value = "D"
+  paintKeys()
+  expect([...$("keyRows").rows].map(r=>r.cells[2].textContent).join(",")==="-10,-10,+2","fitted registers")
+  await press($("applyKey"))
+  expect(reviewed && written().includes("chords D/F#"),"transposed chart")
   await pick("Cloister template")
   expect(!reviewed,"template became playable")
   await press($("voice"))
