@@ -147,3 +147,36 @@ test "chain reports survive splits and target gain honors the ceiling" {
     let goal = Target { peak: 0.9, rms: 0.3 }
     assert normal_gain(goal, level) == 1.2
 }
+
+test "delivery rounds only once and counts saturated samples" {
+    let source: Vec<u8> = [1,0,1,0,64,31,0,0,64,31,0,0,1,0,8,0]
+    let fmt = delivery_format(source, 24)?
+    let pcm = pcm_format(fmt)?
+    assert pcm.stride == 3 && pcm.precision == 24
+    let delivery = Delivery {}
+    let values: Vec<f64> = [-2.0,-1.0,0.5,2.0]
+    let bytes = quantize(values.view_of(), pcm, 1.0, mut delivery)
+    assert delivery.clipped == 2 && delivery.levels.count == 4 && delivery.levels.peak == 1.0
+    assert decode_pcm(bytes, 0, 24) == -2147483648i64 && decode_pcm(bytes, 6, 24) == 1073741824i64
+    assert decode_pcm(bytes, 9, 24) == 2147483392i64
+}
+
+test "dither is deterministic across block boundaries and decorrelates silence" {
+    let pcm = Pcm { channels: 1, rate: 44100, precision: 8, bits: 8, stride: 1 }
+    let one = Delivery { seed: 42 }
+    let many = one
+    let silence = Vec.filled(2048, 0.0)
+    let all = quantize(silence.view_of(), pcm, 1.0, mut one)
+    let split = quantize(silence[0..17], pcm, 1.0, mut many)
+    let tail = quantize(silence[17..2048], pcm, 1.0, mut many)
+    split.push_bytes(tail.view_of())
+    assert all == split && one.seed == many.seed
+    let total = 0i64
+    let energy = 0i64
+    for byte in all {
+        let v = byte.to_i64() - 128
+        total += v
+        energy += v * v
+    }
+    assert total.abs() < 90 && energy > 400 && energy < 620
+}

@@ -85,11 +85,7 @@ fn encode_pcm(samples: Vec<i64>, pcm: Pcm) -> Vec<u8> {
         let n = if value < 0 { (value - half) / step } else { (value + half) / step }
         if n < -scale { n = -scale }
         if n >= scale { n = scale - 1 }
-        if pcm.bits == 8 {
-            n += scale
-        } else if n < 0 { n += 2 * scale }
-        let raw = n.to_u64() << (pcm.bits - pcm.precision)
-        little(mut out, raw, pcm.bits / 8)
+        pack_word(mut out, n, pcm)
     }
     out
 }
@@ -103,4 +99,14 @@ fn retime_format(fmt: Vec<u8>, rate: u64) -> Vec<u8> fails { Invalid } {
         bytes[8 + i] = (((rate * format.stride) >> (8 * i)) & 255).to_u8()
     }
     bytes
+}
+
+fn pack_word(mut out: Vec<u8>, value: i64, pcm: Pcm) {
+    let scale = (1u64 << (pcm.precision - 1)).to_i64()
+    let n = value
+    if pcm.bits == 8 {
+        n += scale
+    } else if n < 0 { n += 2 * scale }
+    let raw = n.to_u64() << (pcm.bits - pcm.precision)
+    little(mut out, raw, pcm.bits / 8)
 }
