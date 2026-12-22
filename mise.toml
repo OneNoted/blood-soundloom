@@ -36,3 +36,11 @@ run = "python3 tools/verify_audio.py"
 
 [tasks."test-mix"]
 run = "python3 tools/verify_mix.py"
+
+[tasks.arranger]
+depends = ["wasm"]
+run = "python3 tools/build_arranger.py"
+
+[tasks."test-arranger"]
+depends = ["wasm"]
+run = "python3 tools/verify_arranger.py"
