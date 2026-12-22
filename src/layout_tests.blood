@@ -79,3 +79,29 @@ test "snapping resolves exact repeated ticks at fractional tempo" {
     assert snap_frame(120, 6000, 24) == 12000
     assert snap_frame(120, 6666, 0) == 6666
 }
+
+test "insert and replace ride points in time order" {
+    let image = small_layout()?
+    assert set_ride(mut image, 1, 1500, 60, 75)
+    assert set_ride(mut image, 1, 800, 75, 45)
+    assert set_ride(mut image, 1, 800, 85, 40)
+    let p = ride_addr(1)
+    assert image[track_addr(1) + 3] == 3 && image[p + 1] == 100 && image[p + 2] == 50
+    assert image[p + 4] == 85 && image[p + 6] == 1500
+    assert !delete_ride(mut image, 1, 0)
+    assert delete_ride(mut image, 1, 1)
+    assert image[p + 3] == 1500
+    assert delete_ride(mut image, 1, 1) && delete_ride(mut image, 1, 0)
+    assert image[track_addr(1) + 3] == 0 && valid_layout(image.view_of())
+}
+
+test "mixer controls and markers reject invalid changes" {
+    let image = small_layout()?
+    assert set_mix_track(mut image, 1, 120, 0, 2)
+    assert set_mix_master(mut image, 105)
+    assert move_marker(mut image, 0, 1400)
+    let before = image
+    assert !set_mix_track(mut image, 1, 50, 100, 3)
+    assert !set_mix_master(mut image, 201) && !move_marker(mut image, 0, 22400)
+    assert image == before
+}

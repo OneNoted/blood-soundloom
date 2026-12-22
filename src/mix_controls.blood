@@ -1,0 +1,66 @@
+namespace soundloom
+
+@export("mixFader")
+pub fn set_mix_track(mut data: [u64], row: u64, level: u64, pan: u64, state: u64) -> bool {
+    if !valid_layout(data) || row >= data[5] || level > 200 || pan > 100 || state > 2 { return false }
+    let pos = track_addr(row)
+    data[pos] = level
+    data[pos + 1] = pan
+    data[pos + 2] = state
+    true
+}
+
+@export("mixMaster")
+pub fn set_mix_master(mut data: [u64], level: u64) -> bool {
+    if level > 200 || !valid_layout(data) { return false }
+    data[3] = level
+    true
+}
+
+@export("moveMarker")
+pub fn move_marker(mut data: [u64], index: u64, at: u64) -> bool {
+    if !valid_layout(data) || index >= data[8] || at >= data[4] { return false }
+    data[cue_addr(index)] = at
+    true
+}
+
+@export("setRide")
+pub fn set_ride(mut data: [u64], row: u64, at: u64, level: u64, pan: u64) -> bool {
+    if !valid_layout(data) || row >= data[5] || at > 86400000 || level > 200 || pan > 100 { return false }
+    let start = ride_addr(row)
+    let index = track_addr(row) + 3
+    if data[index] == 0 && at > 0 {
+        data[index] = 1
+        data[start] = 0
+        data[start + 1] = 100
+        data[start + 2] = 50
+    }
+    let end = start + data[index] * 3
+    let pos = start
+    while pos < end && data[pos] < at { pos += 3 }
+    if pos == end || data[pos] != at {
+        if data[index] == 512 { return false }
+        let src = end
+        while src > pos {
+            src -= 1
+            data[src + 3] = data[src]
+        }
+        data[index] += 1
+    }
+    data[pos] = at
+    data[pos + 1] = level
+    data[pos + 2] = pan
+    true
+}
+
+@export("deleteRide")
+pub fn delete_ride(mut data: [u64], row: u64, point: u64) -> bool {
+    if !valid_layout(data) || row >= data[5] { return false }
+    let index = track_addr(row) + 3
+    if point >= data[index] || (point == 0 && data[index] > 1) { return false }
+    data[index] -= 1
+    let end = ride_addr(row) + data[index] * 3
+    for p in (ride_addr(row) + point * 3)..end { data[p] = data[p + 3] }
+    for p in end..(end + 3) { data[p] = 0 }
+    true
+}
