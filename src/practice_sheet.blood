@@ -16,7 +16,7 @@ fn embed_practice(mut out: Vec<u8>, score: CheckedScore, part: str) fails { Inva
 }
 
 fn practice_html(score: CheckedScore, title: str, part: str) -> Vec<u8> fails { Invalid } {
-    sheet_document(score,title,part,true)?
+    sheet_document(score,title,part,true,StaffReport {})?
 }
 
 @export("practiceHeader")

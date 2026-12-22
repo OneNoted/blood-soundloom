@@ -32,7 +32,7 @@ fn draw_ruler(mut out: Vec<u8>, score: CheckedScore, bar: MeasureLayout, i: u64,
         let at = position(score.song,col.tick,score.song.rate)
         out.push_str("<g class='beat' data-x='$x' data-tick='${col.tick}' data-frame='$at'>")
         if col.tempo != 0 { out.push_str("<text class='tempo' x='${x+4}' y='16'>${col.tempo} bpm</text>") }
-        if col.chord != "" { out.push_str("<text class='chord' x='${x-4}' y='38'>${col.chord}</text>") }
+        if col.chord != "" { out.push_str("<text class='chord' data-line='${col.chord_line}' data-column='${col.chord_column}' x='${x-4}' y='38'>${col.chord}</text>") }
         out.push_str("</g>")
     }
     out.push_str("<g class='boundary' data-x='${offset+width}' data-frame='${position(score.song,bar.end,score.song.rate)}'/></g>")

@@ -112,7 +112,7 @@ def process(route, data):
         run("review",source,page,*([part] if part else []))
         document = page.read_text()
         if route == "/player":
-            if "<template id='plan'>" not in document:
+            if "<template id='plan'>" not in document or "id='issues'" in document:
                 raise ValueError("Check the score before exporting a player")
             return "text/html",package(document).encode()
         return "application/json", json.dumps({"source":text,"page":document}).encode()

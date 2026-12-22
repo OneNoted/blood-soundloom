@@ -122,3 +122,27 @@ test "missing issues or choices never trigger an implicit edit" {
         assert absent
     }
 }
+
+test "a playable counterpoint draft explicitly identifies both its status and listening range" {
+    let bytes = review_staff(exercise_source(),"Open","")
+    let html = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+    assert html.contains("id='plan'") && html.contains("id='issues' data-total='3'")
+    assert html.contains("id='draftFlag'") && html.contains("data-issue='2' data-rule='5'")
+    assert html.contains("data-first='1' data-last='1'")
+}
+
+test "a chord issue maps to a visible cue and includes neighboring measures" {
+    let source = "tempo 108\nkey C major\nmeter 4/4\nharmony hold Keys\nchords C\nchords F\nchords C\npart Keys 3 C3 C5 bell 20\n| C3+E3+G3:96\n| F3+B3+C4:96\n| C3+E3+G3:96"
+    let bytes = review_staff(source,"Keys","")
+    let html = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+    assert html.contains("class='chord' data-line='6' data-column='8'")
+    assert html.contains("data-issue='1' data-rule='4' data-first='1' data-last='3'")
+}
+
+test "a structurally broken draft cannot play and a checked sheet has no draft label" {
+    let bad = review_staff("tempo 110\nkey F major\nmeter 4/4\npart Air mono C4 C6 sine 20\n| C4","Air","")
+    let text = std.text.from_utf8_slice(bad.view_of()) ?? ""
+    assert !text.contains("id='plan'") && !text.contains("data-issue=")
+    let good = practice_html(tied_duet()?,"Air","")?
+    assert !(std.text.from_utf8_slice(good.view_of()) ?? "").contains("draftFlag")
+}

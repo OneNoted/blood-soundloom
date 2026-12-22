@@ -6,6 +6,8 @@ struct BeatColumn {
     left: u64 = 9,
     right: u64 = 14,
     chord: str = "",
+    chord_line: u64 = 0,
+    chord_column: u64 = 0,
     tempo: u64 = 0,
 }
 
@@ -44,6 +46,8 @@ fn measure_columns(lines: Vec<NotationLine>, bar: u64, score: CheckedScore, mut 
         let col = BeatColumn { tick: tick }
         if harmony < score.chart.len() && score.chart[harmony].start == tick {
             col.chord = score.chart[harmony].symbol.name
+            col.chord_line = score.chart[harmony].site.line
+            col.chord_column = score.chart[harmony].site.column
             col.right = col.chord.len()*9+12
             harmony += 1
         }

@@ -34,10 +34,10 @@ fn sheet_style(mut out: Vec<u8>) {
 }
 
 pub fn sheet_html(score: CheckedScore, title: str, part: str) -> Vec<u8> fails { Invalid } {
-    sheet_document(score,title,part,false)?
+    sheet_document(score,title,part,false,StaffReport {})?
 }
 
-fn sheet_document(score: CheckedScore, title: str, part: str, practice: bool) -> Vec<u8> fails { Invalid } {
+fn sheet_document(score: CheckedScore, title: str, part: str, practice: bool, report: StaffReport) -> Vec<u8> fails { Invalid } {
     let book = book_layout(score,part)?
     let name = xml_text(title)
     let group = if part == "" { "Full score" } else { part }
@@ -47,6 +47,7 @@ fn sheet_document(score: CheckedScore, title: str, part: str, practice: bool) ->
     out.push_str("</head><body><main data-rate='${score.song.rate}' data-frames='${position(score.song,score.song.ticks,score.song.rate)}' data-bars='${book.bars.len()}'>")
     out.push_str("<header><h1>$name</h1>$group · ${score.staff.k.name} · ${meter.beats}/${meter.unit} · ${book.bars.len()} bars")
     if meter.pickup > 0 { out.push_str(" · ${meter.pickup} tick pickup") }
+    if report.total != 0 { out.push_str("<strong id='draftFlag'>Draft · ${report.total} unresolved</strong>") }
     out.push_str("</header>")
     notation_shapes(mut out)
     let start = 0u64
@@ -56,6 +57,7 @@ fn sheet_document(score: CheckedScore, title: str, part: str, practice: bool) ->
         start = end
     }
     out.push_str("<footer>Accidentals are written at the notes. Diamond notes and numbered rests use exact tick lengths. One quarter note lasts 24 ticks.</footer></main>")
+    if report.total != 0 { write_issues(mut out,report,"",book.bars.len()) }
     if practice { embed_practice(mut out,score,part)? }
     out.push_str("</body></html>")
     out
