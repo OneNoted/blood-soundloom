@@ -1,0 +1,31 @@
+namespace soundloom
+
+test "signed level values enforce decimal precision and bounds" {
+    assert bounded_decimal("-3.25", -60.0, 24.0)? == -3.25
+    assert bounded_decimal("+1.2", -60.0, 24.0)? == 1.2
+    assert (amplitude(-6.02) - 0.5).abs() < 0.0001
+    for bad in ["","3.","1.123","0x20","NaN","-61","1e1","1.2.3","++4"] {
+        let rejected = try { bounded_decimal(bad, -60.0, 24.0)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}
+
+test "linked stereo fades respect absolute frame offsets" {
+    let a: Vec<f64> = [1.0,-0.5,1.0,-0.5,1.0,-0.5]
+    let b = a
+    let shape = Fade { attack: 3, release: 3, curve: 0 }
+    apply_fade(mut a, 2, 0, 6, shape)
+    apply_fade(mut b, 2, 3, 6, shape)
+    assert a[0] == 0.0 && a[2] == 0.5 && a[5] == -0.5
+    assert b[0] == 1.0 && b[3] == -0.25 && b[4] == 0.0
+    assert (fade_curve(1, 3, 1) - 0.70710678).abs() < 0.000001
+    assert fade_curve(1, 5, 2) == 0.15625
+}
+
+test "mid-side width is mono compatible and keeps float headroom" {
+    let samples: Vec<f64> = [1.0,-1.0,0.5,0.5]
+    apply_width(mut samples, 2.0)
+    assert samples[0] == 2.0 && samples[1] == -2.0
+    apply_width(mut samples, 0.0)
+    assert samples[0] == 0.0 && samples[2] == 0.5 && samples[3] == 0.5
+}
