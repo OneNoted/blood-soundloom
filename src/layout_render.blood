@@ -56,3 +56,32 @@ pub fn limit_layout(mut samples: [i32], mut levels: [u64]) -> bool {
     levels[1] = clips
     true
 }
+
+@export("regionColumns")
+pub fn region_columns(data: [u64], pool: [i32], index: u64, mut out: [i32]) -> bool {
+    if !valid_layout(data) || index >= data[7] || data[9] * 2 != pool.len() { return false }
+    if out.len() == 0 || out.len() % 2 != 0 || out.len() > 32768 { return false }
+    let r = read_region(data, index)
+    let base = data[source_addr(r.source)] + r.first
+    let length = r.end - r.first
+    let width = out.len() / 2
+    for i in 0..width {
+        let start = i * length / width
+        let stop = (i + 1) * length / width
+        if start == stop { stop += 1 }
+        let low = 0i32
+        let high = 0i32
+        for age in start..stop {
+            let volume = region_volume(age, length, r.attack, r.release, r.gain)
+            let pos = (base + age) * 2
+            for channel in 0..2 {
+                let value = (pool[pos + channel].to_i64() * volume / 104857600).to_i32()
+                if value < low { low = value }
+                if value > high { high = value }
+            }
+        }
+        out[i * 2] = low
+        out[i * 2 + 1] = high
+    }
+    true
+}

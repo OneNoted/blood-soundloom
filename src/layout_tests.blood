@@ -197,3 +197,17 @@ test "frozen wave headers include only cues inside the export window" {
     let small: [u8; 45] = [0;45]
     assert layout_wave_header(layout.view_of(), names.view_of(), 0, 120, mut small) == 0
 }
+
+test "columns reflect gain envelopes, both channels and source boundaries" {
+    let source = "source note keys.loom\ntrack pad 80 50\nplay pad note 0 trim 1 5 gain 50 fade 2 2"
+    let plan = resolve_timeline(parse_timeline(source)?, [6])?
+    let layout = pack_layout(plan, [6])?
+    let pcm: [i32; 12] = [300,300,200,200,100,-400,50,200,600,700,400,400]
+    let cols: [i32; 4] = [0; 4]
+    assert region_columns(layout.view_of(), pcm, 0, mut cols)
+    assert cols[0] == -200 && cols[1] == 50 && cols[2] == 0 && cols[3] == 100
+    let fine: [i32; 16] = [0; 16]
+    assert region_columns(layout.view_of(), pcm, 0, mut fine)
+    assert fine[0] == 0 && fine[4] == -200 && fine[6] == -200 && fine[7] == 50
+    assert !region_columns(layout.view_of(), pcm, 1, mut fine)
+}
