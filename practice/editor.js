@@ -13,7 +13,7 @@ function editorVisible(visible) {
 }
 function updateButtons() {
   const valid = reviewed && checkpoint===written()
-  for (const id of ["play","back","wav","print","loop","whole","first","last","reset","midi","playerFile"]) $(id).disabled = !valid
+  for (const id of ["play","back","wav","print","loop","whole","first","last","reset","midi","musicxml","playerFile"]) $(id).disabled = !valid
   $("controls").inert = !valid
   $("paper").classList.toggle("stale",!valid && !!engine)
   $("paper").classList.toggle("waiting",!engine)
@@ -251,9 +251,15 @@ async function exportFile(route) {
       doc.title = title
       doc.querySelector("h1").textContent = title
       download(["<!doctype html>",doc.documentElement.outerHTML],title+".html","text/html")
+    } else if (route==="/musicxml") {
+      const doc = new DOMParser().parseFromString(await response.text(),"application/xml")
+      doc.querySelector("work-title").textContent = title
+      const part = $("visible").value
+      download([new XMLSerializer().serializeToString(doc)],title+(part?"-"+part:"")+".musicxml","application/vnd.recordare.musicxml+xml")
     } else download([await response.blob()],title+".mid","audio/midi")
   } catch(e) { diagnostic(e.message,true) }
 }
+$("musicxml").onclick = ()=>exportFile("/musicxml")
 $("midi").onclick = ()=>exportFile("/midi")
 $("playerFile").onclick = ()=>exportFile("/player")
 for (const button of all($("editor"),"[data-edit]")) {

@@ -1,0 +1,52 @@
+tempo 90
+rate 24000
+at 384 96
+at 672 82
+key G dorian
+meter 4/4
+patch breath organ 28 118 72 115
+patch felt sine 14 112 46 165
+patch brass bell 6 160 45 172
+pattern arch G4:8!95 Bb4:8!73 D5:8!78 F5:16!95 E5:8!85 D5:36!80 -:12
+pattern return D5:8!88 C5:8!69 Bb4:8!77 A4:16!88 G4:8!80 F4:36!82 -:12
+pattern pulse G2:16!90 -:8 D3:24 F3:16!90 -:8 D3:24
+
+part Air mono D4 D6 breath:72 21@42
+| @arch
+| C5:8 D5:8 E5:8 F5:24 E5:16 C5:8 A4:24
+| @return
+| G4:16 -:8 Bb4:8 C5:8 D5:8 C5:24 A4:16 D4:8
+| @arch
+| A5:16 G5:8 E5:16 D5:8 C5:8 A4:8 Bb4:8 C5:24
+| D5:8 F5:8 A5:8 G5:16 E5:8 D5:24 C5:16 A4:8
+| G4:60 D4:12 G4:24
+
+part Keys 3 G3 C6 felt:5 17@61
+| Bb3+D4+F4:60 -:12 E4+G4+Bb4:24
+| C4+E4+A4:48 A3+C4+F4:48
+| G3+Bb3+D4:60 -:12 A3+C4+F4:24
+| Bb3+D4+G4:48 A3+C4+E4:48
+| Bb3+D4+F4:48 A3+C4+E4:48
+| C4+E4+G4:48 A3+C4+F4:48
+| Bb3+D4+F4:48 A3+C4+E4:48
+| G3+Bb3+D4:96
+
+part Bass mono C2 C4 triangle:33 27@47
+| @pulse
+| A2:16 -:8 C3:24 F2:16 -:8 C3:24
+| @pulse
+| G2:16 -:8 D3:24 D2:16 -:8 A2:24
+| @pulse
+| C3:16 -:8 E3:24 F2:16 -:8 C3:24
+| G2:16 -:8 F3:24 D3:16 -:8 A2:24
+| G2:96
+
+part Echo mono G4 C6 brass:11 10@80
+| -:72 A5:8 G5:8 D5:8
+| -:96
+| -:72 D5:8 C5:8 G4:8
+| -:96
+| -:72 F5:8 E5:8 D5:8
+| -:96
+| -:48 F5:24 E5:24
+| D5:24 -:24 G5:48

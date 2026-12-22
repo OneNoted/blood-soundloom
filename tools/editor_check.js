@@ -53,6 +53,9 @@ async function checkEditor() {
   $("visible").onchange()
   await lastReview
   expect(reviewed && engine.gains()[1]===0 && engine.gains()[0]===100,"single part")
+  const xml = await request("/musicxml",{source:written(),part:"Bass"})
+  const xmlPage = new DOMParser().parseFromString(await xml.text(),"application/xml")
+  expect(xmlPage.querySelectorAll("part").length===1 && xmlPage.querySelector("part-name").textContent==="Bass","single part XML")
   const midi = await request("/midi",{source:written()})
   expect((await midi.blob()).size>100,"midi")
   const file = await request("/player",{source:written(),part:"Bass"})

@@ -14,6 +14,7 @@ MAX_SCORE = 1048576
 EXAMPLES = {
     "Glass House": "glass-house.staff",
     "Copper Steps": "copper-steps.staff",
+    "Blue Hour": "blue-hour.staff",
     "Sunroom": "sunroom.staff",
     "Cloister template": "cloister.choir",
     "Exercise · Pitch and meter": "unrehearsed.staff",
@@ -70,6 +71,10 @@ def process(route, data):
                 run("adjust",source,changed,*edit_arguments(data))
             text = read_score(changed)
             source = changed
+        if route == "/musicxml":
+            output = root / "score.musicxml"
+            run("musicxml",source,output,*([part] if part else []))
+            return "application/vnd.recordare.musicxml+xml", output.read_bytes()
         if route == "/midi":
             output = root / "score.mid"
             run("midi",source,output)
@@ -110,7 +115,7 @@ class LocalEditor(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.headers.get("Host") != self.server.authority or self.headers.get("Origin") != "http://"+self.server.authority:
             return self.send(403,"text/plain",b"Use the local editor page")
-        if self.path not in {"/review","/adjust","/voice","/midi","/player"}:
+        if self.path not in {"/review","/adjust","/voice","/midi","/player","/musicxml"}:
             return self.send(404,"text/plain",b"Unknown request")
         if self.headers.get_content_type() != "application/json":
             return self.send(415,"text/plain",b"Expected JSON")

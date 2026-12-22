@@ -66,3 +66,6 @@ run = "python3 tools/rehearse.py"
 [tasks."test-rehearse"]
 depends = ["wasm"]
 run = "python3 tools/verify_editor.py"
+
+[tasks."test-musicxml"]
+run = "python3 tools/verify_musicxml.py"
