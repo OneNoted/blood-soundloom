@@ -1,0 +1,80 @@
+namespace soundloom
+
+fn notation_shapes(mut out: Vec<u8>) {
+    out.push_str("<svg width='0' height='0' aria-hidden='true' style='position:absolute'><defs>")
+    out.push_str("<g id='treble'><path d='M4 13 Q-1 -14 -6 -37 Q-8 -52 1 -59 C15 -47 1 -34 -8 -24 C-21 -10 -10 3 2 0 C18 -4 9 -23 -1 -16 Q-9 -11 -3 -5 C-14 -12 -3 -26 7 -19 C24 -7 5 10 -11 -1 C-29 -15 -3 -34 1 -40 Q6 -48 1 -53 Q-6 -48 -4 -37 L6 11 Q6 23 -6 21 Q-13 18 -9 12 Q-3 9 -2 14 Q0 18 -5 19 Q4 20 4 13Z'/></g>")
+    out.push_str("<g id='bass'><path d='M-10 -30 C-9 -46 13 -42 8 -25 Q4 -12 -11 -7 Q4 -17 3 -30 Q2 -43 -7 -36 L-10 -30'/><circle cx='-6' cy='-30' r='4'/><circle cx='13' cy='-35' r='1.8'/><circle cx='13' cy='-25' r='1.8'/></g>")
+    out.push_str("<g id='sharp' stroke='currentColor'><path d='M-2 -10V12M2 -12V10'/><path d='M-5 -3L5 -6M-5 6L5 3' stroke-width='3'/></g>")
+    out.push_str("<path id='flat' d='M-3 -14H-2V-1 Q5 -8 5 -1 Q5 3 -3 7Z M-2 4Q4 0 1 -2Q-2 -2 -2 4' fill-rule='evenodd'/>")
+    out.push_str("<path id='natural' d='M-3 -12H-2V-4L3 -6V12H2V4L-3 6Z M-2 -1V3L2 1V-3Z' fill-rule='evenodd'/>")
+    out.push_str("<path id='quarter-rest' d='M-3 -14L5 -5L0 1L5 7Q-5 3 0 13Q-10 5 0 3L-5 -3L0 -8Z'/>")
+    out.push_str("<path id='flag' d='M0 0C0 7 15 9 9 23Q12 11 0 8Z'/></defs></svg>")
+}
+
+fn rhythm_label(mut out: Vec<u8>, duration: PrintedDuration, x: i64, y: i64) {
+    if duration.dot { out.push_str("<circle class='dot' cx='$x' cy='$y' r='1.85'/>") }
+    if duration.base == 0 { out.push_str("<text class='ticks' x='${x-4}' y='${y+4}'>${duration.ticks}t</text>") }
+}
+
+fn draw_rest(mut out: Vec<u8>, duration: PrintedDuration) {
+    out.push_str("<g class='rest' transform='translate(0 -20)'>")
+    if duration.base >= 48 {
+        let y = if duration.base == 48 { -5i64 } else { -10i64 }
+        out.push_str("<rect x='-6' y='$y' width='12' height='5'/>")
+    } else if duration.flags > 0 {
+        let end = 6+duration.flags*5
+        out.push_str("<path d='M5 -8L-2 $end' class='stem'/>")
+        for i in 0..duration.flags {
+            let y = i.to_i64()*6-8
+            out.push_str("<path d='M-4 $y q4 5 9 -1 q-4 9 -9 1'/><circle cx='-4' cy='$y' r='2.6'/>")
+        }
+    } else { out.push_str("<use href='#quarter-rest'/>") }
+    rhythm_label(mut out,duration,11,-5)
+    out.push_str("</g>")
+}
+
+fn draw_head(mut out: Vec<u8>, head: PlacedHead, p: PrintedPitch, rank: u64, duration: PrintedDuration) {
+    let x = head.x
+    let y = head.y
+    let site = p.site
+    out.push_str("<g class='note' data-part='$rank' data-note='${p.note}' data-key='${p.key}' data-line='${site.line}' data-column='${site.column}' transform='translate($x $y)'>")
+    out.push_str("<title>${p.name}, ${duration.ticks} ticks, line ${site.line}</title>")
+    if head.symbol != "" { out.push_str("<use href='#${head.symbol}' x='${head.sign-x}'/>") }
+    if duration.base == 0 { out.push_str("<path d='M-6 0L0 -5L6 0L0 5Z'/>") }
+    else {
+        out.push_str("<ellipse rx='6.4' ry='4.4' transform='rotate(-18)'/>")
+        if duration.base >= 48 { out.push_str("<ellipse rx='4.6' ry='2.2' fill='white' transform='rotate(-24)'/>") }
+    }
+    out.push_str("<rect x='-7' y='-5' width='14' height='10' fill='transparent'/></g>")
+}
+
+fn draw_stem(mut out: Vec<u8>, chord: PlacedChord, duration: PrintedDuration) {
+    if duration.base == 96 || duration.base == 0 { return }
+    let x = if chord.down { -5i64 } else { 5i64 }
+    let sign = if chord.down { -1i64 } else { 1i64 }
+    out.push_str("<path class='stem' d='M$x ${chord.stem_start}V${chord.stem_end}'/>")
+    for i in 0..duration.flags {
+        let y = chord.stem_end+sign*i.to_i64()*6
+        out.push_str("<use href='#flag' transform='translate($x $y) scale(1 $sign)'/>")
+    }
+}
+
+fn draw_event(mut out: Vec<u8>, event: PrintedEvent, rank: u64, bottom: i64, mut altered: [bool]) {
+    let duration = printed_duration(event.end-event.start)
+    if event.pitches.len() == 0 { draw_rest(mut out,duration); return }
+    let chord = position_chord(event,bottom,mut altered)
+    for i in 0..chord.heads.len() {
+        let head = chord.heads[i]
+        let step = if head.y > 0 { 10i64 } else { -10i64 }
+        let y = if head.y > 0 { 10i64 } else { -50i64 }
+        while (step > 0 && y <= head.y) || (step < 0 && y >= head.y) {
+            out.push_str("<path class='ledger' d='M${head.x-9} $y h18'/>")
+            y += step
+        }
+        draw_head(mut out,head,event.pitches[i],rank,duration)
+    }
+    draw_stem(mut out,chord,duration)
+    let y = chord.heads[0].y
+    if y%10 == 0 { y -= 5 }
+    rhythm_label(mut out,duration,chord.right+5,y)
+}

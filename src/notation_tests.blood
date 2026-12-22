@@ -77,3 +77,23 @@ test "system breaks never split a measure and every bar belongs to one system" {
         for col in bar.columns { assert col.x > prior; prior = col.x }
     }
 }
+
+test "the note drawing exposes each chord member and the dotted rhythm" {
+    let line = notation_line(proof_score()?,0)?
+    let out: Vec<u8> = []
+    let altered: [bool;56] = [false;56]
+    draw_event(mut out,line.events[1],0,line.bottom,mut altered)
+    let svg = std.text.from_utf8_slice(out.view_of()) ?? ""
+    assert svg.contains("data-note='1'") && svg.contains("data-note='2'")
+    assert svg.contains("data-line='6'") && svg.contains("href='#flat'") && svg.contains("class='dot'")
+}
+
+test "printed rests and unquantized notes remain explicit" {
+    let score = check_staff("tempo 120\nkey C major\nmeter 1/4\npart Air mono C4 C6 sine 20\n| C4:8 -:16")?
+    let line = notation_line(score,0)?
+    let out: Vec<u8> = []
+    let altered: [bool;56] = [false;56]
+    for event in line.events { draw_event(mut out,event,0,line.bottom,mut altered) }
+    let svg = std.text.from_utf8_slice(out.view_of()) ?? ""
+    assert svg.contains(">8t<") && svg.contains(">16t<") && svg.contains("class='ledger'")
+}
