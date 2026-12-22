@@ -40,3 +40,33 @@ test "empty spacing intersections fail before exploring any candidates" {
         assert bad
     }
 }
+
+test "candidate lists retain every chord tone and respect the upper pin" {
+    let staff = read_staff("${small_choir()}| G4 *\n| C5")?
+    let plan = voice_plan(staff)?
+    let limits = search_limits(staff,plan)?
+    let first = candidates(plan,limits,0)
+    assert first.len() > 1
+    for v in first {
+        assert v.keys[3] == pitch("G4") && v.keys[0]%12 == 0
+        assert tone_mask(v.keys,0) == chord_symbol("C")?.tones
+        assert v.keys[1] > v.keys[0] && v.keys[2] > v.keys[1] && v.keys[3] > v.keys[2]
+        assert v.keys[1]-v.keys[0] <= 19 && v.keys[2]-v.keys[1] <= 12 && v.keys[3]-v.keys[2] <= 12
+    }
+    let next = candidates(plan,limits,1)
+    assert next.len() > 0
+    for v in next {
+        assert v.keys[0]%12 == 11 && tone_mask(v.keys,0) == chord_symbol("G7")?.tones
+    }
+}
+
+test "an impossible ninth chord is distinct from an explicit silent slot" {
+    let staff = read_staff("${small_choir()}| *")?
+    let plan = voice_plan(staff)?
+    let limits = search_limits(staff,plan)?
+    plan.chart[0].symbol = chord_symbol("C9")?
+    assert candidates(plan,limits,0).len() == 0
+    plan.chart[0].symbol = chord_symbol("-")?
+    let silence = candidates(plan,limits,0)
+    assert silence.len() == 1 && silence[0].keys[3] == 0 && silence[0].cost == 0
+}
