@@ -75,7 +75,7 @@ fn xml_event(mut out: Vec<u8>, event: PrintedEvent, group: XmlGroup) {
             out.push_str("<note dynamics='${p.velocity}'>")
             if i != 0 { out.push_str("<chord/>") }
             xml_pitch(mut out,p.name)
-            xml_length(mut out,value,at != event.start,at+value.ticks < event.end,if i == 0 { group } else { XmlGroup {} })
+            xml_length(mut out,value,event.tie_in || at != event.start,event.tie_out || at+value.ticks < event.end,if i == 0 { group } else { XmlGroup {} })
         }
         at += value.ticks
     }

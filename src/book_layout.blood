@@ -85,7 +85,7 @@ fn book_layout(score: CheckedScore, name: str) -> BookLayout fails { Invalid } {
     let notes = 0u64
     for i in 0..score.staff.parts.len() {
         if name != "" && score.staff.parts[i].name != name { continue }
-        notes += score.song.tracks[i].voice.notes.len()
+        notes += score.song.tracks[i].voice.notes.len()+score.maps[i].extra_heads
         if notes > 16384 || score.staff.parts[i].bars.len() > 512 { fail Invalid { why: "print up to 512 bars or 16384 notes at a time" } }
         if book.lines.len() == 8 { fail Invalid { why: "print up to eight parts together, or select a part" } }
         book.lines.push(notation_line(score,i)?)

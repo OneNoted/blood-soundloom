@@ -11,6 +11,8 @@ struct PrintedPitch {
 }
 
 struct PrintedEvent {
+    tie_in: bool = false,
+    tie_out: bool = false,
     start: u64,
     end: u64,
     pitches: Vec<PrintedPitch> = [],
@@ -63,7 +65,8 @@ fn written_gap(mut line: NotationLine, rests: Vec<WrittenRest>, mut cursor: u64,
 fn notation_line(score: CheckedScore, index: u64) -> NotationLine fails { Invalid } {
     if index >= score.song.tracks.len() { fail Invalid { why: "unknown part number" } }
     let part = score.staff.parts[index]
-    let notes = score.song.tracks[index].voice.notes
+    let attacks = score.song.tracks[index].voice.notes
+    let notes = written_segments(score.song.tracks[index],score.maps[index])?
     let sum = 0u64
     for note in notes { sum += note.key }
     let center = if notes.len() > 0 { sum/notes.len() } else { (part.low+part.high)/2 }
@@ -85,19 +88,22 @@ fn notation_line(score: CheckedScore, index: u64) -> NotationLine fails { Invali
             let note = notes[next]
             if note.start < at || note.end > end { fail Invalid { why: "overlap across written event boundaries" } }
             if at < note.start { written_gap(mut line,score.maps[index].rests,mut rest,bar+1,start,at,note.start) }
-            let event = PrintedEvent { start: note.start, end: note.end }
+            let attack = attacks[note.attack]
+            let event = PrintedEvent {
+                start: note.start, end: note.end,
+                tie_in: note.start > attack.start, tie_out: note.end < attack.end,
+            }
             while next < notes.len() && notes[next].start == note.start {
-                if notes[next].end != note.end { fail Invalid { why: "chord has independent releases" } }
                 let key = notes[next].key
                 let name = scale_spelling(score.staff.k,key)
                 let degree = diatonic_position(name)
                 if degree < line.min { line.min = degree }
                 if degree > line.max { line.max = degree }
-                let site = score.maps[index].sites[next]
+                let site = notes[next].site
                 let pattern = part.bars[bar].text.byte(site.column-1) == '@'
                 event.pitches.push(PrintedPitch {
-                    key: key, name: name, degree: degree, site: site, note: next,
-                    velocity: notes[next].velocity, pattern: if pattern { 1u64 } else { 0u64 },
+                    key: key, name: name, degree: degree, site: site, note: notes[next].attack,
+                    velocity: attacks[notes[next].attack].velocity, pattern: if pattern { 1u64 } else { 0u64 },
                 })
                 next += 1
             }

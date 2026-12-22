@@ -1,0 +1,45 @@
+namespace soundloom
+
+copy struct WrittenPitch {
+    start: u64,
+    end: u64,
+    key: u64,
+    attack: u64,
+    site: ScoreSite,
+}
+
+fn written_segments(track: Track, map: PartMap) -> Vec<WrittenPitch> fails { Invalid } {
+    let notes = track.voice.notes
+    let segments: Vec<WrittenPitch> = []
+    let i = 0u64
+    let next = 0u64
+    while i < notes.len() {
+        let first = i
+        let tick = notes[i].start
+        while i < notes.len() && notes[i].start == tick { i += 1 }
+        let limit = next
+        let held = 0u64
+        while limit < map.holds.len() && map.holds[limit].after == i {
+            held += map.holds[limit].duration
+            limit += 1
+        }
+        if held >= notes[first].end-tick { fail Invalid { why: "tie extends beyond its attack" } }
+        let start = tick
+        let end = notes[first].end-held
+        for j in first..i {
+            if notes[j].end != notes[first].end { fail Invalid { why: "chord has independent releases" } }
+            segments.push(WrittenPitch { start: start, end: end, key: notes[j].key, attack: j, site: map.sites[j] })
+        }
+        while next < limit {
+            let item = map.holds[next]
+            start = end
+            end += item.duration
+            for j in first..i {
+                segments.push(WrittenPitch { start: start, end: end, key: notes[j].key, attack: j, site: item.site })
+            }
+            next += 1
+        }
+    }
+    if next != map.holds.len() { fail Invalid { why: "unmatched written tie" } }
+    segments
+}

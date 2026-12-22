@@ -52,3 +52,28 @@ test "short bars starting with a tie can still be filled" {
     let text = adjust_staff(source,6,1,0,"fill","")?
     assert text.ends_with("~:24 -:72") && check_staff(text)?.song.notes == 1
 }
+
+test "the same attack appears in all its printed bars" {
+    let checked = tied_duet()?
+    let line = notation_line(checked,0)?
+    assert line.events.len() == 4 && line.events[1].tie_out && !line.events[1].tie_in
+    assert line.events[2].start == 96 && line.events[2].end == 168
+    assert line.events[2].tie_in && !line.events[2].tie_out
+    assert line.events[2].pitches[0].note == 1 && line.events[2].pitches[0].velocity == 62
+    assert line.events[2].pitches[0].site.line == 7
+    let keys = notation_line(checked,1)?
+    assert keys.events.len() == 3 && keys.events[1].tie_in && keys.events[1].tie_out
+    assert keys.events[2].pitches[1].note == 1
+    let xml = musicxml(checked,"Held","")?
+    let text = std.text.from_utf8_slice(xml.view_of()) ?? ""
+    assert text.split("<tie type='start'/>").len() == 6
+    assert text.split("<tied type='stop'/>").len() == 6
+}
+
+test "a tie from a pattern keeps the first attack editable as a pattern call" {
+    let source = "tempo 108\nkey D minor\nmeter 4/4\npattern start -:48 D4+F4:48\npart Air 2 C4 C5 sine 20\n| @start\n| ~:24 G4:72"
+    let line = notation_line(check_staff(source)?,0)?
+    assert line.events[1].pitches[0].pattern == 1 && line.events[1].tie_out
+    assert line.events[2].pitches[0].pattern == 0 && line.events[2].tie_in
+    assert line.events[2].pitches[1].site.bar == 2
+}

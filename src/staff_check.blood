@@ -8,6 +8,7 @@ copy struct WrittenRest {
 struct PartMap {
     holds: Vec<WrittenHold> = [],
     sounding: u64 = 0,
+    extra_heads: u64 = 0,
     rests: Vec<WrittenRest> = [],
     sites: Vec<ScoreSite> = [],
 }

@@ -13,6 +13,7 @@ fn remember_event(mut map: PartMap, mut report: StaffReport, part: StaffPart, si
             return
         }
         report.extensions += map.sounding
+        map.extra_heads += map.sounding
         budget(report.notes+report.extensions,0)?
         map.holds.push(WrittenHold { site: site, after: map.sites.len(), duration: event.voice.ticks })
         return
