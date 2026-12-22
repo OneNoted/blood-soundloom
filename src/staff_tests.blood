@@ -122,3 +122,14 @@ test "staff diagnostics report multiple local errors with targeted fixes" {
 test "free scores still allow arbitrary bar lengths and chromaticism" {
     assert parse("tempo 120\nsine 20 Eb4:13 | F#4:24")?.ticks == 37
 }
+
+test "the staff map includes pattern expansions and chord origins in rendered order" {
+    let source = "tempo 110\nkey G major\nmeter 2/4\npattern cell G4 B4\npart Air mono G4 G5 sine 30\n| @cell\npart Bell 3 G3 D5 bell:12 15\n| G3+B3+D4:48"
+    let checked = check_staff(source)?
+    let csv = staff_table(checked)
+    let text = std.text.from_utf8_slice(csv.view_of()) ?? ""
+    assert text.contains("Air,6,3,1,24,24,48,B4")
+    assert text.contains("Bell,8,3,1,0,0,48,D4")
+    assert staff_summary(checked).contains("parts 2, bars per part 1, notes 5")
+    assert song_clip(checked.song).frames == frame(48,110,24000)
+}

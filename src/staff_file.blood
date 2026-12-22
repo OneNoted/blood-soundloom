@@ -1,0 +1,35 @@
+namespace soundloom
+
+fn read_checked(path: str) -> CheckedScore needs { std.sys.Fs } fails { Invalid, std.sys.IoError, std.Malformed } {
+    if std.sys.Fs.stat(path)?.len > 1048576 { fail Invalid { why: "staff exceeds 1 MiB" } }
+    try { check_staff(std.sys.Fs.read_text(path)?)? } catch {
+        Invalid { why } => fail Invalid { why: "$path: $why" },
+        e => fail e,
+    }
+}
+
+fn read_song(path: str) -> Song needs { std.sys.Fs } fails { Invalid, std.sys.IoError, std.Malformed } {
+    if path.ends_with(".staff") { return read_checked(path)?.song }
+    parse(std.sys.Fs.read_text(path)?)?
+}
+
+fn staff_summary(score: CheckedScore) -> str {
+    let draft = score.staff
+    let bars = draft.parts[0].bars.len()
+    let parts = draft.parts.len()
+    "checked ${draft.k.name}, parts $parts, bars per part $bars, notes ${score.song.notes}, ticks ${score.song.ticks}"
+}
+
+fn staff_table(score: CheckedScore) -> Vec<u8> {
+    let out = std.text.to_bytes("part,line,column,bar,tick,start,end,pitch\n")
+    for i in 0..score.maps.len() {
+        let name = score.staff.parts[i].name
+        let track = score.song.tracks[i]
+        for j in 0..score.maps[i].sites.len() {
+            let site = score.maps[i].sites[j]
+            let note = track.voice.notes[j]
+            out.push_str("$name,${site.line},${site.column},${site.bar},${site.tick},${note.start},${note.end},${pitch_name(note.key)}\n")
+        }
+    }
+    out
+}

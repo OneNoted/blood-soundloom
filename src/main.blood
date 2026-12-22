@@ -30,6 +30,15 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         return 0u8
     }
     let arg = std.sys.Env.arg(2) ?? ""
+    if (cmd == "check" || cmd == "origins") && name != "" && std.sys.Env.arg(3) is std.Option.None {
+        let checked = read_checked(name)?
+        if cmd == "origins" {
+            if arg == "" { fail Invalid { why: "origins SCORE.staff OUTPUT.csv" } }
+            save(arg,staff_table(checked))?
+        } else if arg != "" { save(arg,checked.loom)? }
+        std.sys.Stdio.println(staff_summary(checked))
+        return 0u8
+    }
     if cmd == "freeze" && name != "" && arg != "" && std.sys.Env.arg(3) is std.Option.None {
         freeze(load_production(name)?, arg)?
         return 0u8
@@ -74,7 +83,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         return 0u8
     }
     if (cmd == "stem" || cmd == "normalize") && next != "" && std.sys.Env.arg(4) is std.Option.None {
-        let song = parse(std.sys.Fs.read_text(name)?)?
+        let song = read_song(name)?
         if cmd == "normalize" {
             let gain = normalization(song, number(arg, 1, 100)?)?
             stream(song, next, 0, song.ticks, gain)?
@@ -85,7 +94,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         return 0u8
     }
     if cmd == "slice" && last != "" && std.sys.Env.arg(5) is std.Option.None {
-        let song = parse(std.sys.Fs.read_text(name)?)?
+        let song = read_song(name)?
         stream(song, last, number(arg, 0, song.ticks)?, number(next, 1, song.ticks)?, OutputGain {})?
         return 0u8
     }
@@ -107,7 +116,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         return 0u8
     }
     if cmd == "grid" && output != "" && std.sys.Env.arg(3) is std.Option.None {
-        let song = parse(std.sys.Fs.read_text(name)?)?
+        let song = read_song(name)?
         save(output, to_studio(song)?)?
         return 0u8
     }
@@ -140,7 +149,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
             }
             return 0u8
         }
-        let song = parse(std.sys.Fs.read_text(name)?)?
+        let song = read_song(name)?
         if cmd == "events" {
             save(output, event_table(song))?
             return 0u8
@@ -154,7 +163,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         return 0u8
     }
     if cmd == "meter" && name != "" && std.sys.Env.arg(2) is std.Option.None {
-        let song = parse(std.sys.Fs.read_text(name)?)?
+        let song = read_song(name)?
         let meters = measure(song)?
         if song.stereo {
             report_meter("left", meters.left)
@@ -163,11 +172,12 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         return 0u8
     }
     if cmd == "inspect" && name != "" && std.sys.Env.arg(2) is std.Option.None {
-        let song = parse(std.sys.Fs.read_text(name)?)?
+        let song = read_song(name)?
         std.sys.Stdio.println("${song.bpm} bpm, ${song.tracks.len()} tracks, ${song.notes} notes, ${position(song, song.ticks, 1000)} ms, ${song.rate} Hz")
         return 0u8
     }
     std.sys.Stdio.eprintln("usage: soundloom COMMAND ...")
+    std.sys.Stdio.eprintln("  check SCORE.staff [OUTPUT.loom] | origins SCORE.staff OUTPUT.csv")
     std.sys.Stdio.eprintln("  takes INPUT.wav (cues | loops | quiet DB GAP MARGIN) [PREFIX]")
     std.sys.Stdio.eprintln("  (tune | spectrum) INPUT.wav [START [LENGTH [CHANNEL [A4]]]]")
     std.sys.Stdio.eprintln("  resample INPUT.wav RATE OUTPUT.wav")

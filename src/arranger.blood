@@ -18,7 +18,10 @@ struct SetList {
 }
 
 fn from_score(text: str) -> Clip fails { Invalid } {
-    let song = parse(text)?
+    song_clip(parse(text)?)
+}
+
+fn song_clip(song: Song) -> Clip {
     let duration = position(song, song.ticks, 24000)
     Clip { source: Source.Score { song: song }, frames: duration }
 }
@@ -37,12 +40,12 @@ fn from_recording(rec: Recording) -> Clip fails { Invalid } {
 
 fn load_clip(path: str, selector: str) -> Clip needs { std.sys.Fs } fails { Invalid, std.sys.IoError, std.Malformed } {
     if path.ends_with(".wav") { return from_recording(selected_recording(path, selector)?)? }
-    if path.ends_with(".loom") { return from_score(std.sys.Fs.read_text(path)?)? }
+    if path.ends_with(".loom") || path.ends_with(".staff") { return song_clip(read_song(path)?) }
     if path.ends_with(".slb") { return from_grid(read_session(path)?)? }
     let bytes = std.sys.Fs.read(path)?
     if path.ends_with(".slt") { return from_grid(decode_project(bytes.view_of())?)? }
     if path.ends_with(".slp") { return from_grid(bytes)? }
-    fail Invalid { why: "expected .loom, .slp, .slb, .slt or .wav" }
+    fail Invalid { why: "expected .loom, .staff, .slp, .slb, .slt or .wav" }
 }
 
 pub fn load_set(path: str) -> SetList needs { std.sys.Fs } fails { Invalid, std.sys.IoError, std.Malformed } {

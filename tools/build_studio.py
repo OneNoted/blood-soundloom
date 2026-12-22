@@ -8,7 +8,7 @@ from pathlib import Path
 def project_bytes(path):
     if path is None:
         return b""
-    commands = {".loom": "grid", ".slt": "pack", ".mid": "import", ".midi": "import"}
+    commands = {".loom": "grid", ".staff": "grid", ".slt": "pack", ".mid": "import", ".midi": "import"}
     with tempfile.TemporaryDirectory() as directory:
         project = Path(directory) / "session.slp"
         if path.suffix.lower() == ".slb":
@@ -24,7 +24,7 @@ def project_bytes(path):
             return path.read_bytes()
         command = commands.get(path.suffix.lower())
         if not command:
-            raise SystemExit("Expected a .slp, .slb, .slt, .loom or .mid file")
+            raise SystemExit("Expected a .slp, .slb, .slt, .loom, .staff or .mid file")
         subprocess.run(["transfusion", "run", "--", command, path, project], check=True)
         return project.read_bytes()
 
