@@ -132,3 +132,12 @@ test "MusicXML avoids inventing groups on incomplete triplet runs" {
     let text = std.text.from_utf8_slice(bytes.view_of()) ?? ""
     assert !text.contains("<tuplet") && !text.contains("<beam")
 }
+
+test "MusicXML swing pairs share explicit triplet brackets" {
+    let source = "tempo 110\nkey C major\nmeter 4/4\npart Air mono C4 C6 sine 20\n| C4:16 D4:8 E4:8 F4:16 G4:16 A4:16 B4:16"
+    let bytes = musicxml(check_staff(source)?,"Swing","")?
+    let text = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+    assert text.split("<tuplet type='start'/>").len() == 4
+    assert text.split("<tuplet type='stop'/>").len() == 4
+    assert !text.contains("<beam")
+}
