@@ -49,7 +49,7 @@ pub fn bounce(production: Production, output: str, selection: Bounce) -> MixPeak
     let header = marked_header(frames, 24000, 2, markers)
     let peaks = MixPeaks {}
     if std.sys.Fs.exists(output)? { fail Invalid { why: "choose a new output file" } }
-    let engine = prepare_mix(production)?
+    let engine = prepare_bounce(production, selection)?
     let fd = std.sys.Fs.open(output, .CreateNew)?
     try {
         std.sys.Fs.write_all(fd, header.view_of())?

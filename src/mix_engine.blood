@@ -1,6 +1,7 @@
 namespace soundloom
 
 enum Prepared {
+    Off,
     Score { song: Song },
     Samples { pcm: Vec<i32> },
     Stream { rec: Recording, bank: FilterBank },
@@ -20,9 +21,39 @@ fn prepare_source(clip: Clip) -> Prepared fails { Invalid } {
     }
 }
 
-fn prepare_mix(production: Production) -> MixEngine fails { Invalid } {
+fn mix_usage(plan: Timeline, selection: Bounce) -> Vec<u64> {
+    let usage = Vec.filled(plan.sources.len(), 0u64)
+    for region in plan.regions {
+        if region.gain == 0 || plan.tracks[region.track].level == 0 || !audible(plan, region.track, selection.track) { continue }
+        let piece = intersection(region, selection.start, selection.end - selection.start)
+        usage[region.source] += piece.count
+    }
+    usage
+}
+
+fn prepare_bounce(production: Production, selection: Bounce) -> MixEngine needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     let engine = MixEngine { timeline: production.timeline }
-    for clip in production.clips { engine.sources.push(prepare_source(clip)?) }
+    let usage = mix_usage(production.timeline, selection)
+    let available = 1440000u64
+    for i in 0..production.clips.len() {
+        let clip = production.clips[i]
+        if usage[i] == 0 { engine.sources.push(Prepared.Off); continue }
+        let source = prepare_source(clip)?
+        if usage[i] > clip.frames && clip.frames <= available && !(source is Prepared.Samples { .. }) {
+            let buffer: Vec<i32> = []
+            let offset = 0u64
+            while offset < clip.frames {
+                let left = clip.frames - offset
+                let n = if left > 8192 { 8192u64 } else { left }
+                let block = read_source(source, offset, n)?
+                for sample in block { buffer.push(sample) }
+                offset += n
+            }
+            source = Prepared.Samples { pcm: buffer }
+            available -= clip.frames
+        }
+        engine.sources.push(source)
+    }
     for i in 0..engine.timeline.tracks.len() {
         let group: Vec<Region> = []
         for region in engine.timeline.regions {
@@ -37,6 +68,7 @@ fn read_source(source: Prepared, at: u64, count: u64) -> Vec<i32> needs { std.sy
     let samples: Vec<i32> = []
     let wide: Vec<i64> = []
     match source {
+        Prepared.Off => fail Invalid { why: "inactive source" },
         Prepared.Score { song } => { wide = section_pcm(Player.Synth { song: song }, at, count, 100)? },
         Prepared.Samples { pcm } => {
             for i in 0..(2 * count) { samples.push(pcm[at * 2 + i]) }
@@ -67,8 +99,16 @@ fn mix_window(engine: MixEngine, offset: u64, count: u64, isolated: u64) -> Vec<
             let slice = intersection(r, offset, count)
             if slice.count == 0 || r.gain == 0 { continue }
             if bus.len() == 0 { bus = Vec.filled(2 * count, 0i32) }
-            let raw = read_source(engine.sources[r.source], r.first + slice.age, slice.count)?
-            if !layer_region(mut bus, raw.view_of(), slice.skip, 0, slice.age, slice.count, r.end - r.first, r.attack, r.release, r.gain) {
+            let source = engine.sources[r.source]
+            let start = r.first + slice.age
+            let ok = false
+            if source is Prepared.Samples { pcm } {
+                ok = layer_region(mut bus, pcm.view_of(), slice.skip, start, slice.age, slice.count, r.end - r.first, r.attack, r.release, r.gain)
+            } else {
+                let raw = read_source(source, start, slice.count)?
+                ok = layer_region(mut bus, raw.view_of(), slice.skip, 0, slice.age, slice.count, r.end - r.first, r.attack, r.release, r.gain)
+            }
+            if !ok {
                 fail Invalid { why: "invalid clip on track ${track.name}" }
             }
         }
