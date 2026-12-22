@@ -23,3 +23,20 @@ test "wrong pins and incomplete templates do not fall back to guessed notes" {
     let issue = try { voice_plan(read_staff(source)?)?; "" } catch { Invalid { why } => why }
     assert issue.contains("bass") && issue.contains("C/E")
 }
+
+test "search limits intersect the written spacing and motion rules" {
+    let source = "rule spacing Lead Bass 18 42\nrule spacing Lead Bass 12 33\nrule leap Tenor 7\nrule leap Tenor 5\nrule parallels Lead Bass\nrule leading Alto\nrule cadence Lead Bass authentic\n${small_choir()}| *"
+    let staff = read_staff(source)?
+    let limits = search_limits(staff,voice_plan(staff)?)?
+    assert limits.minimum[12] == 18 && limits.maximum[12] == 33
+    assert limits.leaps[1] == 5 && limits.parallel[12] && limits.leading[2]
+    assert limits.cadences.len() == 1 && limits.cadences[0].index == 2
+}
+
+test "empty spacing intersections fail before exploring any candidates" {
+    for line in ["rule spacing Lead Alto 13 14","rule spacing Tenor Lead 1 4","rule spacing Alto Bass 20 24\nrule spacing Alto Bass 3 12"] {
+        let staff = read_staff("$line\n${small_choir()}| *")?
+        let bad = try { search_limits(staff,voice_plan(staff)?)?; false } catch { Invalid { .. } => true }
+        assert bad
+    }
+}
