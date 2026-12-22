@@ -115,3 +115,31 @@ test "chromatic pitches stay inside concert range" {
     assert failed
     assert shifted_event("G4+B4",target,-1)? == "F#4+A#4"
 }
+
+test "rekey a complete staff without changing source layout or reusable phrases" {
+    let source = "tempo 110\r\n; Study\r\nkey  C major\r\nmeter 4/4\r\npattern intro C4 E4\r\nharmony chart\r\nchords Cmaj7/E:48  G7\r\npart Air 2 G3 C6 sine:4 20@45\r\n  | @intro  G4+?C#5:24!67 ~:24  \r\n"
+    let bytes = rekey_staff(source,"Bb","together")?
+    let text = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+    assert text.contains("; Study\r\nkey  Bb major\r\n")
+    assert text.contains("pattern intro C4 E4\r\n") && text.contains("chords Bbmaj7/D:48  F7\r\n")
+    assert text.ends_with("  | @intro^-2  F4+?B4:24!67 ~:24  \r\n")
+    let checked = check_staff(text)?
+    assert checked.song.tracks[0].voice.notes[3].end == 96
+    assert checked.song.tracks[0].program == 4 && checked.song.tracks[0].pan == 45
+}
+
+test "individual register changes revalidate spacing and leave the other part untouched" {
+    let source = "tempo 110\nkey C major\nmeter 4/4\nrule spacing Air Low 6 24\npart Air mono A3 G6 sine 20\n| E5:96\npart Low mono G2 G4 sine 20\n| C4:96"
+    let bad = try { change_register(source,"Air",-1)?; false } catch { Invalid { why } => why.contains("gap") }
+    assert bad
+    let free = "tempo 110\nkey C major\nmeter 4/4\npart Air mono A3 G6 sine 20\n| E5:96\npart Low mono G2 G4 sine 20\n| C4:96"
+    let bytes = change_register(free,"Air",-1)?
+    let text = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+    assert text.ends_with("| E4:96\npart Low mono G2 G4 sine 20\n| C4:96")
+}
+
+test "transposition does not leave a latent pitch change on an unchanged key" {
+    let source = "tempo 110\nkey F major\nmeter 4/4\npart Air mono C4 C6 sine 20\n| A#4:96"
+    let bytes = rekey_staff(source,"F","fit")?
+    assert (std.text.from_utf8_slice(bytes.view_of()) ?? "") == source
+}

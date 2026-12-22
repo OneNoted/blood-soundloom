@@ -1,0 +1,81 @@
+namespace soundloom
+
+fn rewrite_key_line(mut out: Vec<u8>, raw: str, kind: str, target: Scale, shift: i64) fails { Invalid } {
+    let at = 0u64
+    let index = 0u64
+    while at < raw.len() {
+        let start = at
+        while at < raw.len() && raw.byte(at) <= 32 { at += 1 }
+        out.push_str(raw[start..at])
+        if at == raw.len() { break }
+        let first = at
+        while at < raw.len() && raw.byte(at) > 32 { at += 1 }
+        let word = raw[first..at]
+        if index == 0 { out.push_str(word) }
+        else if kind == "key" {
+            if index == 1 { out.push_str(target.name.split(" ")[0]) }
+            else { out.push_str(word) }
+        } else if kind == "chords" { out.push_str(shifted_symbol(word,target,shift)?) }
+        else { out.push_str(shifted_event(word,target,shift)?) }
+        index += 1
+    }
+}
+
+fn verify_transposition(before: Song, after: Song, plan: KeyPlan) fails { Invalid } {
+    if before.tracks.len() != after.tracks.len() || before.ticks != after.ticks { fail Invalid { why: "transposition changed the score structure" } }
+    for i in 0..before.tracks.len() {
+        let left = before.tracks[i].voice.notes
+        let right = after.tracks[i].voice.notes
+        if left.len() != right.len() { fail Invalid { why: "transposition changed attack count" } }
+        for j in 0..left.len() {
+            let a = left[j]
+            let b = right[j]
+            if a.start != b.start || a.end != b.end || a.velocity != b.velocity || a.key.to_i64()+plan.shifts[i] != b.key.to_i64() {
+                fail Invalid { why: "transposed event mismatch in part ${i+1}, attack ${j+1}" }
+            }
+        }
+    }
+}
+
+fn rewrite_staff(source: str, score: CheckedScore, plan: KeyPlan) -> Vec<u8> fails { Invalid } {
+    let out: Vec<u8> = []
+    let index = 0u64
+    let rows = source.split("\n")
+    let changed = plan.target.name != score.staff.k.name
+    let shift = pitch_choices(score.staff.k,plan.target).preferred
+    for i in 0..rows.len() {
+        if i != 0 { out.push(10u8) }
+        let raw = rows[i]
+        let line = raw.trim()
+        if line.starts_with("part ") { index += 1 }
+        if changed && line.starts_with("key ") { rewrite_key_line(mut out,raw,"key",plan.target,shift)? }
+        else if changed && line.starts_with("chords ") { rewrite_key_line(mut out,raw,"chords",plan.target,shift)? }
+        else if line.starts_with("| ") && (changed || plan.shifts[index-1] != 0) {
+            rewrite_key_line(mut out,raw,"bar",plan.target,plan.shifts[index-1])?
+        } else { out.push_str(raw) }
+    }
+    let text = std.text.from_utf8_slice(out.view_of()) ?? fail Invalid { why: "invalid transposed text" }
+    let checked = check_staff(text)?
+    verify_transposition(score.song,checked.song,plan)?
+    out
+}
+
+pub fn rekey_staff(source: str, tonic: str, policy: str) -> Vec<u8> fails { Invalid } {
+    let score = check_staff(source)?
+    let target = scale(tonic,score.staff.k.name.split(" ")[1])?
+    let plan = key_plan(score,register_graph(score)?,target,policy)?
+    rewrite_staff(source,score,plan)?
+}
+
+pub fn change_register(source: str, name: str, octaves: i64) -> Vec<u8> fails { Invalid } {
+    if octaves < -7 || octaves > 7 || octaves == 0 { fail Invalid { why: "choose one to seven octaves up or down" } }
+    let score = check_staff(source)?
+    let plan = KeyPlan { target: score.staff.k, shifts: Vec.filled(score.staff.parts.len(),0i64) }
+    for i in 0..score.staff.parts.len() {
+        if score.staff.parts[i].name != name { continue }
+        plan.shifts[i] = octaves*12
+        if !within_register(pitch_room(score,i),plan.shifts[i]) { fail Invalid { why: register_issue(score,register_graph(score)?,i) } }
+        return rewrite_staff(source,score,plan)?
+    }
+    fail Invalid { why: "unknown part $name" }
+}

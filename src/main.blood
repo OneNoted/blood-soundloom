@@ -30,6 +30,16 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         return 0u8
     }
     let arg = std.sys.Env.arg(2) ?? ""
+    if (cmd == "rekey" || cmd == "register") && name != "" && arg != "" && std.sys.Env.arg(5) is std.Option.None {
+        let target = std.sys.Env.arg(3) ?? fail Invalid { why: "supply a target tonic or part name" }
+        if cmd == "register" && std.sys.Env.arg(4) is std.Option.None { fail Invalid { why: "supply the octave shift after the part name" } }
+        let choice = std.sys.Env.arg(4) ?? "together"
+        if std.sys.Fs.stat(name)?.len > 1048576 { fail Invalid { why: "staff exceeds 1 MiB" } }
+        let source = std.sys.Fs.read_text(name)?
+        let result = if cmd == "rekey" { rekey_staff(source,target,choice)? } else { change_register(source,target,interval(choice)?)? }
+        save(arg,result)?
+        return 0u8
+    }
     if cmd == "fromxml" && name != "" && arg != "" && std.sys.Env.arg(3) is std.Option.None {
         if std.sys.Fs.stat(name)?.len > 16777216 { fail Invalid { why: "choose uncompressed MusicXML up to 16 MiB" } }
         save(arg,import_musicxml(std.sys.Fs.read_text(name)?)?)?
@@ -218,6 +228,8 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Inv
         return 0u8
     }
     std.sys.Stdio.eprintln("usage: soundloom COMMAND ...")
+    std.sys.Stdio.eprintln("  rekey INPUT.staff OUTPUT.staff TONIC [together | fit | up | down]")
+    std.sys.Stdio.eprintln("  register INPUT.staff OUTPUT.staff PART OCTAVES")
     std.sys.Stdio.eprintln("  fromxml INPUT.musicxml OUTPUT.staff")
     std.sys.Stdio.eprintln("  musicxml SCORE.staff OUTPUT.musicxml [PART]")
     std.sys.Stdio.eprintln("  (sheet | practice | review) SCORE.staff OUTPUT.html [PART]")
