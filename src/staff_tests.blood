@@ -199,3 +199,25 @@ test "a pending resolution cannot silently disappear at a rest or file end" {
         assert bad
     }
 }
+
+test "spacing rules report the attack that causes a crossing against a held tone" {
+    let source = "tempo 110\nkey C major\nmeter 2/4\nrule spacing Air Low 1 16\npart Air mono C3 G5 sine 30\n| G4:48\npart Low mono G2 D5 bell 15\n| C4 A4"
+    let issue = try { check_staff(source)?; "" } catch { Invalid { why } => why }
+    assert issue.contains("8:6 Low") && issue.contains("Air at 6:3") && issue.contains("-2 semitones")
+}
+
+test "parallel rules distinguish perfect pairs from oblique and contrary motion" {
+    let prefix = "tempo 110\nkey C major\nmeter 4/4\nrule parallels Air Low\npart Air mono C3 G6 sine 30\n"
+    let low = "part Low mono G2 D5 bell 15\n| C3 D3 E3 F3"
+    let issue = try { check_staff("${prefix}| G4 A4 E4 F4\n$low")?; "" } catch { Invalid { why } => why }
+    assert issue.contains("2 staff violations") && issue.contains("parallel fifth") && issue.contains("parallel octave")
+    assert check_staff("${prefix}| G4 G4 A4:12 -:12 C5\n$low")?.song.ticks == 96
+}
+
+test "accent checks align with the end of a pickup and inspect held dissonances" {
+    let prefix = "tempo 110\nkey C major\nmeter 3/4 pickup 12\nrule consonance Air Low 36\npart Air mono C3 G6 sine 30\n"
+    let low = "part Low mono G2 D5 bell 15\n| C3:12\n| C3:72\n| C3:60"
+    let issue = try { check_staff("${prefix}| D4:12\n| E4:24 D4:48\n| G4:60\n$low")?; "" } catch { Invalid { why } => why }
+    assert issue.contains("1 staff violations") && issue.contains("second") && issue.contains("absolute tick 48")
+    assert check_staff("${prefix}| D4:12\n| E4:24 D4:12 E4:36\n| G4:60\n$low")?.song.ticks == 144
+}

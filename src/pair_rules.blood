@@ -1,0 +1,78 @@
+namespace soundloom
+
+enum PairRule {
+    Spacing { low: i64, high: i64 },
+    Parallels,
+    Accents { step: u64 },
+}
+
+fn pair_rule(fields: Vec<str>, meter: StaffMeter) -> PairRule fails { Invalid } {
+    if fields[1] == "parallels" && fields.len() == 4 { return PairRule.Parallels }
+    if fields[1] == "spacing" && fields.len() == 6 {
+        let low = number(fields[4],0,95)?
+        let high = number(fields[5],low,95)?
+        return PairRule.Spacing { low: low.to_i64(), high: high.to_i64() }
+    }
+    if fields[1] == "consonance" && fields.len() == 5 {
+        let step = number(fields[4],1,meter.ticks)?
+        if meter.ticks % step != 0 { fail Invalid { why: "choose a tick step dividing ${meter.ticks}" } }
+        return PairRule.Accents { step: step }
+    }
+    fail Invalid { why: "expected rule spacing UPPER LOWER MIN MAX, rule parallels UPPER LOWER or rule consonance UPPER LOWER TICKS" }
+}
+
+fn first_accent(start: u64, step: u64, pickup: u64) -> u64 {
+    if start <= pickup { return pickup }
+    pickup + (start-pickup+step-1)/step*step
+}
+
+fn pair_issue(rule: PairRule, pairs: Vec<PairWindow>, i: u64, meter: StaffMeter) -> str {
+    let pair = pairs[i]
+    if rule is PairRule.Spacing { low, high } {
+        if pair.distance < low || pair.distance > high {
+            return "gap ${pair.distance} semitones, keep upper voice $low..$high semitones above lower"
+        }
+    }
+    if rule is PairRule.Accents { step } {
+        let at = first_accent(pair.start,step,meter.pickup)
+        if at < pair.end && !consonant_pair(pair) {
+            return "${interval_class(pair)} at absolute tick $at, use a unison, third, fifth, sixth or octave on this accent"
+        }
+    }
+    if rule is PairRule.Parallels {
+        if i == 0 { return "" }
+        let prior = pairs[i-1]
+        let direction = motion_kind(prior,pair)
+        if direction != "parallel" && direction != "similar" { return "" }
+        let size = pair.distance.abs() % 12
+        if prior.distance.abs() % 12 == size && (size == 0 || size == 7) {
+            return "parallel ${interval_class(pair)} into ${pitch_name(pair.high)} over ${pitch_name(pair.low)}, hold one pitch or move in contrary motion"
+        }
+    }
+    ""
+}
+
+fn pair_diagnostic(score: CheckedScore, high: u64, low: u64, pair: PairWindow, source: u64, issue: str, mut report: StaffReport) {
+    let newer = high
+    let other = low
+    let here = score.maps[high].sites[pair.upper]
+    let there = score.maps[low].sites[pair.lower]
+    if score.song.tracks[low].voice.notes[pair.lower].start > score.song.tracks[high].voice.notes[pair.upper].start {
+        newer = low
+        other = high
+        here = score.maps[low].sites[pair.lower]
+        there = score.maps[high].sites[pair.upper]
+    }
+    diagnose(mut report,score.staff.parts[newer],here,"rule on line $source with ${score.staff.parts[other].name} at ${there.line}:${there.column}: $issue")
+}
+
+fn check_duet(score: CheckedScore, fields: Vec<str>, source: u64, mut report: StaffReport) fails { Invalid } {
+    let rule = pair_rule(fields,score.staff.meter)?
+    let high = line_index(score,fields[2])?
+    let low = line_index(score,fields[3])?
+    let pairs = duet_windows(score,high,low)?
+    for i in 0..pairs.len() {
+        let issue = pair_issue(rule,pairs,i,score.staff.meter)
+        if issue != "" { pair_diagnostic(score,high,low,pairs[i],source,issue,mut report) }
+    }
+}
