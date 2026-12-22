@@ -1,0 +1,60 @@
+namespace soundloom
+
+enum HarmonyMode { Hold, Anchor, Broken }
+
+copy struct ChordMismatch {
+    index: u64,
+    at: u64,
+    extra: u64,
+    missing: u64,
+    bass: u64,
+}
+
+fn mismatch(index: u64, chord: ChordSymbol, tones: u64, lowest: u64, at: u64) -> ChordMismatch {
+    let shared = chord.tones & tones
+    let bass = if lowest != 0 && chord.bass != lowest%12 { lowest } else { 0u64 }
+    ChordMismatch { index: index, at: at, extra: tones-shared, missing: chord.tones-shared, bass: bass }
+}
+
+fn different(diff: ChordMismatch) -> bool {
+    diff.extra != 0 || diff.missing != 0 || diff.bass != 0
+}
+
+fn mismatches(chart: Vec<ChordMark>, windows: Vec<Sonority>, mode: HarmonyMode) -> Vec<ChordMismatch> {
+    let results: Vec<ChordMismatch> = []
+    let cursor = 0u64
+    for i in 0..chart.len() {
+        let mark = chart[i]
+        while cursor < windows.len() && windows[cursor].end <= mark.start { cursor += 1 }
+        let j = cursor
+        let union = 0u64
+        let lowest = 0u64
+        let low_at = mark.start
+        let extra_at = mark.end
+        let broken = mode is HarmonyMode.Broken
+        while j < windows.len() && windows[j].start < mark.end {
+            let sound = windows[j]
+            let at = if sound.start < mark.start { mark.start } else { sound.start }
+            let diff = mismatch(i,mark.symbol,sound.tones,sound.lowest,at)
+            if broken {
+                union |= sound.tones
+                if sound.lowest > 0 && (lowest == 0 || sound.lowest < lowest) {
+                    lowest = sound.lowest
+                    low_at = at
+                }
+                if diff.extra != 0 && extra_at == mark.end { extra_at = at }
+            } else {
+                if different(diff) { results.push(diff); break }
+                if mode is HarmonyMode.Anchor && mark.symbol.tones != 0 { break }
+            }
+            j += 1
+        }
+        if broken {
+            let diff = mismatch(i,mark.symbol,union,lowest,mark.start)
+            if diff.extra != 0 { diff.at = extra_at }
+            else if diff.bass != 0 { diff.at = low_at }
+            if different(diff) { results.push(diff) }
+        }
+    }
+    results
+}

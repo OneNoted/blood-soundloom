@@ -61,3 +61,33 @@ test "selecting only the accompaniment ignores the melody and retains leading si
     assert windows.len() == 5 && windows[0].tones == 0 && windows[1].tones == chord_symbol("C")?.tones
     assert windows[4].start == 96 && windows[4].end == 120
 }
+
+test "held harmony detects a departing tone that an attack-only reading allows" {
+    let song = parse("tempo 120\norgan 10 C3+E3+G3:24 C3+G3:72")?
+    let windows = sonorities(song,[0])
+    let row = StaffLine { line: 3, text: "chords C" }
+    let chart = progression([row],staff_meter("meter 4/4")?,1)?
+    assert mismatches(chart,windows,HarmonyMode.Anchor).len() == 0
+    let bad = mismatches(chart,windows,HarmonyMode.Hold)
+    assert bad.len() == 1 && bad[0].at == 24 && class_names(bad[0].missing) == "E"
+}
+
+test "broken chords share tones across multiple events and require the right lowest note" {
+    let song = parse("tempo 120\norgan 10 E3 G3 C4 G3")?
+    let windows = sonorities(song,[0])
+    let row = StaffLine { line: 3, text: "chords C/E" }
+    let chart = progression([row],staff_meter("meter 4/4")?,1)?
+    assert mismatches(chart,windows,HarmonyMode.Broken).len() == 0
+    chart[0].symbol = chord_symbol("C")?
+    let bad = mismatches(chart,windows,HarmonyMode.Broken)
+    assert bad.len() == 1 && bad[0].bass == pitch("E3")
+}
+
+test "silence and new chords inspect held notes across plan boundaries" {
+    let song = parse("tempo 120\norgan 10 -:12 C3+E3+G3:84")?
+    let row = StaffLine { line: 3, text: "chords -:24 C:36 Cm" }
+    let chart = progression([row],staff_meter("meter 4/4")?,1)?
+    let bad = mismatches(chart,sonorities(song,[0]),HarmonyMode.Anchor)
+    assert bad.len() == 2 && bad[0].at == 12 && bad[1].at == 60
+    assert bad[1].extra == 16 && bad[1].missing == 8
+}
