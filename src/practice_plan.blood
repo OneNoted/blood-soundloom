@@ -1,0 +1,85 @@
+namespace soundloom
+
+fn note_start(plan: [u64]) -> u64 { 8+7*plan[4] }
+
+fn pulse_start(plan: [u64]) -> u64 { note_start(plan)+5*plan[5] }
+
+fn pulse_ticks(meter: StaffMeter) -> u64 {
+    let step = 96/meter.unit
+    if meter.unit >= 8 && meter.beats >= 6 && meter.beats%3 == 0 { step *= 3 }
+    step
+}
+
+fn practice_plan(score: CheckedScore) -> Vec<u64> fails { Invalid } {
+    let song = score.song
+    let bars = score.staff.parts[0].bars.len()
+    let channels = if song.stereo { 2u64 } else { 1u64 }
+    let frames = position(song,song.ticks,song.rate)
+    if frames > song.rate*1800 { fail Invalid { why: "practice limit is 30 minutes" } }
+    let plan: Vec<u64> = [1,frames,song.rate,channels,song.tracks.len(),song.notes,bars,0]
+    for track in song.tracks {
+        let shape = track.shape
+        plan.push(instrument_id(track.instrument))
+        plan.push(track.gain)
+        plan.push(track.pan)
+        plan.push(shape.attack)
+        plan.push(shape.decay)
+        plan.push(shape.sustain)
+        plan.push(shape.release)
+    }
+    for i in 0..song.tracks.len() {
+        for note in song.tracks[i].voice.notes {
+            plan.push(i)
+            plan.push(note.key)
+            plan.push(position(song,note.start,song.rate))
+            plan.push(position(song,note.end,song.rate))
+            plan.push(note.velocity)
+        }
+    }
+    let meter = score.staff.meter
+    let beat = pulse_ticks(meter)
+    let start = 0u64
+    for i in 0..bars {
+        let end = cadence_boundary(score.staff,i+1)
+        let at = start
+        let pickup = i == 0 && meter.pickup != 0
+        while at < end {
+            plan.push(position(song,at,song.rate))
+            plan.push(if at == start && !pickup { 1u64 } else { 0u64 })
+            plan[7] += 1
+            if pickup && at == 0 && meter.pickup%beat != 0 { at += meter.pickup%beat }
+            else { at += beat }
+        }
+        start = end
+    }
+    if !valid_practice(plan.view_of()) { fail Invalid { why: "invalid practice plan" } }
+    plan
+}
+
+@export("validPractice")
+pub fn valid_practice(plan: [u64]) -> bool {
+    if plan.len() < 8 || plan[0] != 1 || plan[2] < 8000 || plan[2] > 48000 { return false }
+    if plan[1] == 0 || plan[1] > plan[2]*1800 || plan[3] < 1 || plan[3] > 2 { return false }
+    if plan[4] == 0 || plan[4] > 64 || plan[5] == 0 || plan[5] > 65536 { return false }
+    if plan[6] == 0 || plan[6] > 512 || plan[7] < plan[6] || plan[7] > 16384 { return false }
+    if plan.len() != pulse_start(plan)+2*plan[7] { return false }
+    for i in 0..plan[4] {
+        let p = 8+7*i
+        if plan[p] == 0 || plan[p] == 6 || plan[p] > 10 || plan[p+1] > 100 || plan[p+2] > 100 { return false }
+        if plan[p+3] < 1 || plan[p+3] > 10000 || plan[p+4] > 10000 || plan[p+5] > 100 { return false }
+        if plan[p+6] < 1 || plan[p+6] > 10000 { return false }
+    }
+    let p = note_start(plan)
+    for i in 0..plan[5] {
+        if plan[p] >= plan[4] || plan[p+1] < 12 || plan[p+1] > 107 { return false }
+        if plan[p+2] >= plan[p+3] || plan[p+3] > plan[1] || plan[p+4] < 1 || plan[p+4] > 100 { return false }
+        if i > 0 && (plan[p] < plan[p-5] || (plan[p] == plan[p-5] && plan[p+2] < plan[p-3])) { return false }
+        p += 5
+    }
+    for i in 0..plan[7] {
+        if plan[p] >= plan[1] || plan[p+1] > 1 { return false }
+        if i == 0 && plan[p] != 0 || i > 0 && plan[p] <= plan[p-2] { return false }
+        p += 2
+    }
+    true
+}

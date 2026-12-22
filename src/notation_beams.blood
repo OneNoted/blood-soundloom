@@ -13,8 +13,7 @@ fn beam_group(line: NotationLine, bar: u64, index: u64, meter: StaffMeter) -> Be
     let single = BeamGroup { limit: index+1 }
     let duration = printed_duration(event.end-event.start)
     if event.pitches.len() != 1 || duration.flags == 0 { return single }
-    let beat = 96/meter.unit
-    if meter.unit >= 8 && meter.beats >= 6 && meter.beats%3 == 0 { beat *= 3 }
+    let beat = pulse_ticks(meter)
     let phase = if bar == 0 && meter.pickup != 0 { meter.ticks-meter.pickup } else { 0u64 }
     let stop = event.start+beat-(event.start-span.start+phase)%beat
     let low = 100i64

@@ -1,0 +1,28 @@
+namespace soundloom
+
+test "packed rehearsals keep pickup timing, chord velocities and part patches" {
+    let source = "tempo 120\nrate 24000\nat 48 60\nkey D minor\nmeter 6/8 pickup 12\npatch flute organ 42 100 50 88\npart Air 2 G3 A5 flute 25@62\n| A4:12\n| F4+A4:36!75 E4:36\n| D4:60"
+    let plan = practice_plan(check_staff(source)?)?
+    assert valid_practice(plan.view_of())
+    assert plan[1] == 120000 && plan[2] == 24000 && plan[3] == 2 && plan[4] == 1
+    assert plan[5] == 5 && plan[6] == 3 && plan[7] == 5
+    assert plan[8] == 8 && plan[9] == 25 && plan[10] == 62 && plan[11] == 42
+    let j = pulse_start(plan.view_of())
+    assert plan[j] == 0 && plan[j+1] == 0
+    assert plan[j+2] == 6000 && plan[j+3] == 1
+    assert plan[j+4] == 24000 && plan[j+6] == 60000
+}
+
+test "packed rehearsals refuse corrupt dimensions or reversed frame windows" {
+    let plan = practice_plan(proof_score()?)?
+    assert valid_practice(plan.view_of())
+    assert plan[3] == 1
+    let q = note_start(plan.view_of())
+    for i in [0u64,1u64,2u64,3u64,4u64,5u64,6u64,7u64,8u64,q,q+1,q+2,q+3,q+4] {
+        let copy = plan
+        copy[i] = 9000000000
+        assert !valid_practice(copy.view_of())
+    }
+    plan[q+3] = plan[q+2]
+    assert !valid_practice(plan.view_of())
+}
