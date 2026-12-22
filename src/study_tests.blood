@@ -59,3 +59,43 @@ test "a pattern may participate in a fault but is never rewritten by a local pit
     let draft = rehearsal_draft(source,mut report)?
     assert report.total == 1 && issue_notes(draft,report,0)?.len() == 0
 }
+
+test "one cadence edit resolves both the leading tone and final approach" {
+    let report = StaffReport {}
+    let draft = rehearsal_draft(exercise_source(),mut report)?
+    let choices = pitch_options(draft,report,1)?
+    assert choices.len() >= 1 && choices.len() <= 3
+    assert choices[0].part == 0 && choices[0].note == 3 && choices[0].key == 72
+    assert choices[0].remaining == 1
+    assert draft.song.tracks[0].voice.notes[3].key == 69
+}
+
+test "a chord suggestion must remove the wrong pitch and restore the missing tone" {
+    let source = "tempo 108\nkey C major\nmeter 4/4\nharmony hold Keys\nchords C:48 F\npart Keys 3 C3 C5 bell 20\n| C3+E3+G3:48 F3+B3+C4:48"
+    let report = StaffReport {}
+    let draft = rehearsal_draft(source,mut report)?
+    let choices = pitch_options(draft,report,0)?
+    assert choices.len() >= 1 && choices[0].note == 4 && choices[0].key == 57
+    assert choices[0].remaining == 0
+}
+
+test "a changed issue location cannot count as a solution" {
+    let report = StaffReport {}
+    let draft = rehearsal_draft(exercise_source(),mut report)?
+    let after = report
+    after.sites[0].tick = 36
+    after.total = 1
+    after.rules.pop()
+    after.rules.pop()
+    assert !improves(report,after,1)
+    let choices = pitch_options(draft,report,0)?
+    assert choices.len() == 3
+    for option in choices { assert option.remaining < report.total }
+}
+
+test "no in-range substitution can bridge a large leap with fixed harmony" {
+    let source = "tempo 100\nkey C major\nmeter 2/4\nrule leap Tune 3\nharmony hold Tune Rest\nchords C:24 G\npart Tune mono C4 G4 sine 20\n| C4 G4\npart Rest 2 C4 E5 sine 20\n| E4+G4 B4+D5"
+    let report = StaffReport {}
+    let draft = rehearsal_draft(source,mut report)?
+    assert report.total == 1 && pitch_options(draft,report,0)?.len() == 0
+}
