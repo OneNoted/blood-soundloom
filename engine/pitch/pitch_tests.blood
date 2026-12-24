@@ -62,6 +62,8 @@ test "key signatures count fifths and find the common tonic" {
         ("A", "harmonic-minor", 0), ("G", "mixolydian", 0), ("Ab", "minor", -7), ("A#", "major", -2),
     ]
     for (tonic, mode, fifths) in signatures { assert Scale.parse(tonic, mode)?.fifths() == fifths }
+    assert [sign.name() for sign in Scale.parse("Eb", "major")?.signature()] == ["Bb", "Eb", "Ab"]
+    assert [sign.name() for sign in Scale.parse("B", "minor")?.signature()] == ["F#", "C#"] && Scale.parse("D", "dorian")?.signature().is_empty()
     let major = Scale.parse("C", "major")?
     assert major.at_tonic(1)?.name() == "Db major" && major.at_tonic(10)?.name() == "Bb major"
     assert Scale.parse("A", "minor")?.at_tonic(1)?.name() == "C# minor"

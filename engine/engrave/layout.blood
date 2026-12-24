@@ -5,6 +5,7 @@ const MOST_BARS: u64 = 512
 const MOST_HEADS: u64 = 16384
 const PAGE_WIDTH: u64 = 980
 const BARS_PER_SYSTEM: u64 = 4
+const SIGN_WIDTH: u64 = 9
 
 struct Column {
     tick: u64
@@ -74,7 +75,7 @@ fn Book.measure(book: Book, bar: u64, checked: staff.Checked) -> Measure {
 }
 
 fn Measure.make_room(mut measure: Measure, stave: Stave, bar: u64) {
-    let altered = Altered {}
+    let altered = stave.fresh_bar()
     let column: u64 = 0
     for i in stave.line.bars[bar].first..stave.line.bars[bar].limit {
         let event = stave.line.events[i]
@@ -100,10 +101,16 @@ fn Measure.spread(mut measure: Measure) {
     measure.width = width + 5
 }
 
+fn Book.inset(book: Book) -> u64 {
+    let signs = book.staves[0].signature.len()
+    if signs == 0 { 0 } else { signs * SIGN_WIDTH + 3 }
+}
+
 fn Book.system_end(book: Book, start: u64) -> u64 {
+    let room = PAGE_WIDTH - book.inset()
     let end = start + 1
     let width = book.measures[start].width
-    while end < book.measures.len() && end - start < BARS_PER_SYSTEM && width + book.measures[end].width <= PAGE_WIDTH {
+    while end < book.measures.len() && end - start < BARS_PER_SYSTEM && width + book.measures[end].width <= room {
         width += book.measures[end].width
         end += 1
     }

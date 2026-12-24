@@ -35,7 +35,7 @@ Soundloom now builds with [Blood](https://blood-lang.org) itself, and it has a w
 - A result needs the ending of its kind, such as `.staff` after `rekey` or `.slb` after `bind`.
 - A bar without a note is a finding of `check` with a repair, not a line that cannot be read.
 - Undo goes back 64 steps in Studio and the arranger.
-- The last bar line of a score has its thick stroke at the end.
+- Sheet music has a key signature, and a sharp or flat stands only where a note differs from it. The last bar line has its thick stroke at the end.
 - A page with the engine in it is about 600 KB, up from 200 to 260 KB.
 
 The sound is the same, sample by sample.

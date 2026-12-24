@@ -91,7 +91,7 @@ For readers of [Blood](https://blood-lang.org): no function in `engine/` has a `
 ## Limits
 
 - Ten simple voices, no plugins and no microphone. The samples in Studio last up to five seconds.
-- A staff has one key and one meter for the whole piece. Sheet music has no key signature, slurs, lyrics or repeat signs. For those, export MusicXML and finish it in a notation program.
+- A staff has one key and one meter for the whole piece. Sheet music has no slurs, lyrics or repeat signs, and triplets are drawn as notes with a tick count. For those, export MusicXML and finish it in a notation program.
 - MusicXML is read with one staff for each part, one key and no repeats. A piano score has to be split in two first.
 - Recordings are WAV with whole numbers, not MP3, FLAC or floating point.
 - The pages were tested in Chromium and Firefox, not in Safari.

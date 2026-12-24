@@ -6,6 +6,7 @@ const MIDDLE_C: u64 = 60
 
 pub struct Stave {
     pub line: staff.Line
+    pub signature: Vec<pitch.Spelling>
     pub treble: bool
     pub bottom: i64
     priv low: i64
@@ -27,7 +28,7 @@ pub fn Stave.new(checked: staff.Checked, part: u64) -> Stave fails { soundloom.E
             high = std.num.max(high, head.written.step())
         }
     }
-    Stave { line, treble: center >= MIDDLE_C, bottom, low, high }
+    Stave { line, signature: checked.staff.scale.signature(), treble: center >= MIDDLE_C, bottom, low, high }
 }
 
 pub fn Stave.is_raised(stave: Stave) -> bool { stave.bottom == 37 }
@@ -41,18 +42,21 @@ fn Stave.top(stave: Stave) -> u64 { 46 + ((stave.high - stave.bottom) * LINE_GAP
 fn Stave.height(stave: Stave) -> u64 { stave.top() + 40 + ((stave.bottom - stave.low) * LINE_GAP).to_u64() }
 
 @derive(Copy)
-struct Altered { degrees: [bool; 56] = [false; 56] }
+struct Altered { degrees: [pitch.Accidental; 56] = [.Natural; 56] }
+
+fn Stave.fresh_bar(stave: Stave) -> Altered {
+    let altered = Altered {}
+    for known in stave.signature { for octave in 0..8 { altered.degrees[octave * 7 + known.letter.index()] = known.accidental } }
+    altered
+}
 
 @derive(Copy)
 struct PlacedHead {
     x: i64
     y: i64
     sign_x: i64 = 0
-    sign: Option<Sign> = .None
+    sign: Option<pitch.Accidental> = .None
 }
-
-@derive(Copy, Eq, std.Enum)
-enum Sign { Flat, Natural, Sharp }
 
 struct PlacedChord {
     heads: Vec<PlacedHead> = []
@@ -63,15 +67,12 @@ struct PlacedChord {
     right: i64 = 8
 }
 
-fn Altered.sign(mut altered: Altered, written: pitch.Written) -> Option<Sign> {
+fn Altered.sign(mut altered: Altered, written: pitch.Written) -> Option<pitch.Accidental> {
     let degree = written.step().to_u64()
-    let was = altered.degrees[degree]
-    altered.degrees[degree] = written.spelling.accidental != .Natural
-    match written.spelling.accidental {
-        .Flat => .Some(.Flat),
-        .Sharp => .Some(.Sharp),
-        .Natural => if was { .Some(.Natural) } else { .None },
-    }
+    let sign = written.spelling.accidental
+    if altered.degrees[degree] == sign { return .None }
+    altered.degrees[degree] = sign
+    .Some(sign)
 }
 
 fn Stave.place(stave: Stave, event: staff.Event, mut altered: Altered) -> PlacedChord {

@@ -2,6 +2,12 @@ namespace engrave
 
 const SHAPES: str = r###"<svg width='0' height='0' aria-hidden='true' style='position:absolute'><defs><g id='treble'><path d='M4 13 Q-1 -14 -6 -37 Q-8 -52 1 -59 C15 -47 1 -34 -8 -24 C-21 -10 -10 3 2 0 C18 -4 9 -23 -1 -16 Q-9 -11 -3 -5 C-14 -12 -3 -26 7 -19 C24 -7 5 10 -11 -1 C-29 -15 -3 -34 1 -40 Q6 -48 1 -53 Q-6 -48 -4 -37 L6 11 Q6 23 -6 21 Q-13 18 -9 12 Q-3 9 -2 14 Q0 18 -5 19 Q4 20 4 13Z'/></g><g id='bass'><path d='M-10 -30 C-9 -46 13 -42 8 -25 Q4 -12 -11 -7 Q4 -17 3 -30 Q2 -43 -7 -36 L-10 -30'/><circle cx='-6' cy='-30' r='4'/><circle cx='13' cy='-35' r='1.8'/><circle cx='13' cy='-25' r='1.8'/></g><g id='sharp' stroke='currentColor'><path d='M-2 -10V12M2 -12V10'/><path d='M-5 -3L5 -6M-5 6L5 3' stroke-width='3'/></g><path id='flat' d='M-3 -14H-2V-1 Q5 -8 5 -1 Q5 3 -3 7Z M-2 4Q4 0 1 -2Q-2 -2 -2 4' fill-rule='evenodd'/><path id='natural' d='M-3 -12H-2V-4L3 -6V12H2V4L-3 6Z M-2 -1V3L2 1V-3Z' fill-rule='evenodd'/><path id='quarter-rest' d='M-3 -14L5 -5L0 1L5 7Q-5 3 0 13Q-10 5 0 3L-5 -3L0 -8Z'/><path id='flag' d='M0 0C0 7 15 9 9 23Q12 11 0 8Z'/></defs></svg>"###
 
+const SHARP_PLACES: [i64; 7] = [8, 5, 9, 6, 3, 7, 4]
+const FLAT_PLACES: [i64; 7] = [4, 7, 3, 6, 2, 5, 1]
+const BASS_SHIFT: i64 = 2
+const FIRST_SIGN: u64 = 153
+const FIRST_NOTE: u64 = 176
+
 fn label_rhythm(mut out: str, duration: Duration, x: i64, y: i64) {
     if duration.dotted { out.push("<circle class='dot' cx='$x' cy='$y' r='1.85'/>") }
     if duration.base.is_none() { out.push("<text class='ticks' x='${x - 4}' y='${y + 4}'>${duration.ticks}t</text>") }
@@ -108,7 +114,16 @@ fn Stave.draw_ties(stave: Stave, mut out: str, event: staff.Event, left: u64, ri
     }
 }
 
-fn Stave.draw_lines(stave: Stave, mut out: str, meter: staff.Meter, y: u64, width: u64) {
+fn Stave.draw_signature(stave: Stave, mut out: str) {
+    for i in 0..stave.signature.len() {
+        let sign = stave.signature[i].accidental
+        let place = if sign == .Flat { FLAT_PLACES[i] } else { SHARP_PLACES[i] }
+        let y = (if stave.treble { 0 } else { BASS_SHIFT } - place) * LINE_GAP
+        out.push("<use href='#${sign.name()}' x='${FIRST_SIGN + i * SIGN_WIDTH}' y='$y'/>")
+    }
+}
+
+fn Stave.draw_lines(stave: Stave, mut out: str, meter: staff.Meter, y: u64, inset: u64, width: u64) {
     out.push("<g class='staff' transform='translate(0 $y)'>")
     let fit = if stave.line.name.len() > 11 { " textLength='94' lengthAdjust='spacingAndGlyphs'" } else { "" }
     out.push("<text class='part' x='6' y='-15' font-size='14'$fit>${stave.line.name}</text>")
@@ -116,7 +131,9 @@ fn Stave.draw_lines(stave: Stave, mut out: str, meter: staff.Meter, y: u64, widt
     out.push("<use href='#${if stave.treble { "treble" } else { "bass" }}' x='130'/>")
     if stave.is_raised() { out.push("<text x='127' y='-62' class='octave'>8</text>") }
     if stave.is_lowered() { out.push("<text x='127' y='12' class='octave'>8</text>") }
-    out.push("<text x='156' y='-23' class='signature'>${meter.beats}</text><text x='156' y='-3' class='signature'>${meter.unit}</text></g>")
+    stave.draw_signature(mut out)
+    let x = inset + 156
+    out.push("<text x='$x' y='-23' class='signature'>${meter.beats}</text><text x='$x' y='-3' class='signature'>${meter.unit}</text></g>")
 }
 
 fn Book.draw_ruler(book: Book, mut out: str, song: score.Song, bar: u64, frame: Frame) {
@@ -149,7 +166,7 @@ fn Book.draw_bar(book: Book, mut out: str, checked: staff.Checked, stave: Stave,
     let events = stave.line.events
     let span = stave.line.bars[bar]
     let song = checked.song
-    let altered = Altered {}
+    let altered = stave.fresh_bar()
     let column: u64 = 0
     let beam = Beam { limit: 0 }
     out.push("<g class='music' data-part='${stave.line.part}' data-bar='${bar + 1}' transform='translate(0 $y)'>")
@@ -188,20 +205,22 @@ fn Book.draw_bar(book: Book, mut out: str, checked: staff.Checked, stave: Stave,
 fn Book.draw_system(book: Book, mut out: str, checked: staff.Checked, start: u64, end: u64) {
     let total: u64 = 0
     for bar in start..end { total += book.measures[bar].width }
-    let available = std.num.max(total, PAGE_WIDTH)
+    let inset = book.inset()
+    let left = FIRST_NOTE + inset
+    let right = left + std.num.max(total, PAGE_WIDTH - inset)
     let height: u64 = 42
     let levels: Vec<u64> = []
     for stave in book.staves {
         levels.push(height + stave.top())
         height += stave.height()
     }
-    out.push("<svg class='system' xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${available + 186} $height' data-first='${start + 1}' data-last='$end'>")
+    out.push("<svg class='system' xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${right + 10} $height' data-first='${start + 1}' data-last='$end'>")
     out.push("<path class='stem' d='M110 ${levels[0] - 40} V${levels[levels.len() - 1]}'/>")
-    for i in 0..book.staves.len() { book.staves[i].draw_lines(mut out, checked.staff.meter, levels[i], available + 176) }
-    let x: u64 = 176
+    for i in 0..book.staves.len() { book.staves[i].draw_lines(mut out, checked.staff.meter, levels[i], inset, right) }
+    let x = left
     for bar in start..end {
         let last = bar + 1 == end
-        let frame = Frame { x, width: if last { available + 176 - x } else { book.measures[bar].width * available / total } }
+        let frame = Frame { x, width: if last { right - x } else { book.measures[bar].width * (right - left) / total } }
         book.draw_ruler(mut out, checked.song, bar, frame)
         x += frame.width
         let next_x: Option<u64> = if last { .None } else { .Some(x + book.measures[bar + 1].columns[0].x) }

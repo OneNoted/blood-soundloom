@@ -157,7 +157,7 @@ tune=site/tunes/glass-house.staff
 draw "$tune"
 print_score > "$work/score"
 print_shapes > "$work/shapes"
-{ echo 176; grep -oE "class='boundary' data-x='[0-9]+" "$work/score" | grep -oE "[0-9]+$"; } > "$work/edges"
+{ grep -oE "class='number' x='[0-9]+" "$work/score" | head -n 1; grep -oE "class='boundary' data-x='[0-9]+" "$work/score"; } | grep -oE "[0-9]+$" > "$work/edges"
 
 fill_page() {
     while IFS= read -r row; do

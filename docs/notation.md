@@ -17,7 +17,7 @@ The score is checked before layout. A malformed bar, a pitch outside a part's ra
 - Bar numbers start at one, including any pickup. Each system holds up to four complete measures. The design uses more horizontal space for dense chords and short notes. Every staff in a system shares the same time columns.
 - Tempo marks use quarter notes per minute. Written chord symbols and tempo changes appear above the staves. Part sheets retain those marks.
 - Treble and bass clefs follow the mean pitch of the part. An 8 above the treble clef raises the sounding pitch one octave. An 8 below the bass clef lowers it one octave.
-- The key appears in the heading. The score writes sharps and flats at individual notes, including repeats. Natural signs cancel earlier alterations in the measure. When a pitch needs an unavailable double accidental the writer uses an enharmonic equivalent.
+- Every stave begins with the key signature. A sharp, flat or natural stands at a note that differs from it, and holds for that line of the stave until the end of the bar. When a pitch needs an unavailable double accidental the writer uses an enharmonic equivalent.
 - Consecutive single notes of the same short length share a beam within a beat. Compound eighth and sixteenth meters with six or more units grouped in threes use dotted beats. Chords, unequal lengths and rests break the beam.
 - Standard whole through thirty-second values and their integral dotted durations have conventional shapes. Other durations use a diamond head or a numbered rest with a tick count. For example, `8t` lasts one third of a quarter note. Each quarter has 24 ticks. Soundloom preserves exact timing without inferring ties or tuplet brackets.
 

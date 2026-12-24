@@ -107,6 +107,12 @@ pub fn Scale.fifths(scale: Scale) -> i64 {
     if count > 7 { count - 12 } else if count < -7 { count + 12 } else { count }
 }
 
+pub fn Scale.signature(scale: Scale) -> Vec<Spelling> {
+    let fifths = scale.fifths()
+    if fifths < 0 { return [Spelling { letter: FIFTHS[6 - i], accidental: .Flat } for i in 0..fifths.unsigned_abs()] }
+    [Spelling { letter: FIFTHS[i], accidental: .Sharp } for i in 0..fifths.to_u64()]
+}
+
 pub fn Scale.from_fifths(fifths: i64, mode: Mode) -> Scale fails { soundloom.Error } {
     if fifths < -7 || fifths > 7 { fail .Refused("expected a conventional key signature") }
     let steps = (fifths - mode.fifths() + 8).to_u64()

@@ -30,7 +30,7 @@ test "note values carry dots and flags, and other lengths keep their tick count"
 test "seconds and crowded accidentals move to different columns" {
     let checked = staff.check("tempo 110\nkey C major\nmeter 3/4\npart Keys 4 C3 C6 bell 20\n| ?C#4+?D#4+G4 C4+D4 G4")?
     let stave = Stave.new(checked, 0)?
-    let altered = Altered {}
+    let altered = stave.fresh_bar()
     let chord = stave.place(stave.line.events[0], mut altered)
     assert chord.heads[0].x != chord.heads[1].x && chord.heads[0].sign_x != chord.heads[1].sign_x
     assert chord.heads[0].sign == .Some(.Sharp)
@@ -39,9 +39,24 @@ test "seconds and crowded accidentals move to different columns" {
     assert stave.place(stave.line.events[2], mut altered).heads[0].sign.is_none()
 }
 
+test "a key signature spares the signs that belong to the key" {
+    let bars = "part Air mono C4 C6 sine 20\n| Bb4 ?B4 Bb4 Bb4\n| Bb4 Eb5 ?F#4 F4\npart Low mono C2 C4 sine 20\n| Eb3:96\n| Bb2:96"
+    let checked = staff.check("tempo 110\nkey Bb major\nmeter 4/4\n$bars")?
+    let stave = Stave.new(checked, 0)?
+    let signs: Vec<Option<pitch.Accidental>> = []
+    for bar in stave.line.bars {
+        let altered = stave.fresh_bar()
+        for i in bar.first..bar.limit { signs.push(stave.place(stave.line.events[i], mut altered).heads[0].sign) }
+    }
+    assert signs == [.None, .Some(.Natural), .Some(.Flat), .None, .None, .None, .Some(.Sharp), .Some(.Natural)]
+    let page = sheet(checked, "Keys", .None)?
+    for sign in ["x='153' y='-20'", "x='162' y='-35'", "x='153' y='-10'", "x='162' y='-25'"] { assert count(page, "<use href='#flat' $sign/>") == 1 }
+    assert page.contains("class='number' x='197'") && page.contains("viewBox='0 0 1166 ")
+}
+
 test "stems point away from the middle line" {
     let stave = Stave.new(staff.check(TRIO)?, 0)?
-    let altered = Altered {}
+    let altered = stave.fresh_bar()
     let low = stave.place(stave.line.events[1], mut altered)
     let high = stave.place(stave.line.events[5], mut altered)
     assert !low.down && high.down && high.heads[0].y == -30 && high.stem_end >= 2

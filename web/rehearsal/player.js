@@ -161,7 +161,7 @@ function locateSystem(svg) {
   const system = {svg, line, events: all(svg, ".event")}
   const underlay = vector(svg, "g", {})
   svg.prepend(underlay)
-  let left = 176
+  let left = Number(svg.querySelector(".number").getAttribute("x"))
   for (const node of all(svg, ".measure")) {
     const beats = all(node, ".beat,.boundary").map(({dataset}) => ({frame: Number(dataset.frame), x: Number(dataset.x)}))
     const right = beats.at(-1)
