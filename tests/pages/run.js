@@ -1,15 +1,13 @@
 import {mkdtemp, readFile, rm, writeFile} from "node:fs/promises"
 import {tmpdir} from "node:os"
 import {join} from "node:path"
+import {START, visit} from "../browser.js"
 
 const root = join(import.meta.dir, "../..")
 const program = join(root, "build/soundloom")
-const chromium = process.env.CHROMIUM ?? "chromium"
 const folder = await mkdtemp(join(tmpdir(), "pages-"))
 const at = name => join(folder, name)
 const example = name => join(root, "examples", name)
-
-const START = "\n;(async () => {"
 
 async function run(command, ...words) {
   const child = Bun.spawn([command, ...words], {
@@ -28,49 +26,8 @@ async function made(name, ...words) {
 }
 
 async function use(page, check, size = "1360,960") {
-  const body = await readFile(join(import.meta.dir, check + ".js"), "utf8")
   const html = await readFile(page, "utf8")
-  const end = html.lastIndexOf("</script>")
-  const script = `${START}
-  const expect = (condition, message) => { if (!condition) throw Error(message) }
-  const same = (a, b) => a.length === b.length && a.every((value, i) => value === b[i])
-  const packed = value => typeof value === "string" ? value : Array.from(new Uint8Array(value.buffer, value.byteOffset, value.byteLength), byte => byte.toString(16).padStart(2, "0")).join("")
-  const check = async () => { ${body} }
-  let verdict
-  try {
-    const found = await check()
-    verdict = {found: Object.fromEntries(Object.entries(found ?? {}).map(([name, value]) => [name, packed(value)]))}
-  } catch (error) { verdict = {failure: error.stack} }
-  await fetch("/", {method: "POST", body: JSON.stringify(verdict)})
-})()
-`
-  const {promise, resolve, reject} = Promise.withResolvers()
-  const server = Bun.serve({
-    port: 0, hostname: "127.0.0.1", maxRequestBodySize: 2 ** 30,
-    async fetch(request) {
-      if (request.method === "POST") resolve(await request.json())
-      return new Response(html.slice(0, end) + script + html.slice(end), {headers: {"Content-Type": "text/html"}})
-    },
-  })
-  const profile = await mkdtemp(at("profile-"))
-  const browser = Bun.spawn([chromium,
-    "--headless=new", "--no-first-run", "--disable-background-networking", "--disable-gpu", "--disable-extensions", "--mute-audio",
-    "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--autoplay-policy=no-user-gesture-required",
-    "--window-size=" + size, "--user-data-dir=" + profile, server.url.href,
-  ], {stdout: "ignore", stderr: "ignore", env: {...process.env, XDG_CONFIG_HOME: folder, CHROMIUM_USER_FLAGS: ""}})
-  const timer = setTimeout(() => reject(Error(check + " did not finish")), 40000)
-  try {
-    const {found, failure} = await promise
-    if (failure) throw Error(check + " at " + size + ": " + failure)
-    console.log("ok", check, size)
-    return found
-  } finally {
-    clearTimeout(timer)
-    browser.kill()
-    await browser.exited
-    server.stop(true)
-    await rm(profile, {recursive: true, force: true})
-  }
+  return visit({html, check: join(import.meta.dir, check + ".js"), size, folder})
 }
 
 function equal(found, expected, what) {

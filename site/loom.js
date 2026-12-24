@@ -30,7 +30,7 @@ const loop = new Loop()
 const engine = Engine.load("rehearsal", fetch(new URL("soundloom.wasm", import.meta.url)))
 let ready = null
 let title = "Glass House", original = "", rows = [], fields = new Map(), parts = []
-let drawing = null, facts = null, chosen = null, history = [], burst = 0, laid = 0, sounding = 0, frame = 0
+let drawing = null, facts = null, chosen = null, history = [], burst = -Infinity, laid = 0, sounding = 0, frame = 0
 
 const text = () => rows.join("\n") + "\n"
 const partOf = line => parts.findLastIndex(part => part.line <= line)
@@ -118,30 +118,41 @@ function fill() {
   }
 }
 
-function place() {
-  sheet.style.setProperty("--rows", drawing.systems.length)
+function spread() {
+  const most = Math.max(0, ...parts.map(({bars}) => bars.length))
+  return Array.from({length: most}, (_, i) => ({row: Math.floor(i / 4), left: 176 + 245 * (i % 4), right: 421 + 245 * (i % 4)}))
+}
+
+function arrange() {
+  const bars = drawing?.bars ?? spread()
+  const count = Math.max(1, ...bars.map(({row}) => row + 1))
+  sheet.style.setProperty("--rows", count)
   sheet.style.setProperty("--parts", parts.length)
-  sheet.style.setProperty("--units", drawing.width)
+  sheet.style.setProperty("--units", drawing?.width ?? 1166)
+  $("bands").replaceChildren(...Array.from({length: count * parts.length}, (_, i) => {
+    const band = document.createElement("div")
+    band.className = "band"
+    band.dataset.index = i % parts.length
+    band.style.setProperty("--row", Math.floor(i / parts.length))
+    return band
+  }))
+  for (const part of parts) part.bars.forEach((line, i) => {
+    const {style} = fields.get(line).node
+    const {row, left, right} = bars[i]
+    style.setProperty("--row", row)
+    style.setProperty("--from", left)
+    style.setProperty("--to", right)
+  })
+}
+
+function place() {
   drawing.systems.forEach((system, row) => {
     system.style.setProperty("--row", row)
     system.style.setProperty("--wide", system.viewBox.baseVal.width)
     all(system, ".staff").forEach((staff, index) => staff.style.setProperty("--index", index))
     for (const bar of all(system, ".music")) bar.style.setProperty("--index", bar.dataset.part)
   })
-  $("bands").replaceChildren(...drawing.systems.flatMap((_, row) => parts.map((_, index) => {
-    const band = document.createElement("div")
-    band.className = "band"
-    band.dataset.index = index
-    band.style.setProperty("--row", row)
-    return band
-  })))
-  for (const {bars} of parts) bars.forEach((line, i) => {
-    const {style} = fields.get(line).node
-    const {row, left, right} = drawing.bars[i]
-    style.setProperty("--row", row)
-    style.setProperty("--from", left)
-    style.setProperty("--to", right)
-  })
+  arrange()
 }
 
 function equip() {
@@ -186,7 +197,7 @@ function blame({line, column}, words) {
 
 const plain = words => words.replace(/^\d+:\d+ /, "").replace(/\?(?=[A-G])/g, "?\u2060")
 
-function review(quiet = false) {
+function review() {
   for (const node of all(document, ".loom .fault")) node.classList.remove("fault")
   const before = performance.now()
   let next
@@ -207,7 +218,7 @@ function review(quiet = false) {
   }
   refresh()
   if (facts.total) offer()
-  else if (!quiet) describe()
+  else describe()
   return !!facts.body
 }
 
@@ -393,18 +404,22 @@ function halt() {
 function start(name, source) {
   const wasPlaying = !!loop.playing
   halt()
-  title = name
-  original = source
+  title = name || "Shared score"
   chosen = null
   history = []
-  rows = source.replace(/\n$/, "").split("\n")
+  rows = source.trimEnd().split("\n").map(row => row.trim())
+  original = text()
+  drawing = null
+  paper.replaceChildren()
   lay()
+  arrange()
   for (const node of all(document, "[data-tune]")) node.setAttribute("aria-pressed", node.textContent === name)
+  const tries = Object.hasOwn(TRIES, name) ? TRIES[name] : []
   $("tries").replaceChildren()
-  for (const [words, from, to] of TRIES[name] ?? []) {
+  for (const [words, from, to] of tries) {
     button($("tries"), words, () => { chosen = null; take(text().replace(from, to)) }).dataset.from = from
   }
-  $("tries").hidden = !TRIES[name]
+  $("tries").hidden = !tries.length
   if (review() && wasPlaying) toggle()
 }
 
@@ -435,9 +450,12 @@ paper.addEventListener("pointerdown", event => {
   let done = 0
   paper.setPointerCapture(event.pointerId)
   paper.onpointermove = ({clientY}) => {
-    const steps = Math.round((from - clientY) / unit)
-    if (steps === done) return
-    if (move(steps, source, key, name, history.at(-1) !== source)) done = steps
+    const wanted = Math.round((from - clientY) / unit)
+    const back = Math.sign(done - wanted)
+    for (let steps = wanted; steps !== done; steps += back) {
+      if (move(steps, source, key, name, history.at(-1) !== source)) done = steps
+      if (steps === done) return
+    }
   }
   paper.onpointerup = paper.onpointercancel = () => { paper.onpointermove = null }
 })
@@ -477,7 +495,7 @@ addEventListener("keydown", event => {
 
 $("undo").onclick = () => {
   chosen = null
-  burst = 0
+  burst = -Infinity
   take(history.pop(), false)
 }
 $("reset").onclick = () => {
