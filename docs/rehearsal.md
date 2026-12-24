@@ -1,8 +1,8 @@
-# The local rehearsal editor
+# The rehearsal editor
 
-Run `mise run rehearse` and open the local address it prints. Leave that terminal running while you edit. Press Ctrl+C there to stop. To start on a file of your own, use `mise run rehearse -- examples/staff/sunroom.staff`. The top **Edit** button hides or reveals the panel on small screens.
+Run `mise run pages` and open `build/rehearsal.html`. To start on a file of your own, use `build/soundloom page examples/staff/sunroom.staff sunroom.html`. The top **Edit** button hides or reveals the panel on small screens.
 
-Soundloom runs the score checker on your machine and plays the music with WebAssembly in the browser. The service listens only on 127.0.0.1. It serves the editor, its example scores and the one optional startup score. Browser edits send text to this local service. The host runs fixed Transfusion operations on temporary score copies. It has no endpoint for choosing a file or directory on your computer. Use the browser's Open and download controls for your own files.
+The page is a single file with the score checker, the engraver and the synthesizer in WebAssembly. It works offline, needs no server and sends nothing anywhere. Use the browser's Open and download controls for your own files.
 
 ## Hear and change a phrase
 
@@ -31,12 +31,12 @@ Use **Save text** for the editable score or an unfinished draft. Undo and redo r
 
 The **Voice** button realizes [four-part templates](voicing.md). Select Cloister template, choose Voice, then edit the resulting notes. Undo restores the template. The selected part menu switches the printed line and its solo. MIDI exports the entire checked staff. Player downloads a standalone [rehearsal page](notation.md) for the visible score, with all parts available. It opens with default practice settings. Use Save WAV to take your current mix, selected bars, click and speed.
 
-The editor accepts up to 1 MiB of source and uses the same notation and practice limits as the standalone player. Local processing has a 16-second limit per operation. Split large works into movements if needed. `mise run test-rehearse` exercises the editor on desktop and mobile layouts with an isolated headless Chromium profile.
+The editor uses the same notation and practice limits as the standalone player. Split large works into movements if needed. `mise run test-pages` exercises the editor in an isolated headless Chromium profile.
 
 ## Ties
 
-Choose **Late Light** and select a held note in the second bar. Use Find attack to change its pitch or Reattack to separate the two written notes. A Tied split divides a note rhythmically while keeping the envelope open. On the command line the corresponding `adjust` actions are `tie`, `detach` and `divide TICKS`. See [ties](releases/v0.26.0.md).
+Choose **Late Light** and select a held note in the second bar. Use Find attack to change its pitch or Reattack to separate the two written notes. A Tied split divides a note rhythmically while keeping the envelope open. See [ties](releases/v0.26.0.md).
 
 ## Find a key
 
-Open **Key & register** to compare declared and played ranges. A × marks a blocked key. Select it for the reason. Choose Fit each part to try independent octave placement. The [transposition guide](releases/v0.27.0.md) walks through High Wire. The report command is `keys INPUT.staff REPORT.csv [together | fit | up | down]`. Apply a choice with `rekey INPUT.staff OUTPUT.staff TONIC [together | fit | up | down]`.
+Open **Key & register** to compare declared and played ranges. A × marks a blocked key. Select it for the reason. Choose Fit each part to try independent octave placement. The [transposition guide](releases/v0.27.0.md) walks through High Wire. The report command is `keys INPUT.staff --policy fit`, with `together`, `fit`, `up` or `down`. Apply a choice with `rekey INPUT.staff OUTPUT.staff TONIC --policy fit`.

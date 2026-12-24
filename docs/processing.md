@@ -33,13 +33,13 @@ output 16 dither 147
 
 This aims for −18 dBFS combined RMS while keeping the sample peak at or below −1 dBFS before quantization. A loud transient can force a lower RMS. Use `normalize peak -1` for peak alone. The process measures the complete chain first, then renders a second pass with fresh state. Silence stays at unity gain. The RMS measurement averages squared values across channels and time. It does not use loudness weighting or silence gating.
 
-Output widths are 8, 16, 24 and 32 bits. Omit the output line to preserve the input format and precision. The optional dither seed ranges from 1 through 4294967295. Each file starts the same repeatable triangular sequence. Dither adds up to one quantization step of noise, including during silence. Final values round to the nearest sample and saturate at the representable endpoints. The report counts samples requiring saturation, which differs from `analyze` counting all rail hits.
+Output widths are 8, 16, 24 and 32 bits. Omit the output line to preserve the input format and precision. The optional dither seed ranges from 1 through 4294967295. Each file starts the same repeatable triangular sequence. Dither adds up to one quantization step of noise, including during silence. Final values round to the nearest sample and saturate at the representable endpoints. The report counts samples requiring saturation, which differs from `levels` counting all rail hits.
 
 ## Multiple recordings
 
 ```sh
-mise run run -- batch examples/clean.fx one.wav one-out.wav two.wav two-out.wav
-mise run run -- album examples/clean.fx one.wav track1.wav two.wav track2.wav
+build/soundloom master examples/clean.fx one.wav one-out.wav two.wav two-out.wav
+build/soundloom master examples/clean.fx one.wav track1.wav two.wav track2.wav --album
 ```
 
 Both commands accept 1 through 128 input and output pairs. Batch normalizes each file independently. Album uses a single normalization gain. Its RMS calculation weights tracks by duration after averaging the channel energies. Higher rates and additional channels carry no extra weight. Individual gate, filter and compressor histories always restart per file.

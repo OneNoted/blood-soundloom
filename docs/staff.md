@@ -19,7 +19,7 @@ part Bass mono A1 D3 sine 32@40
 | D2:60
 ```
 
-Save as `duet.staff`. Run `mise run run -- check duet.staff`, then `mise run run -- render duet.staff duet.wav`. The two parts enter together on the same timeline. The bass waits through the pickup. At the end, C sharp rises to D over a change of bass. The question mark acknowledges a note outside the declared natural minor key.
+Save as `duet.staff`. Run `build/soundloom check duet.staff`, then `build/soundloom render duet.staff duet.wav`. The two parts enter together on the same timeline. The bass waits through the pickup. At the end, C sharp rises to D over a change of bass. The question mark acknowledges a note outside the declared natural minor key.
 
 ## Declarations
 
@@ -38,17 +38,16 @@ Refer to patterns with `@name`, including semitone transposition as in `@turn^5`
 ## Diagnosing a part
 
 ```sh
-mise run run -- check examples/staff/unrehearsed.staff
+build/soundloom check examples/staff/unrehearsed.staff
 ```
 
 The example intentionally fails. In line 6, change `C#5:12` to `?C#5` to authorize the leading tone and fill a quarter note. In line 7, remove the extra B flat from the monophonic melody. Move the low B flat in line 11 up one octave. A checked file can still sound unbalanced. Listen to the result and check levels independently.
 
 ```sh
-mise run run -- check examples/staff/copper-steps.staff steps.loom
-mise run run -- origins examples/staff/copper-steps.staff map.csv
-mise run run -- render examples/staff/copper-steps.staff steps.wav
-mise run run -- analyze steps.wav
-mise run test-staff
+build/soundloom convert examples/staff/copper-steps.staff steps.loom
+build/soundloom origins examples/staff/copper-steps.staff
+build/soundloom render examples/staff/copper-steps.staff steps.wav
+build/soundloom levels steps.wav
 ```
 
 The optional output of check is a free score retaining patterns and sounds. It drops constraints and local permissions. Keep editing the staff for continued checking. The CSV lists one row per note in the order of the events command. Line, byte column and bar start at one. Tick is relative to that bar, while start and end are absolute ticks. An end tick is exclusive. Expanded notes point at the pattern reference.

@@ -16,10 +16,10 @@ mark Reply 1b
 This is [Overlap](../examples/overlap.mix). The two tracks alternate starts one beat apart. Each source lasts two beats. The last beat belongs to the east track alone. Render or inspect it from the project root.
 
 ```sh
-mise run run -- timeline examples/overlap.mix
-mise run run -- bounce examples/overlap.mix all.wav
-mise run run -- bounce examples/overlap.mix east.wav track east
-mise run run -- bounce examples/overlap.mix four.wav range 1b 5b
+build/soundloom info examples/overlap.mix
+build/soundloom render examples/overlap.mix all.wav
+build/soundloom render examples/overlap.mix east.wav --track east
+build/soundloom render examples/overlap.mix four.wav --from 1b --to 5b
 ```
 
 The CSV lists each clip with its exclusive end frame, source trim positions, gain and fade lengths. The last row gives the entire duration. Bounce reports the largest summed sample before limiting and counts samples outside the 16-bit range. Lower master or track levels if the count is nonzero. Use a fresh destination every time.

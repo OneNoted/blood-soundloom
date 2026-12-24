@@ -1,10 +1,10 @@
 # Lantern Waltz
 
-Start with the finished recording if you have the rehearsal kit. Open `play.html` in a browser to hear the full score or solo a part. It works offline. Open the numbered PDFs for the players or the unnumbered PDF for the full score. The MIDI and MusicXML versions let you bring the same notes to other instruments or notation software. The WAV keeps the sound of the four original patches.
+Start with the finished recording if you have the rehearsal kit. Open `play.html` in a browser to hear the full score or solo a part. It works offline. Open the pages in `parts` for the players or `lantern-waltz.html` for the full score, and print them. The MIDI and MusicXML versions let you bring the same notes to other instruments or notation software. The WAV keeps the sound of the four original patches.
 
 ## Hear the draft
 
-From the Soundloom project directory, run `mise run rehearse` and open the local address it prints. Choose **Workshop · Lantern Waltz** in the editor. If the editor is hidden, press **Edit**. Leave **All parts** selected.
+From the Soundloom project directory, run `mise run pages` and open `build/rehearsal.html`. Choose **Workshop · Lantern Waltz** in the editor. If the editor is hidden, press **Edit**. Leave **All parts** selected.
 
 This is a 24-bar waltz in E-flat major. Bass takes beat one. Keys answers on the other two beats, usually with a longer first stroke. The bell sound in Glass carries fragments from Air into the next bar. The middle eight ease back from 116 to 110 bpm. The return is quicker and the final two bars slow in steps.
 
@@ -18,15 +18,15 @@ Try changes as often as you like. **Try** plays a temporary version with the cur
 
 ## Repeat from the command line
 
-Run these commands from the repository after installing the pinned tools. Use fresh output filenames.
+Run these commands from the repository after `mise run build`. Use fresh output filenames.
 
 ```sh
 mkdir -p build
-mise run run -- suggest examples/staff/lantern-draft.staff build/opening.csv 1
-mise run run -- resolve examples/staff/lantern-draft.staff build/opening.staff 1 2
-mise run run -- resolve build/opening.staff build/cadence.staff 1 1
-mise run run -- resolve build/cadence.staff build/ending.staff 1 1
-mise run run -- check build/ending.staff
+build/soundloom suggest examples/staff/lantern-draft.staff 1
+build/soundloom resolve examples/staff/lantern-draft.staff build/opening.staff 1 2
+build/soundloom resolve build/opening.staff build/cadence.staff 1 1
+build/soundloom resolve build/cadence.staff build/ending.staff 1 1
+build/soundloom check build/ending.staff
 cmp build/ending.staff examples/staff/lantern-waltz.staff
 ```
 
@@ -40,4 +40,4 @@ The search considers one literal pitch at a time near the problem. It stays in t
 
 Search is limited to 32 outstanding issues, 32 rules, 2,048 notes and 16 candidate notes near the selected issue. Structural problems such as incomplete bars still need fixing before listening.
 
-Run `mise run lantern` to build the complete kit in `build/lantern-waltz.zip`. For another checked composition use `mise run kit -- examples/staff/glass-house.staff`. The output is a ZIP in `build/` named after the score. Rebuilding replaces that ZIP. Printing requires Chromium on your path or a `CHROMIUM` executable setting.
+Run `build/soundloom kit examples/staff/lantern-waltz.staff lantern-waltz.zip` to pack the finished score for a rehearsal: an offline player, the recording, MIDI, MusicXML and sheet music for everybody. Any other checked staff works the same way.

@@ -58,9 +58,9 @@ Silence covers the full duration in every mode. Checks use note events regardles
 ## Take a chart to rehearsal
 
 ```sh
-mise run run -- chart examples/staff/sunroom.staff changes.csv
-mise run run -- midi examples/staff/sunroom.staff sunroom.mid
-mise run run -- render examples/staff/sunroom.staff sunroom.wav
+build/soundloom chart examples/staff/sunroom.staff
+build/soundloom convert examples/staff/sunroom.staff sunroom.mid
+build/soundloom render examples/staff/sunroom.staff sunroom.wav
 ```
 
 Chart CSV includes the original symbol, bass and tones using sharp names, written location, absolute ticks and exact sample frame positions. Endpoints are exclusive. The MIDI conductor carries chord symbols as markers alongside tempo events, with the written time signature at tick zero. The pickup occupies the beginning of the file. The track names come from the staff parts. Export MIDI directly from the staff to retain this metadata. Compiling to an ordinary score removes the chart and checking rules.
