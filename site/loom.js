@@ -81,9 +81,10 @@ function adopt(node) {
 function field(parent, line, kind, label) {
   const node = make(parent, "label", "field " + kind)
   node.dataset.line = line
-  make(node, "span", "words").ariaHidden = "true"
+  make(node, "span", "words").setAttribute("aria-hidden", "true")
   const input = make(node, "input")
-  Object.assign(input, {type: "text", spellcheck: false, autocomplete: "off", autocapitalize: "off", ariaLabel: label})
+  Object.assign(input, {type: "text", spellcheck: false, autocomplete: "off", autocapitalize: "off"})
+  input.setAttribute("aria-label", label)
   return adopt(node)
 }
 
