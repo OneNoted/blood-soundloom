@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@NAME@</title>
+<style>
+@SHEET@
+@STYLE@
+</style>
+</head>
+<body data-mode="@MODE@" data-part="@PART@">
+<nav id="transport">
+<strong class="brand"><svg viewBox="0 0 40 36" aria-hidden="true"><path d="M3 14v8m7-16v24m7-28v32m7-26v20m7-15v10m6-7v4"/></svg>Soundloom</strong>
+<div class="group">
+<button id="back" title="Start of range (Home)" aria-label="Start of range">Ⅰ◀</button>
+<button id="play" class="primary">▶ Play</button>
+<button id="loop" aria-pressed="false">↻ Loop</button>
+</div>
+<output id="clock">00:00.0</output>
+<div class="group">
+<label>Bars <select id="first"></select></label>
+<label>to <select id="last"></select></label>
+<button id="whole">All</button>
+</div>
+<div class="group right">
+<button id="wav">Save WAV</button>
+<button id="print">Print</button>
+<button id="editToggle" aria-pressed="true">Edit</button>
+</div>
+</nav>
+<aside id="controls">
+<section>
+<h2>Practice</h2>
+<label>Speed <output id="percent">100%</output>
+<input id="speed" type="range" min="40" max="160" step="5" value="100"></label>
+<label>Click <output id="volume">Off</output>
+<input id="click" type="range" min="0" max="100" step="5" value="0"></label>
+<label class="toggle">Count-in <select id="count"><option value="0">Off</option><option value="1">1 bar</option><option value="2">2 bars</option></select></label>
+<label class="toggle"><input id="follow" type="checkbox" checked>Follow the music</label>
+</section>
+<section>
+<h2>Parts <button id="reset">Reset</button></h2>
+<div id="parts"></div>
+</section>
+<section class="info">
+<output id="levels">Ready</output>
+<p id="message" role="status">Click a note to hear it. Click a measure to start there. Shift-click to set the end.</p>
+</section>
+</aside>
+<aside id="editor">
+<section>
+<h2>Score editor <button id="blank">New</button></h2>
+<div class="inline">
+<select id="library" aria-label="Example score"></select>
+<label class="upload">Open<input id="open" type="file" accept=".staff,.choir,.txt,.musicxml,.xml" hidden></label>
+</div>
+<div class="inline">
+<button id="save">Save text</button>
+<button id="playerFile">Player</button>
+<button id="midi">MIDI</button>
+<button id="musicxml" title="Export the visible score for engraving">MusicXML</button>
+</div>
+</section>
+<section id="keyPanel">
+<details id="keyOptions">
+<summary>Key &amp; register</summary>
+<div class="inline">
+<select id="keyPolicy" aria-label="How to transpose">
+<option value="together">Together</option>
+<option value="fit">Fit each part</option>
+<option value="up">All up</option>
+<option value="down">All down</option>
+</select>
+<select id="targetKey" aria-label="New key"></select>
+<button id="applyKey">Apply</button>
+</div>
+<output id="keyStatus"></output>
+<table id="ranges">
+<thead><tr><th>Part</th><th>Now</th><th>Shift</th><th>After</th></tr></thead>
+<tbody id="keyRows"></tbody>
+</table>
+<div class="inline">
+<select id="octavePart" aria-label="Change register for"></select>
+<button data-octave="-1">− Octave</button>
+<button data-octave="1">+ Octave</button>
+</div>
+</details>
+</section>
+<section>
+<h2>Selection <output id="where">Click a note</output></h2>
+<div id="selection" hidden>
+<div class="inline">
+<input id="pitch" type="text" maxlength="5" aria-label="Written pitch" placeholder="C4">
+<button data-edit="pitch" data-field="pitch">Set</button>
+<button data-edit="add" data-field="pitch">Add</button>
+<button data-edit="remove">Remove</button>
+</div>
+<div class="inline">
+<button data-edit="shift" data-value="-12">−12</button>
+<button data-edit="shift" data-value="-1">−1</button>
+<button data-edit="shift" data-value="1">+1</button>
+<button data-edit="shift" data-value="12">+12</button>
+<button data-edit="borrow" title="Toggle permission for this pitch">?</button>
+</div>
+<div class="inline">
+<label>Ticks <input id="duration" type="number" min="1" max="960"></label>
+<button data-edit="duration" data-field="duration">Set</button>
+</div>
+<div class="inline">
+<button data-edit="split" data-field="duration" title="Reattack after this many ticks">Split here</button>
+<button data-edit="divide" data-field="duration" title="Split after this many ticks and keep the note sounding">Tied split</button>
+<button data-edit="tie" title="Use the previous attack and its velocity">Tie to previous</button>
+<button data-edit="detach" title="Start a fresh attack here">Reattack</button>
+<button id="locateAttack">Find attack</button>
+</div>
+<div class="inline">
+<label>Velocity <input id="velocity" type="number" min="1" max="100"></label>
+<button data-edit="velocity" data-field="velocity">Set</button>
+<button data-edit="rest">Rest</button>
+</div>
+</div>
+<button id="unfold" data-edit="unfold" hidden>Expand this pattern call</button>
+<p id="selectionHint">Select a note or written rest on the page to change it here.</p>
+</section>
+<section class="source-panel">
+<h2>Source <span class="group"><button id="undo">Undo</button><button id="redo">Redo</button></span></h2>
+<div class="codebox">
+<pre id="numbers" aria-hidden="true"></pre>
+<textarea id="source" wrap="off" spellcheck="false" autocorrect="off" autocapitalize="off" aria-label="Score source"></textarea>
+</div>
+<div class="inline">
+<button id="check">Check</button>
+<button id="voice" title="Realize a four-part template">Voice</button>
+<select id="visible" aria-label="Printed part"><option value="">All parts</option></select>
+</div>
+<output id="diagnosis" role="status">Reading score…</output>
+<div id="problems"></div>
+</section>
+</aside>
+<article id="paper"></article>
+@EXAMPLES@
+<script type="application/octet-stream" id="engine">@ENGINE@</script>
+<script type="application/octet-stream" id="project">@FILE@</script>
+<script type="module">
+@SCRIPTS@
+</script>
+</body>
+</html>

@@ -5,8 +5,8 @@ fn run(move command: Command) needs { std.sys.Fs, std.sys.Stdio } fails { soundl
         .Info { file } => print(describe(file)?)?,
         .Render { source, target, track, from, to, peak } => render(source, target, Selection { track, from, to, peak })?,
         .Convert { input, target, part } => convert(input, target, part)?,
-        .Page { .. } => fail .Refused("not yet"),
-        .Kit { .. } => fail .Refused("not yet"),
+        .Page { source, target, part, player } => write_page(source, target, part, player)?,
+        .Kit { score, target } => write_kit(score, target)?,
         .Check { score } => print("${read_checked(score)?.summary()}\n")?,
         .Suggest { score, issue } => {
             let text = read_staff(score)?

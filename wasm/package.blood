@@ -1,0 +1,7 @@
+Package {
+    name: "soundloom.wasm"
+    version: "0.29.0"
+    caps: []
+    deps: [Dep { name: "soundloom", caps: [] }]
+    ffi: Ffi { symbols: ["soundloom_*"] }
+}

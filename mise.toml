@@ -1,81 +1,40 @@
-[tools]
-python = "3.14.7"
-rust = "1.96.1"
-
-[tools."cargo:AfkaraLP/transfusion"]
-version = "rev:543fb88ec255ab785ac9098b5693c81f5394a580"
-locked = true
-install_env = { TRANSFUSION_RUNTIME = "0", CARGO_BUILD_JOBS = "2", CARGO_NET_GIT_FETCH_WITH_CLI = "true" }
-
 [tasks.check]
-run = "transfusion check"
+description = "Type-check every package"
+run = "blood check"
+
+[tasks.lint]
+description = "Lint every package"
+run = "blood lint engine cli wasm"
 
 [tasks.test]
-depends = ["check"]
-run = "transfusion test"
+description = "Run every test"
+run = "blood test"
 
-[tasks.run]
-run = "transfusion run --"
-
-[tasks.oracle]
-run = ["python3 tools/verify.py", "python3 tools/verify_exchange.py", "python3 tools/verify_set.py"]
+[tasks.build]
+description = "Build the program as build/soundloom"
+run = ["mkdir -p build", "blood build -o build/soundloom"]
 
 [tasks.wasm]
-run = "mkdir -p build && transfusion build soundloom.main --target wasm32-unknown-unknown -o build/studio.wasm"
+wait_for = ["build"]
+description = "Build the library for browsers as build/soundloom.wasm"
+run = ["mkdir -p build", "blood build soundloom.wasm --target wasm32-unknown-unknown --emit cdylib --opt z -o build/soundloom.wasm"]
 
-[tasks.studio]
+[tasks.pack]
+description = "Copy the pages and the library into the program, after a change in web/, wasm/ or engine/"
 depends = ["wasm"]
-run = "python3 tools/build_studio.py"
+run = ["web/pack.sh build/soundloom.wasm > build/pages.blood", "mv build/pages.blood cli/pages.blood"]
 
-[tasks."test-studio"]
-depends = ["studio"]
-run = "python3 tools/verify_studio.py"
+[tasks.pages]
+description = "Write the studio, the arranger and the rehearsal page to build/"
+depends = ["build"]
+run = [
+    "build/soundloom page examples/low-tide.slt build/studio.html --replace",
+    "build/soundloom page examples/night-ferry/night-ferry.mix build/arranger.html --replace",
+    "build/soundloom page examples/staff/lantern-draft.staff build/rehearsal.html --replace",
+    "build/soundloom page examples/staff/glass-house.staff build/player.html --player --replace",
+]
 
-[tasks."test-audio"]
-run = "python3 tools/verify_audio.py"
-
-[tasks."test-mix"]
-run = "python3 tools/verify_mix.py"
-
-[tasks.arranger]
-depends = ["wasm"]
-run = "python3 tools/build_arranger.py"
-
-[tasks."test-arranger"]
-depends = ["wasm"]
-run = "python3 tools/verify_arranger.py"
-
-[tasks."test-staff"]
-run = ["python3 tools/verify_staff.py", "python3 tools/verify_motion.py", "python3 tools/verify_harmony.py", "python3 tools/verify_voicing.py", "python3 tools/verify_keys.py"]
-
-[tasks."test-sheet"]
-run = "python3 tools/verify_sheet.py"
-
-[tasks.player]
-depends = ["wasm"]
-run = "python3 tools/build_player.py"
-
-[tasks."test-player"]
-depends = ["wasm"]
-run = "python3 tools/verify_player.py"
-
-[tasks.rehearse]
-depends = ["wasm"]
-run = "python3 tools/rehearse.py"
-
-[tasks."test-rehearse"]
-depends = ["wasm"]
-run = "python3 tools/verify_editor.py"
-
-[tasks."test-musicxml"]
-run = "python3 tools/verify_musicxml.py"
-
-[tasks."test-workshop"]
-run = "python3 tools/verify_workshop.py"
-
-[tasks.kit]
-depends = ["wasm"]
-run = "python3 tools/build_kit.py"
-
-[tasks.lantern]
-depends = ["kit"]
+[tasks.test-pages]
+description = "Use the pages in headless Chromium and compare them with the program (needs Bun, and CHROMIUM if it is not called chromium)"
+depends = ["build"]
+run = "bun tests/pages/run.js"

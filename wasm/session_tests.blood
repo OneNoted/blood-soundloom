@@ -1,0 +1,89 @@
+namespace soundloom.wasm
+
+const DUET: str = "tempo 120\\nkey C major\\nmeter 2/4\\nrule parallels Air Bass\\npart Air mono C4 C6 sine 30\\n| G4 A4\\npart Bass mono C2 C4 sine 30@20\\n| C3 D3\\n"
+
+fn told(mut session: Session, page: str, request: str, file: [u8]) -> str {
+    let fine = session.ask(std.bytes.of_str("{\"$page\":$request}"), file)
+    if fine { session.reply.facts.clone() } else { "refused ${session.reply.facts}" }
+}
+
+test "the studio edits, undoes and gives up nothing when it refuses" {
+    let session = Session.new()
+    let demo = told(mut session, "studio", "{\"ask\":\"look\"}", [])
+    assert demo.contains("\"undo\":false") && demo.contains("{\"voice\":\"drums\",\"gain\":29")
+    let edit = "{\"ask\":\"edit\",\"edit\":{\"SetStep\":{\"cell\":{\"pattern\":0,\"lane\":3,\"step\":1},\"step\":{\"key\":60,\"velocity\":70,\"gate\":100,\"play\":{\"Hold\":{\"steps\":2}}}}}}"
+    assert told(mut session, "studio", edit, []).contains("{\"key\":60,\"velocity\":70,\"gate\":100,\"hits\":1,\"hold\":2,\"sounding\":2}")
+    let refused = told(mut session, "studio", edit.replace("\"key\":60", "\"key\":60,\"velocity\":170").replace("\"velocity\":70,", ""), [])
+    assert refused == "refused {\"message\":\"Outside the available range\",\"line\":null}"
+    assert told(mut session, "studio", "{\"ask\":\"undo\"}", []).replace("\"redo\":true", "\"redo\":false") == demo
+    assert told(mut session, "studio", "{\"ask\":\"redo\"}", []).contains("\"velocity\":70")
+}
+
+test "a tracker text with a mistake points at the line" {
+    let session = Session.new()
+    let _ = told(mut session, "studio", "{\"ask\":\"read\"}", [])
+    let text = session.reply.file.to_str()?
+    assert text.starts_with("SL1 116")
+    let bad = std.json.encode(text.replace(">ABCD", ">ABXD"))
+    assert told(mut session, "studio", "{\"ask\":\"write\",\"text\":$bad}", []).ends_with("\"line\":2}")
+    assert told(mut session, "studio", "{\"ask\":\"write\",\"text\":${std.json.encode(text)}}", []).contains("\"undo\":true")
+}
+
+test "the studio hears a sample before it is applied" {
+    let session = Session.new()
+    let _ = told(mut session, "studio", "{\"ask\":\"play\",\"pattern\":0}", [])
+    let recording = wav.header(wav.Format.studio(24000, .Mono), 4800, wav.Marks {})?
+    for i in 0..4800 { recording.push_u16_le(((i % 100) * 200).to_u16()) }
+    assert told(mut session, "studio", "{\"ask\":\"load_sample\",\"lane\":3}", recording).contains("\"frames\":4800")
+    assert told(mut session, "studio", "{\"ask\":\"drag_sample\",\"edge\":\"End\",\"frame\":2400,\"snap\":false}", []).contains("\"end\":2400")
+    assert told(mut session, "studio", "{\"ask\":\"play_sample\",\"lane\":3}", []) == "{}" && session.reply.file.len() == 4800
+    assert told(mut session, "studio", "{\"ask\":\"look\"}", []).contains("\"sampled\":true") == false
+    assert told(mut session, "studio", "{\"ask\":\"use_sample\",\"lane\":3}", []).contains("\"sampled\":true")
+    assert told(mut session, "studio", "{\"ask\":\"load_sample\",\"lane\":3}", recording.slice(0, 20)).starts_with("refused")
+}
+
+test "a review draws a draft and offers a repair, and the repaired score plays" {
+    let session = Session.new()
+    let source = "\"source\":\"$DUET\""
+    let draft = told(mut session, "rehearsal", "{\"ask\":\"review\",$source,\"title\":\"Duet\",\"part\":null}", [])
+    assert draft.contains("\"parts\":[\"Air\",\"Bass\"]") && draft.contains("\"total\":1") && draft.contains("\"bars\":{\"first\":1,\"last\":1}")
+    assert told(mut session, "rehearsal", "{\"ask\":\"suggest\",$source,\"issue\":1}", []).starts_with("[{\"part\":\"Bass\"")
+    let settings = "\"settings\":{\"speed\":100,\"click\":0,\"levels\":[100,100]},\"start\":0,\"end\":16000"
+    let tried = told(mut session, "rehearsal", "{\"ask\":\"try\",$source,\"issue\":1,\"choice\":1,$settings}", [])
+    let sound = session.reply.file.clone()
+    assert tried.contains("\"start\":44") && sound.len() == 44 + 16000 * 4
+    let fixed = told(mut session, "rehearsal", "{\"ask\":\"resolve\",$source,\"issue\":1,\"choice\":1}", [])
+    let next = fixed.replace("{", "").replace("}", "")
+    assert told(mut session, "rehearsal", "{\"ask\":\"review\",$next,\"title\":\"Duet\",\"part\":null}", []).contains("\"total\":0")
+    let _ = told(mut session, "rehearsal", "{\"ask\":\"play\",$settings}", [])
+    assert session.reply.file == sound
+    assert told(mut session, "rehearsal", "{\"ask\":\"play\",${settings.replace("[100,100]", "[100]")}}", []).starts_with("refused")
+}
+
+test "bars that do not add up leave no score but every finding" {
+    let session = Session.new()
+    let broken = told(mut session, "rehearsal", "{\"ask\":\"review\",\"source\":\"${DUET.replace("G4 A4", "G4 A4 B4")}\",\"title\":\"Duet\",\"part\":null}", [])
+    assert broken.starts_with("{\"body\":null") && broken.contains("expected 48 ticks, found 72")
+    assert told(mut session, "rehearsal", "{\"ask\":\"midi\"}", []).contains("check a score first")
+}
+
+test "the arranger keeps its session when an edit is refused" {
+    let session = Session.new()
+    assert told(mut session, "arranger", "{\"ask\":\"save\"}", []).contains("open a session first")
+    let sketch = mix.Sketch.parse("clock 120 4\nsource one a.loom\ntrack lead 100 50\nplay lead one 0\nmark Start 0\n")?
+    let timeline = sketch.resolve([24000])?
+    let bytes = mix.Session { timeline, pool: Vec.filled(48000, 1000i16) }.to_bytes()?
+    assert told(mut session, "arranger", "{\"ask\":\"open\"}", bytes).contains("\"clips\":[{\"track\":0,\"source\":0,\"at\":0,\"start\":0,\"end\":24000")
+    assert told(mut session, "arranger", "{\"ask\":\"edit\",\"edit\":{\"Remove\":{\"clip\":0}}}", []) == "refused {\"message\":\"Keep at least one clip.\",\"line\":null}"
+    assert told(mut session, "arranger", "{\"ask\":\"edit\",\"edit\":{\"SetMaster\":{\"level\":50}}}", []).contains("\"master\":50")
+    assert told(mut session, "arranger", "{\"ask\":\"play\",\"track\":null,\"start\":0,\"end\":100}", []).contains("{\"peak\":500,\"clipped\":0,\"start\":")
+    assert told(mut session, "arranger", "{\"ask\":\"undo\"}", []).contains("\"master\":100")
+    let _ = told(mut session, "arranger", "{\"ask\":\"save\"}", [])
+    assert session.reply.file == bytes
+}
+
+test "a request that is not one of ours is refused with its place" {
+    let session = Session.new()
+    assert told(mut session, "studio", "{\"ask\":\"dance\"}", []).starts_with("refused {\"message\":\"the request cannot be read at byte")
+    assert told(mut session, "kitchen", "{}", []).starts_with("refused")
+}

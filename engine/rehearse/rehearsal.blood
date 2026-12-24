@@ -6,6 +6,7 @@ const LOUDEST_PART: u64 = 200
 const LONGEST_SECONDS: u64 = 1800
 const LONGEST_COUNT_IN: u64 = 60
 const CENTRE: i64 = 50
+const AUDITION_PERCENT: i64 = 27
 
 @derive(Copy, Eq)
 struct Pulse {
@@ -145,5 +146,5 @@ pub fn Rehearsal.audition(rehearsal: Rehearsal, part: u64, key: pitch.Key) -> Ve
     let track = song.tracks.get_view(part) ?? fail .Unknown { what: "part", name: "$part" }
     let length = song.rate * 42 / 100
     let tone = track.voice.tone(key, synth.Envelope {}, length, song.rate)
-    [tone.sample(age) / 1000 for age in 0..length]
+    [tone.sample(age) * AUDITION_PERCENT / 100_000 for age in 0..length]
 }

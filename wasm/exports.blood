@@ -1,0 +1,24 @@
+namespace soundloom.wasm
+
+@export("soundloom_open")
+pub fn open() -> u64 { std.hot.box_new(Session.new()) }
+
+@export("soundloom_ask")
+pub fn ask(handle: u64, request: [u8], file: [u8]) -> u32 {
+    let session = std.hot.try_box_take<Session>(handle) ?? return 0
+    let fine = session.ask(request, file)
+    std.hot.box_put(handle, session)
+    if fine { 1 } else { 0 }
+}
+
+@export("soundloom_read")
+pub fn read(handle: u64, file: u32, mut out: [u8]) -> u32 {
+    let session = std.hot.try_box_take<Session>(handle) ?? return 0
+    let part = if file == 0 { std.bytes.of_str(session.reply.facts) } else { session.reply.file.clone() }
+    std.hot.box_put(handle, session)
+    if out.len() >= part.len() { let _ = out.copy_bytes(part) }
+    part.len().to_u32()
+}
+
+@export("soundloom_close")
+pub fn close(handle: u64) -> u32 { if std.hot.try_box_drop<Session>(handle) { 1 } else { 0 } }

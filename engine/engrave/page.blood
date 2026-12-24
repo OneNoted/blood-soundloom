@@ -1,6 +1,6 @@
 namespace engrave
 
-const STYLE: str = "<style>body{margin:0;background:#e9e9e5;color:#18202a;font:15px system-ui}main{background:white;max-width:1180px;padding:4vw;margin:auto}header{border-top:3px solid;padding:18px 0 24px;break-after:avoid}h1{font:normal 44px Georgia,serif;text-transform:capitalize;margin:0 0 10px}.system{width:100%;display:block;fill:currentColor;break-inside:avoid;page-break-inside:avoid}.rule,.stem,.ledger,.terminal{fill:none;stroke:currentColor}.rule{stroke-width:.7}.stem,.ledger{stroke-width:1.55}.terminal{stroke-width:3}.chord{font:bold 16px system-ui}.signature{font:bold 22px Georgia,serif;text-anchor:middle}.number,.tempo,.octave{font:600 12px system-ui}.number{fill:#637082}.ticks{font:bold 11px monospace;stroke:white;stroke-width:3px;paint-order:stroke}footer{font-size:12px;border-top:1px solid #ccc;padding-top:12px}@page{margin:12mm}@media print{body{background:white;color:black}main{padding:0}h1{font-size:25px}header{font-size:12px;padding:10px 0}.system{max-height:92vh}}</style>"
+pub const STYLE: str = "body{margin:0;background:#e9e9e5;color:#18202a;font:15px system-ui}main{background:white;max-width:1180px;padding:4vw;margin:auto}header{border-top:3px solid;padding:18px 0 24px;break-after:avoid}h1{font:normal 44px Georgia,serif;text-transform:capitalize;margin:0 0 10px}.system{width:100%;display:block;fill:currentColor;break-inside:avoid;page-break-inside:avoid}.rule,.stem,.ledger,.terminal{fill:none;stroke:currentColor}.rule{stroke-width:.7}.stem,.ledger{stroke-width:1.55}.terminal{stroke-width:3}.chord{font:bold 16px system-ui}.signature{font:bold 22px Georgia,serif;text-anchor:middle}.number,.tempo,.octave{font:600 12px system-ui}.number{fill:#637082}.ticks{font:bold 11px monospace;stroke:white;stroke-width:3px;paint-order:stroke}footer{font-size:12px;border-top:1px solid #ccc;padding-top:12px}@page{margin:12mm}@media print{body{background:white;color:black}main{padding:0}h1{font-size:25px}header{font-size:12px;padding:10px 0}.system{max-height:92vh}}"
 const NOTE: str = "Accidentals are written at the notes. Diamond notes and numbered rests use exact tick lengths. One quarter note lasts 24 ticks."
 
 pub fn escaped(text: str) -> str { text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") }
@@ -32,7 +32,7 @@ pub fn score_body(checked: staff.Checked, title: str, only: Option<str>, unresol
 
 pub fn page(title: str, body: str) -> str {
     let head = "<meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>${escaped(title)}</title>"
-    "<!doctype html><html lang='en'><head>$head$STYLE</head><body>$body</body></html>"
+    "<!doctype html><html lang='en'><head>$head<style>$STYLE</style></head><body>$body</body></html>"
 }
 
 pub fn sheet(checked: staff.Checked, title: str, only: Option<str>) -> str fails { soundloom.Error } {

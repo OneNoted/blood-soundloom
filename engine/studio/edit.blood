@@ -23,7 +23,7 @@ pub enum Edit {
     Transpose { pattern: u64, lane: u64, semitones: i64 }
     Rotate { pattern: u64, lane: u64, steps: u64 }
     Fill { pattern: u64, lane: u64, count: u64, from: u64, ladder: Ladder }
-    Paste { from: u64, to: u64 }
+    Paste { pattern: u64, steps: Vec<Step> }
     InsertBar { at: u64, pattern: u64 }
     RemoveBar { at: u64 }
     Record { pattern: u64, lane: u64, rate: u64, press: u64, release: u64, key: pitch.Key, velocity: u64 }
@@ -51,8 +51,7 @@ pub fn Project.apply(mut project: Project, edit: Edit) fails { soundloom.Error }
             project.lanes[lane].envelope = envelope
         },
         .SetStep { cell, step } => {
-            check(cell.is_valid() && step.velocity >= 1 && step.velocity <= 100 && step.gate >= 1 && step.gate <= 100)?
-            check(step.play.is_valid() && project.plays(cell.lane, step.key))?
+            check(cell.is_valid() && project.takes(cell.lane, step))?
             project.steps[cell.index()] = step
         },
         .Draw { cell, steps, key } => project.draw(cell, steps, key)?,
@@ -72,11 +71,10 @@ pub fn Project.apply(mut project: Project, edit: Edit) fails { soundloom.Error }
             for i in 0..STEPS { project.steps[start + (i + steps) % STEPS] = row[i] }
         },
         .Fill { pattern, lane, count, from, ladder } => project.fill(pattern, lane, count, from, ladder)?,
-        .Paste { from, to } => {
-            check(from < PATTERNS && to < PATTERNS)?
-            let size = LANES * STEPS
-            let source = project.steps.slice(from * size, (from + 1) * size)
-            for i in 0..size { project.steps[to * size + i] = source[i] }
+        .Paste { pattern, steps } => {
+            check(pattern < PATTERNS && steps.len() == LANES * STEPS)?
+            for i in 0..steps.len() { check(project.takes(i / STEPS, steps[i]))? }
+            for i in 0..steps.len() { project.steps[pattern * steps.len() + i] = steps[i] }
         },
         .InsertBar { at, pattern } => {
             check(pattern < PATTERNS && at <= project.playlist.len() && project.playlist.len() < MOST_BARS)?
@@ -100,6 +98,11 @@ pub fn Project.apply(mut project: Project, edit: Edit) fails { soundloom.Error }
 fn Project.plays(project: Project, lane: u64, key: Option<pitch.Key>) -> bool {
     let .Some(tone) = key else { return true }
     project.lanes[lane].voice.plays(tone)
+}
+
+fn Project.takes(project: Project, lane: u64, step: Step) -> bool {
+    let loud = step.velocity >= 1 && step.velocity <= 100 && step.gate >= 1 && step.gate <= 100
+    loud && step.play.is_valid() && project.plays(lane, step.key)
 }
 
 fn Project.replace_keys(mut project: Project, lane: u64, key: pitch.Key) {

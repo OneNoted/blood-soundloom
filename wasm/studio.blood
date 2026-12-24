@@ -1,0 +1,224 @@
+namespace soundloom.wasm
+
+const AUDITION: u64 = studio.RATE / 2
+const LONGEST_PREVIEW: u64 = 5 * studio.RATE
+
+@derive(std.Json)
+@std.Json(tag: "ask", rename_all: "snake_case")
+pub enum StudioRequest {
+    Look
+    New { demo: bool }
+    Open
+    Edit { edit: studio.Edit }
+    Undo
+    Redo
+    Read
+    Write { text: str }
+    Play { pattern: Option<u64> }
+    Audition { lane: u64, key: pitch.Key }
+    Save
+    Midi { pattern: Option<u64> }
+    PickSample { lane: u64 }
+    LoadSample { lane: u64 }
+    TrimSample { root: pitch.Key, trim: studio.Trim }
+    DragSample { edge: studio.Edge, frame: u64, snap: bool }
+    DrawSample { start: u64, end: u64, columns: u64 }
+    PlaySample { lane: u64 }
+    FollowSample { age: u64 }
+    BakeSample
+    UseSample { lane: u64 }
+    DropSample { lane: u64 }
+}
+
+pub struct Studio {
+    priv project: studio.Project
+    priv history: History<studio.Project>
+    priv sample: Option<studio.Sample> = .None
+}
+
+@derive(std.Json)
+struct LaneView {
+    voice: synth.Voice
+    gain: u64
+    pan: u64
+    root: pitch.Key
+    muted: bool
+    envelope: synth.Envelope
+    sampled: bool
+}
+
+@derive(Copy, std.Json)
+struct StepView {
+    key: Option<pitch.Key>
+    velocity: u64
+    gate: u64
+    hits: u64
+    hold: u64
+    sounding: u64
+}
+
+@derive(std.Json)
+struct ProjectView {
+    mix: studio.Mix
+    playlist: Vec<u64>
+    lanes: Vec<LaneView>
+    steps: Vec<StepView>
+    undo: bool
+    redo: bool
+    note: str
+}
+
+@derive(std.Json)
+struct Rendering {
+    frames: u64
+    steps: Vec<u64>
+}
+
+@derive(std.Json)
+struct SampleView {
+    root: pitch.Key
+    trim: studio.Trim
+    frames: u64
+}
+
+pub fn Studio.new() -> Studio { Studio { project: studio.Project.demo(), history: History.new() } }
+
+pub fn Studio.answer(mut page: Studio, request: StudioRequest, file: [u8]) -> Answer fails { soundloom.Error } {
+    match request {
+        .Look => page.look(""),
+        .New { demo } => {
+            page.replace(if demo { studio.Project.demo() } else { studio.Project.blank() })
+            page.look("")
+        },
+        .Open => page.open(file)?,
+        .Edit { edit } => {
+            let changed = page.project.clone()
+            changed.apply(edit)?
+            page.replace(changed)
+            page.look("")
+        },
+        .Undo => {
+            page.project = page.history.undo(page.project.clone())
+            page.look("")
+        },
+        .Redo => {
+            page.project = page.history.redo(page.project.clone())
+            page.look("")
+        },
+        .Read => Answer { file: std.bytes.of_str(page.project.tracker()) },
+        .Write { text } => {
+            let changed = studio.Project.parse(text)?
+            for i in 0..changed.lanes.len() { changed.lanes[i].sample = page.project.lanes[i].sample.clone() }
+            page.replace(changed)
+            page.look("")
+        },
+        .Play { pattern } => {
+            let span = studio.Span.parse(pattern)
+            let steps = page.project.bars(span).len() * studio.STEPS
+            Answer {
+                facts: std.json.encode(Rendering {
+                    frames: page.project.frames(span, studio.RATE),
+                    steps: [page.project.mix.frame(studio.RATE, step) for step in 0..steps],
+                }),
+                file: page.project.to_wav(span)?,
+            }
+        },
+        .Audition { lane, key } => Answer { file: pcm(page.project.lanes[lane].preview(key, AUDITION, studio.RATE)) },
+        .Save => Answer { file: page.project.to_bytes() },
+        .Midi { pattern } => Answer { file: page.project.to_midi(studio.Span.parse(pattern)) },
+        .PickSample { lane } => {
+            page.sample = page.project.lanes[lane].sample.clone()
+            page.show_sample()
+        },
+        .LoadSample { lane } => {
+            page.sample = .Some(studio.Sample.read(file, .None, page.project.lanes[lane].root)?)
+            page.show_sample()
+        },
+        .TrimSample { root, trim } => {
+            let sample = page.draft()?
+            sample.set_trim(trim)?
+            sample.root = root
+            page.sample = .Some(sample)
+            page.show_sample()
+        },
+        .DragSample { edge, frame, snap } => {
+            let sample = page.draft()?
+            sample.drag(edge, frame, snap)
+            page.sample = .Some(sample)
+            page.show_sample()
+        },
+        .DrawSample { start, end, columns } => Answer { facts: std.json.encode(page.draft()?.outline(start, end, columns)) },
+        .PlaySample { lane } => {
+            let sample = page.draft()?
+            let trim = sample.trim
+            let frames = if trim.playback == .Once { trim.end - trim.start } else { LONGEST_PREVIEW }
+            let key = sample.root
+            let heard = page.project.lanes[lane].clone()
+            heard.sample = .Some(sample)
+            Answer { file: pcm(heard.preview(key, frames, studio.RATE)) }
+        },
+        .FollowSample { age } => Answer { facts: std.json.encode(page.draft()?.cursor(age)) },
+        .BakeSample => Answer { file: page.draft()?.bake()? },
+        .UseSample { lane } => page.set_sample(lane, .Some(page.draft()?)),
+        .DropSample { lane } => page.set_sample(lane, .None),
+    }
+}
+
+fn Studio.replace(mut page: Studio, move project: studio.Project) {
+    page.history.remember(page.project.clone())
+    page.project = project
+}
+
+fn Studio.set_sample(mut page: Studio, lane: u64, move sample: Option<studio.Sample>) -> Answer {
+    let changed = page.project.clone()
+    changed.lanes[lane].sample = sample
+    page.replace(changed)
+    page.look("")
+}
+
+fn Studio.draft(page: Studio) -> studio.Sample fails { soundloom.Error } { page.sample.clone() ?? fail .Refused("load a sample first") }
+
+fn Studio.show_sample(page: Studio) -> Answer {
+    let view: Option<SampleView> = if page.sample is .Some(sample) {
+        .Some(SampleView { root: sample.root, trim: sample.trim, frames: sample.frames.len() })
+    } else { .None }
+    Answer { facts: std.json.encode(view) }
+}
+
+fn Studio.open(mut page: Studio, file: [u8]) -> Answer fails { soundloom.Error } {
+    let note = ""
+    let project = if file.starts_with("MThd") {
+        let imported = studio.import_midi(file)?
+        note = "MIDI · ${imported.shifted} shifted starts · ${imported.shortened} shortened gates"
+        imported.project
+    } else if file.starts_with("SL1") {
+        studio.Project.parse(file.to_str() ?? fail .Refused("expected tracker text"))?
+    } else { studio.Project.read(file)? }
+    page.replace(project)
+    page.look(note)
+}
+
+fn Studio.look(page: Studio, note: str) -> Answer {
+    let project = page.project
+    let steps: Vec<StepView> = []
+    for pattern in 0..studio.PATTERNS {
+        for lane in 0..studio.LANES {
+            for step in 0..studio.STEPS {
+                let known = project.step(studio.Cell { pattern, lane, step })
+                let (hits, hold) = match known.play { .Hits { count } => (count, 1u64), .Hold { steps } => (1u64, steps) }
+                steps.push(StepView {
+                    key: known.key, velocity: known.velocity, gate: known.gate, hits, hold,
+                    sounding: project.sounding_steps([pattern], 0, lane, step),
+                })
+            }
+        }
+    }
+    Answer { facts: std.json.encode(ProjectView {
+        mix: project.mix, playlist: project.playlist.clone(), steps, note: note.clone(),
+        lanes: [LaneView {
+            voice: lane.voice, gain: lane.gain, pan: lane.pan, root: lane.root, muted: lane.muted,
+            envelope: lane.envelope, sampled: lane.sample.is_some(),
+        } for lane in project.lanes],
+        undo: page.history.can_undo(), redo: page.history.can_redo(),
+    }) }
+}

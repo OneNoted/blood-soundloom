@@ -156,6 +156,35 @@ test "a lane borrows a recording and gives it back" {
     }
 }
 
+test "pages carry the project, the engine and the examples" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        prepare()?
+        for (source, mark) in [("beat.slt", "Sequence"), ("ferry.mix", "Automation"), ("duet.staff", "Score editor"), ("amen.choir", "Glass House")] {
+            assert said("page $source page.html --replace")? == "Saved page.html\n"
+            let page = std.sys.Fs.read_text("page.html")?
+            assert page.contains(mark) && page.contains(ENGINE) && !page.contains("@FILE@") && !page.contains("@NAME@") && !page.contains("@ENGINE@")
+        }
+        assert said("page duet.staff air.html --player --part Air")? == "Saved air.html\n"
+        assert std.sys.Fs.read_text("air.html")?.contains("<body data-mode=\"player\" data-part=\"Air\">")
+        assert said("page fifths.staff draft.html")? == "Saved draft.html\n" && said("page fifths.staff x.html --player")?.contains("staff violations")
+        assert said("page duet.staff x.html --part Horn")?.ends_with("unknown part Horn\n[2]") && said("page beat.slt x.html --player")?.ends_with("[2]")
+        assert said("page night.set x.html")?.contains("pages show") && said("page duet.staff x.wav")?.ends_with("[2]")
+    }
+}
+
+test "a kit holds everything a rehearsal needs" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        prepare()?
+        assert said("kit duet.staff duet.zip")? == "Saved duet.zip\n" && said("kit fifths.staff x.zip")?.ends_with("[2]")
+        let archive = zip.Archive.from_bytes(std.sys.Fs.read("duet.zip")?)?
+        assert [entry.path.clone() for entry in zip.Archive.entries(archive)] == [
+            "duet/duet.staff", "duet/duet.musicxml", "duet/duet.mid", "duet/duet.html", "duet/duet.wav", "duet/play.html", "duet/parts/Air.html", "duet/parts/Bass.html",
+        ]
+        assert said("render duet.staff duet.wav")? == "Saved duet.wav\n"
+        assert archive.bytes("duet/duet.wav", zip.Options.default())? == std.sys.Fs.read("duet.wav")?
+    }
+}
+
 test "existing files stay unless --replace is given, and problems name the file" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         prepare()?

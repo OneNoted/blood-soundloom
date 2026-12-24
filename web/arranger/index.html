@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soundloom | Arranger</title>
+<style>
+@STYLE@
+</style>
+</head>
+<body>
+<header>
+<h1><svg viewBox="0 0 40 36" aria-hidden="true"><path d="M3 14v8m7-16v24m7-28v32m7-26v20m7-15v10m6-7v4"/></svg>Soundloom</h1>
+<strong id="name">@NAME@</strong>
+<span id="summary"></span>
+<nav>
+<label class="button">Open<input id="file" type="file" accept=".slx" hidden></label>
+<button id="save">Save SLX</button>
+<button id="mix">Save MIX</button>
+<button id="wav" class="primary">Export WAV ↓</button>
+</nav>
+</header>
+<main>
+<section class="bar">
+<div class="transport">
+<button id="home" title="Return to start (Home)" aria-label="Return to start">Ⅰ◀</button>
+<button id="play" class="primary" title="Play or pause (space)">▶ Play</button>
+<button id="loop" aria-pressed="false" title="Repeat playback">↻ Loop</button>
+<output id="time">00:00.000</output>
+</div>
+<label>Cursor<input id="cursor" type="number" min="0"></label>
+<label>Grid<select id="snap"><option value="0">Free</option><option value="6">1/16</option><option value="12" selected>1/8</option><option value="24">Beat</option><option id="bar">Bar</option></select></label>
+<label>Zoom<input id="zoom" type="range" min="1" max="12" step=".25" value="1"></label>
+<div>
+<button id="undo" title="Undo (Ctrl Z)">Undo</button>
+<button id="redo" title="Redo (Ctrl Shift Z)">Redo</button>
+</div>
+<label>Master<input type="number" id="master" min="0" max="200"></label>
+</section>
+<section class="workspace" aria-label="Timeline">
+<div id="board"></div>
+</section>
+<section class="bar lower">
+<label>Listen &amp; export<select id="stem"></select></label>
+<select id="range" aria-label="Output region"><option value="all">Whole song</option><option value="part">Selection</option></select>
+<label>In<input type="number" min="0" id="first"></label>
+<label>Out<input type="number" min="1" id="end"></label>
+<button id="focus">Use clip</button>
+<label>Length<input type="number" min="1" id="length"></label>
+<output id="meter">Ready</output>
+</section>
+<section class="inspect">
+<form id="details">
+<h2>Clip <select id="index" aria-label="Selected clip"></select></h2>
+<div class="fields">
+<label>Track<select id="row"></select></label>
+<label>Source<select id="asset"></select></label>
+<label>Position<input id="at" type="number" min="0"></label>
+<label>Trim in<input id="trim" type="number" min="0"></label>
+<label>Trim out<input id="stop" type="number" min="1"></label>
+<label>Gain %<input id="gain" type="number" min="0" max="200"></label>
+<label>Fade in<input id="attack" type="number" min="0"></label>
+<label>Fade out<input id="release" type="number" min="0"></label>
+</div>
+<div class="actions">
+<button class="primary">Apply</button>
+<button type="button" id="split">Split</button>
+<button type="button" id="copy">Duplicate</button>
+<button type="button" id="add">Add source here</button>
+<button type="button" id="delete">Delete</button>
+</div>
+</form>
+<form id="ride">
+<h2>Automation <select id="lane" aria-label="Automation track"></select></h2>
+<div class="fields">
+<label>Point<select id="point"></select></label>
+<label>Level %<input type="number" id="level" min="0" max="200" value="100" required></label>
+<label>Pan<input type="number" id="pan" min="0" max="100" value="50" required></label>
+</div>
+<div class="actions">
+<button>Write at cursor</button>
+<button type="button" id="erase">Erase</button>
+</div>
+</form>
+<div>
+<h2>Markers</h2>
+<select id="marker" aria-label="Marker"></select>
+<div class="actions"><button id="jump">Jump</button><button id="move">Set here</button></div>
+</div>
+</section>
+<p id="status" role="status">Drag clips or trim their edges. Shift bypasses the grid. Alt slides the source. Times use 24,000 frames per second.</p>
+</main>
+<script type="application/octet-stream" id="engine">@ENGINE@</script>
+<script type="application/octet-stream" id="project">@FILE@</script>
+<script type="module">
+@SCRIPTS@
+</script>
+</body>
+</html>

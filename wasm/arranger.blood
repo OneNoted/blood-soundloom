@@ -1,0 +1,119 @@
+namespace soundloom.wasm
+
+@derive(std.Json)
+@std.Json(tag: "ask", rename_all: "snake_case")
+pub enum ArrangerRequest {
+    Open
+    Edit { edit: mix.Edit }
+    Undo
+    Redo
+    Snap { frame: u64, ticks: u64 }
+    Outline { clip: u64, columns: u64 }
+    Play { track: Option<u64>, start: u64, end: u64 }
+    Save
+    Text
+}
+
+pub struct Arranger {
+    priv session: Option<mix.Session> = .None
+    priv history: History<mix.Timeline> = History.new()
+}
+
+@derive(std.Json)
+struct SourceView {
+    name: str
+    path: str
+    frames: u64
+}
+
+@derive(std.Json)
+struct TrackView {
+    name: str
+    level: u64
+    pan: u64
+    hearing: mix.Hearing
+    ride: Vec<mix.Point>
+}
+
+@derive(std.Json)
+struct MarkerView {
+    label: str
+    frame: u64
+}
+
+@derive(std.Json)
+struct TimelineView {
+    ruler: mix.Ruler
+    master: u64
+    length: u64
+    sources: Vec<SourceView>
+    tracks: Vec<TrackView>
+    clips: Vec<mix.Clip>
+    markers: Vec<MarkerView>
+    undo: bool
+    redo: bool
+}
+
+@derive(std.Json)
+struct Bounce {
+    peak: u64
+    clipped: u64
+    start: u64
+}
+
+pub fn Arranger.answer(mut page: Arranger, request: ArrangerRequest, file: [u8]) -> Answer fails { soundloom.Error } {
+    if request is .Open {
+        page.session = .Some(mix.Session.read(file)?)
+        page.history = History.new()
+        return page.look()
+    }
+    let session = page.session.take() ?? fail .Refused("open a session first")
+    let answer = try page.answer_for(mut session, request)
+    page.session = .Some(session)
+    let made = answer?
+    if request is .Edit { .. } | .Undo | .Redo { page.look() } else { made }
+}
+
+fn Arranger.answer_for(mut page: Arranger, mut session: mix.Session, request: ArrangerRequest) -> Answer fails { soundloom.Error } {
+    match request {
+        .Edit { edit } => {
+            let changed = session.timeline.clone()
+            changed.apply(edit)?
+            page.history.remember(session.timeline.clone())
+            session.timeline = changed
+        },
+        .Undo => { session.timeline = page.history.undo(session.timeline.clone()) },
+        .Redo => { session.timeline = page.history.redo(session.timeline.clone()) },
+        .Snap { frame, ticks } => return Answer { facts: std.json.encode(session.timeline.ruler.snap(frame, ticks)) },
+        .Outline { clip, columns } => return Answer { facts: std.json.encode(session.outline(clip, columns)) },
+        .Play { track, start, end } => {
+            if start >= end || end > session.timeline.length { fail .Refused("Select a nonempty interval") }
+            let peaks = mix.Peaks {}
+            let out = session.timeline.header(mix.Section { start, end, only: track })?
+            let first = out.len()
+            score.Window { start, count: end - start }.each_block { block =>
+                out.push_bytes(wav.pcm16(peaks.limit(session.render(block, track))))
+            }
+            return Answer { facts: std.json.encode(Bounce { peak: peaks.peak, clipped: peaks.clipped, start: first }), file: out }
+        },
+        .Save => return Answer { file: session.to_bytes()? },
+        .Text => return Answer { file: std.bytes.of_str(session.timeline.text()) },
+        .Open => {},
+    }
+    Answer {}
+}
+
+fn Arranger.look(page: Arranger) -> Answer {
+    let .Some(session) = page.session else { return Answer {} }
+    let timeline = session.timeline
+    Answer { facts: std.json.encode(TimelineView {
+        ruler: timeline.ruler, master: timeline.master, length: timeline.length,
+        sources: [SourceView { name: source.name.clone(), path: source.origin.text(), frames: source.frames } for source in timeline.sources],
+        tracks: [TrackView {
+            name: track.name.clone(), level: track.level, pan: track.pan, hearing: track.hearing, ride: track.ride.clone(),
+        } for track in timeline.tracks],
+        clips: timeline.clips.clone(),
+        markers: [MarkerView { label: marker.label.clone(), frame: marker.frame } for marker in timeline.markers],
+        undo: page.history.can_undo(), redo: page.history.can_redo(),
+    }) }
+}

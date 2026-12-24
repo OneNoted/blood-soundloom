@@ -1,0 +1,30 @@
+namespace soundloom.cli
+
+fn write_kit(path: str, target: Target) needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
+    let text = read_staff(path)?
+    let checked = try { staff.check(text)? } catch { error => fail at(path, error) }
+    let title = engrave.title_of(path)
+    let name = title.replace(" ", "-")
+    let files: Vec<(str, Vec<u8>)> = [
+        ("$name.staff", std.bytes.of_str(text)),
+        ("$name.musicxml", std.bytes.of_str(musicxml.write(checked, title, .None)?)),
+        ("$name.mid", midi.write(checked.song, checked.titles())?),
+        ("$name.html", std.bytes.of_str(engrave.sheet(checked, title, .None)?)),
+        ("$name.wav", recorded(checked.song)?),
+        ("play.html", std.bytes.of_str(rehearsal_page(path, .None, true)?)),
+    ]
+    for part in checked.staff.parts {
+        files.push(("parts/${part.name}.html", std.bytes.of_str(engrave.sheet(checked, title, .Some(part.name.clone()))?)))
+    }
+    let archive = zip.Archive.new()
+    try { for (file, bytes) in files { archive.put("$name/$file", bytes, .Deflated)? } } catch { _ => fail at(path, .Refused("the kit does not fit in a ZIP file")) }
+    target.save(zip.Archive.to_bytes(archive))?
+}
+
+fn recorded(song: score.Song) -> Vec<u8> fails { soundloom.Error } {
+    let window = song.whole()?
+    let format = wav.Format.studio(song.rate, if song.stereo { .Stereo } else { .Mono })
+    let out = wav.header(format, window.count, wav.Marks {})?
+    song.play(window, score.Gain {}) { samples => out.push_bytes(wav.pcm16(samples)) }
+    out
+}

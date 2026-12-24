@@ -19,7 +19,8 @@ pub struct Registers {
     priv bonds: Vec<Bond> = []
 }
 
-@derive(Copy, Eq, std.Enum)
+@derive(Copy, Eq, std.Enum, std.Json)
+@std.Json(rename_all: "snake_case")
 pub enum Policy { Together, Fit, Up, Down }
 
 pub struct Move {

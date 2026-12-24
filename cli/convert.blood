@@ -5,7 +5,7 @@ fn convert(input: str, target: Target, part: Option<str>) needs { std.sys.Fs, st
     let to = Kind.of(target.output)?
     if part.is_some() && !(from.is_staff() && (to == .Html || to == .Musicxml)) { fail .Refused("--part chooses a part of a staff for .musicxml or .html") }
     let bytes = match (from, to) {
-        (.Mix, .Slx) => return target.freeze(input)?,
+        (.Mix, .Slx) => frozen(input)?,
         (.Mix, .Mix) => std.bytes.of_str(load_mix(input)?.timeline.text()),
         (.Slx, .Mix) => std.bytes.of_str(read_session(input)?.timeline.text()),
         (.Choir, .Staff) => return target.voice(input)?,
@@ -44,18 +44,5 @@ fn Target.import_midi(target: Target, input: str, to: Kind) needs { std.sys.Fs, 
     target.stream { file =>
         std.sys.Fs.write_all(file, if to == .Slp { project.grid_bytes() } else { std.bytes.of_str(project.tracker()) })?
         ": ${studio.counted(project.playlist.len(), "bar")}, ${imported.shifted} shifted starts, ${imported.shortened} shortened gates"
-    }?
-}
-
-fn Target.freeze(target: Target, input: str) needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
-    let mix = load_mix(input)?
-    let header = mix.timeline.session_header()?
-    target.stream { file =>
-        std.sys.Fs.write_all(file, header)?
-        for i in 0..mix.materials.len() {
-            let samples = try { mix.materials[i].pcm(mix.timeline.sources[i].frames)? } catch { error => fail at(mix.timeline.sources[i].name, error) }
-            std.sys.Fs.write_all(file, wav.pcm16([sample.to_i64() for sample in samples].view_of()))?
-        }
-        ""
     }?
 }

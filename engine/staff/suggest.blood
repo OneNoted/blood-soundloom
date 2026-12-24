@@ -12,6 +12,7 @@ struct NoteAt {
     note: u64
 }
 
+@derive(std.Json)
 pub struct Suggestion {
     pub part: str
     pub place: Place

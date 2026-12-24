@@ -1,0 +1,83 @@
+namespace soundloom.wasm
+
+const LONGEST_HISTORY: u64 = 64
+
+pub struct Answer {
+    pub facts: str = "{}"
+    pub file: Vec<u8> = []
+}
+
+@derive(std.Json)
+pub struct Request {
+    pub studio: Option<StudioRequest>
+    pub arranger: Option<ArrangerRequest>
+    pub rehearsal: Option<RehearsalRequest>
+}
+
+pub struct Session {
+    priv studio: Studio
+    priv arranger: Arranger = Arranger {}
+    priv rehearsal: Rehearsal = Rehearsal {}
+    pub reply: Answer = Answer {}
+}
+
+pub fn Session.new() -> Session { Session { studio: Studio.new() } }
+
+@derive(std.Json)
+struct Refusal {
+    message: str
+    line: Option<u64> = .None
+}
+
+pub fn Session.ask(mut session: Session, request: [u8], file: [u8]) -> bool {
+    let refusal = try {
+        session.reply = session.answer(std.json.decode_bytes(request)?, file)?
+        return true
+    } catch {
+        std.json.Bad { at, expected, .. } => Refusal { message: "the request cannot be read at byte $at, expected $expected" },
+        error => Refusal { message: error.message(), line: if error.position() is .Some(place) { .Some(place.line) } else { .None } },
+    }
+    session.reply = Answer { facts: std.json.encode(refusal) }
+    false
+}
+
+fn Session.answer(mut session: Session, request: Request, file: [u8]) -> Answer fails { soundloom.Error } {
+    if request.studio is .Some(asked) { return session.studio.answer(asked, file)? }
+    if request.arranger is .Some(asked) { return session.arranger.answer(asked, file)? }
+    if request.rehearsal is .Some(asked) { return session.rehearsal.answer(asked, file)? }
+    fail .Refused("ask the studio, the arranger or the rehearsal")
+}
+
+pub struct History<T> {
+    priv past: Vec<T> = []
+    priv future: Vec<T> = []
+}
+
+pub fn History.new<T>() -> History<T> { History<T> { past: [], future: [] } }
+
+pub fn History.remember<T>(mut history: History<T>, move before: T) {
+    if history.past.len() == LONGEST_HISTORY { let _ = history.past.try_remove(0) }
+    history.past.push(before)
+    history.future.clear()
+}
+
+pub fn History.undo<T>(mut history: History<T>, move now: T) -> T {
+    let before = history.past.try_pop() ?? return now
+    history.future.push(now)
+    before
+}
+
+pub fn History.redo<T>(mut history: History<T>, move now: T) -> T {
+    let after = history.future.try_pop() ?? return now
+    history.past.push(now)
+    after
+}
+
+pub fn pcm(samples: Vec<i64>) -> Vec<u8> { 
+    let limited = [synth.limited(sample) for sample in samples]
+    wav.pcm16(limited)
+ }
+
+pub fn History.can_undo<T>(history: History<T>) -> bool { !history.past.is_empty() }
+
+pub fn History.can_redo<T>(history: History<T>) -> bool { !history.future.is_empty() }

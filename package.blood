@@ -3,6 +3,6 @@ Package {
     version: "0.29.0"
     src: "cli"
     entry: "soundloom.cli.main"
-    deps: [Dep { name: "soundloom", caps: [] }]
+    deps: [Dep { name: "soundloom", caps: [] }, Dep { name: "zip", source: .Blood }]
     caps: [.Env, .Fs, .Stdio]
 }

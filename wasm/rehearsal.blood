@@ -1,0 +1,127 @@
+namespace soundloom.wasm
+
+@derive(std.Json)
+@std.Json(tag: "ask", rename_all: "snake_case")
+pub enum RehearsalRequest {
+    Review { source: str, title: str, part: Option<str> }
+    Import
+    Change { source: str, line: u64, column: u64, key: Option<pitch.Key>, change: staff.Change }
+    Voice { source: str }
+    Rekey { source: str, tonic: str, policy: staff.Policy }
+    Register { source: str, part: str, octaves: i64 }
+    Resolve { source: str, issue: u64, choice: u64 }
+    Suggest { source: str, issue: u64 }
+    Keys { policy: staff.Policy }
+    Play { settings: rehearse.Settings, start: u64, end: u64 }
+    Try { source: str, issue: u64, choice: u64, settings: rehearse.Settings, start: u64, end: u64 }
+    CountIn { settings: rehearse.Settings, frame: u64, bars: u64, volume: u64 }
+    Audition { part: u64, key: pitch.Key }
+    Midi
+    Musicxml { title: str, part: Option<str> }
+}
+
+pub struct Rehearsal { priv score: Option<rehearse.Rehearsal> = .None }
+
+@derive(std.Json)
+struct Neighbours {
+    first: u64
+    last: u64
+}
+
+@derive(std.Json)
+struct Finding {
+    text: str
+    place: staff.Place
+    bars: Option<Neighbours>
+    repairs: Vec<staff.Repair>
+}
+
+@derive(std.Json)
+struct Reviewed {
+    body: Option<str>
+    parts: Vec<str>
+    rate: u64
+    stereo: bool
+    total: u64
+    findings: Vec<Finding>
+}
+
+@derive(std.Json)
+struct Written { source: str }
+
+pub fn Rehearsal.answer(mut page: Rehearsal, request: RehearsalRequest, file: [u8]) -> Answer fails { soundloom.Error } {
+    match request {
+        .Review { source, title, part } => page.review(source, title, part)?,
+        .Import => written(musicxml.read(file.to_str() ?? fail .Refused("expected uncompressed MusicXML"))?),
+        .Change { source, line, column, key, change } => {
+            written(staff.revise(source, soundloom.Position { line, column }, key, change)?)
+        },
+        .Voice { source } => written(staff.voice(source)?.text),
+        .Rekey { source, tonic, policy } => written(staff.rekey(source, tonic, policy)?),
+        .Register { source, part, octaves } => written(staff.change_register(source, part, octaves)?),
+        .Resolve { source, issue, choice } => written(staff.resolve(source, issue, choice)?),
+        .Suggest { source, issue } => Answer { facts: std.json.encode(staff.review(source)?.suggest(issue)?) },
+        .Keys { policy } => Answer { facts: std.json.encode(page.opened()?.score.keys(policy)?) },
+        .Play { settings, start, end } => performance(page.opened()?, settings, start, end)?,
+        .Try { source, issue, choice, settings, start, end } => {
+            let trial = staff.review(staff.resolve(source, issue, choice)?)?.score
+            performance(rehearse.Rehearsal.new(trial)?, settings, start, end)?
+        },
+        .CountIn { settings, frame, bars, volume } => Answer { file: pcm(page.opened()?.count_in(settings, frame, bars, volume)?) },
+        .Audition { part, key } => Answer { file: pcm(page.opened()?.audition(part, key)?) },
+        .Midi => {
+            let checked = page.opened()?.score
+            Answer { file: midi.write(checked.song, checked.titles())? }
+        },
+        .Musicxml { title, part } => Answer { file: std.bytes.of_str(musicxml.write(page.opened()?.score, title, part)?) },
+    }
+}
+
+fn written(source: str) -> Answer { Answer { facts: std.json.encode(Written { source: source.clone() }) } }
+
+fn Rehearsal.opened(page: Rehearsal) -> rehearse.Rehearsal fails { soundloom.Error } {
+    page.score.clone() ?? fail .Refused("check a score first")
+}
+
+const LONGEST_PERFORMANCE: u64 = 11_520_000
+
+fn performance(rehearsal: rehearse.Rehearsal, settings: rehearse.Settings, start: u64, end: u64) -> Answer fails { soundloom.Error } {
+    let window = rehearsal.window(settings, start, end)?
+    if window.count > LONGEST_PERFORMANCE { fail .Refused("choose fewer bars or a faster speed") }
+    let song = rehearsal.score.song
+    let format = wav.Format.studio(song.rate, if song.stereo { .Stereo } else { .Mono })
+    let out = wav.header(format, window.count, wav.Marks {})?
+    let first = out.len()
+    let peaks = mix.Peaks {}
+    window.each_block { block => out.push_bytes(wav.pcm16(peaks.limit(rehearsal.mix(settings, block)))) }
+    Answer { facts: std.json.encode(Bounce { peak: peaks.peak, clipped: peaks.clipped, start: first }), file: out }
+}
+
+fn Rehearsal.review(mut page: Rehearsal, source: str, title: str, part: Option<str>) -> Answer fails { soundloom.Error } {
+    let review = try { staff.review(source)? } catch {
+        soundloom.Error.Breaks(report) => return Answer { facts: std.json.encode(Reviewed {
+            body: .None, parts: [], rate: 0, stereo: false, total: report.total, findings: findings(report, 0),
+        }) },
+        error => fail error,
+    }
+    let body = engrave.score_body(review.score, title, part, review.report.total)?
+    let song = review.score.song
+    let answer = Answer { facts: std.json.encode(Reviewed {
+        body: .Some(body), parts: [known.name.clone() for known in review.score.staff.parts], rate: song.rate, stereo: song.stereo,
+        total: review.report.total, findings: findings(review.report, review.score.staff.bar_count()),
+    }) }
+    page.score = .Some(rehearse.Rehearsal.new(review.score)?)
+    answer
+}
+
+fn findings(report: staff.Report, bars: u64) -> Vec<Finding> {
+    let out: Vec<Finding> = []
+    for issue in report.issues {
+        let bar = issue.place.bar
+        let near: Option<Neighbours> = if bars == 0 { .None } else {
+            .Some(Neighbours { first: std.num.max(bar, 2) - 1, last: std.num.min(bar + 1, bars) })
+        }
+        out.push(Finding { text: issue.text.clone(), place: issue.place, bars: near, repairs: issue.repairs.clone() })
+    }
+    out
+}
