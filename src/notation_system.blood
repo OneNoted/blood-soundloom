@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn line_top(line: NotationLine) -> u64 {
     46+(line.max-line.bottom).to_u64()*5

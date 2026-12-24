@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn layout_names(plan: Timeline) -> Vec<u8> {
     let fields: Vec<str> = []

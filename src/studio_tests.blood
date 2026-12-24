@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 test "empty project is valid and addresses are disjoint" {
     let data: [u8; 4192] = [0; 4192]

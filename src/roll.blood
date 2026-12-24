@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 pub fn visible_steps(data: [u8], pattern: u64, row: u64, step: u64) -> u64 {
     if data.len() != project_size() || pattern >= 8 || row >= 8 || step >= 16 { return 0 }

@@ -1,7 +1,7 @@
 Package {
-    name: "soundloom"
+    name: "soundloom.cli"
     version: "0.28.0"
     src: "src"
-    entry: "soundloom.main"
+    entry: "legacy.main"
     ffi: Ffi { symbols: ["*"] }
 }

@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn lane_shape(data: [u8], row: u64) -> Shape {
     let offset = lane(row) + 5

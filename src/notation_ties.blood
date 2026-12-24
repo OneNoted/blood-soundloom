@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn draw_ties(mut out: Vec<u8>, event: PrintedEvent, bottom: i64, left: u64, right: u64, side: str) {
     if right <= left+3 { return }

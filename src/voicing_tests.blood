@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn small_choir() -> str {
     "tempo 110\nkey C major\nmeter 4/4\nharmony hold Bass Tenor Alto Lead\nchords C:48 G7/B\nchords C\npart Bass mono C2 C4 sine 15\n| *\npart Tenor mono G2 G4 sine 15\n| *\npart Alto mono C3 C5 organ 15\n| *\npart Lead mono G3 G5 bell 15\n"

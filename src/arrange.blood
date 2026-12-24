@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 pub fn loop_frames(data: [u8], selection: u64, rate: u64) -> u64 {
     if !valid(data) || selection > 8 || rate < 8000 || rate > 48000 { return 0 }

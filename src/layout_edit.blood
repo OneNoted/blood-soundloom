@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn read_region(data: [u64], index: u64) -> Region {
     let p = region_addr(index)

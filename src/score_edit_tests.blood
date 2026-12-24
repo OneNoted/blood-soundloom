@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 test "a written selection addresses a chord member without normalizing the document" {
     let source = "; Étude\r\ntempo 90\r\n  |  C4+?F#4:12!70   D4  \r\n"

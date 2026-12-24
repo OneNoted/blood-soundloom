@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 pub fn practice_frame(frame: u64, speed: u64) -> u64 {
     if speed < 40 || speed > 160 || frame > 86400000 { return 0 }

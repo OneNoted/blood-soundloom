@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn unfold_token(token: str, staff: StaffDraft) -> str fails { Invalid } {
     if !token.starts_with("@") { fail Invalid { why: "choose a pattern call to expand" } }

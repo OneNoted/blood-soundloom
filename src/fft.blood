@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn transform_size(count: u64) -> u64 fails { Invalid } {
     if count == 0 || count > 131072 { fail Invalid { why: "expected 1..131072 transform samples" } }

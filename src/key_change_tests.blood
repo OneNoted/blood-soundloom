@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 test "register estimates include every chord tone and borrowed note" {
     let source = "tempo 108\nkey D minor\nmeter 4/4\npart Air 2 G3 C6 sine 20\n| A3+E4:24 ~:24 ?C#5:48\npart Low mono C2 C4 pluck 20\n| -:96"

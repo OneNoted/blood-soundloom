@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 enum Processor {
     Level { gain: f64 },

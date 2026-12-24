@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 test "chord roots and inversions track enharmonic equivalence" {
     let a = chord_symbol("Bbmaj7/D")?

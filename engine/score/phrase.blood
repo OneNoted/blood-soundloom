@@ -1,0 +1,94 @@
+namespace score
+
+pub const MOST_NOTES: u64 = 65536
+pub const MOST_TICKS: u64 = 1_000_000
+pub const BEAT: u64 = 24
+
+@derive(Copy, Eq)
+pub struct Note {
+    pub key: pitch.Key
+    pub velocity: u64 = 100
+    pub start: u64
+    pub end: u64
+}
+
+pub struct Phrase {
+    pub notes: Vec<Note> = []
+    pub ticks: u64 = 0
+}
+
+pub fn check_size(notes: u64, ticks: u64) fails { soundloom.Error } {
+    if notes > MOST_NOTES || ticks > MOST_TICKS {
+        fail .Refused("expansion exceeds $MOST_NOTES notes or $MOST_TICKS ticks")
+    }
+}
+
+pub fn Phrase.append(mut phrase: Phrase, other: Phrase, semitones: i64) fails { soundloom.Error } {
+    check_size(phrase.notes.len() + other.notes.len(), phrase.ticks + other.ticks)?
+    for note in other.notes {
+        let key = note.key.moved(semitones) ?? fail .Refused("transposition exceeds C0 to B7")
+        phrase.notes.push(Note { key, start: note.start + phrase.ticks, end: note.end + phrase.ticks, ..note })
+    }
+    phrase.ticks += other.ticks
+}
+
+pub fn Phrase.hold(mut phrase: Phrase, first: u64, ticks: u64) fails { soundloom.Error } {
+    let end = phrase.ticks + ticks
+    check_size(phrase.notes.len(), end)?
+    let at = phrase.notes.len()
+    while at > first && phrase.notes[at - 1].end == phrase.ticks {
+        at -= 1
+        phrase.notes[at].end = end
+    }
+    if at == phrase.notes.len() { fail .Refused("a tie needs a note or chord immediately before it in this phrase") }
+    phrase.ticks = end
+}
+
+fn Phrase.repeat(mut phrase: Phrase, first: u64, origin: u64, times: u64) fails { soundloom.Error } {
+    let limit = phrase.notes.len()
+    let span = phrase.ticks - origin
+    check_size(limit + (limit - first) * (times - 1), origin + span * times)?
+    for pass in 1..times {
+        for i in first..limit {
+            let note = phrase.notes[i]
+            phrase.notes.push(Note { start: note.start + span * pass, end: note.end + span * pass, ..note })
+        }
+        phrase.ticks += span
+    }
+}
+
+fn Phrase.reversed(phrase: Phrase) -> Phrase {
+    let notes = [Note { start: phrase.ticks - note.end, end: phrase.ticks - note.start, ..note } for note in phrase.notes]
+    notes.reverse()
+    Phrase { notes, ticks: phrase.ticks }
+}
+
+fn Phrase.cropped(phrase: Phrase, from: u64, to: u64) -> Phrase fails { soundloom.Error } {
+    if from >= to || to > phrase.ticks { fail .Refused("invalid crop range for ${phrase.ticks} ticks") }
+    let kept = [
+        Note { start: std.num.max(note.start, from) - from, end: std.num.min(note.end, to) - from, ..note }
+        for note in phrase.notes if note.start < to && note.end > from
+    ]
+    Phrase { notes: kept, ticks: to - from }
+}
+
+fn Phrase.stretched(phrase: Phrase, top: u64, bottom: u64) -> Phrase fails { soundloom.Error } {
+    let ticks = phrase.ticks * top / bottom
+    check_size(phrase.notes.len(), ticks)?
+    if ticks == 0 { fail .Refused("stretch collapses the phrase") }
+    let notes = [Note { start: note.start * top / bottom, end: note.end * top / bottom, ..note } for note in phrase.notes]
+    if notes.any({ note => note.end == note.start }) { fail .Refused("stretch collapses a note") }
+    Phrase { notes, ticks }
+}
+
+fn Phrase.gated(phrase: Phrase, percent: u64) -> Phrase {
+    let notes = [
+        Note { end: note.start + std.num.max((note.end - note.start) * percent / 100, 1), ..note } for note in phrase.notes
+    ]
+    Phrase { notes, ticks: phrase.ticks }
+}
+
+fn Phrase.levelled(phrase: Phrase, percent: u64) -> Phrase {
+    let notes = [Note { velocity: std.num.max(note.velocity * percent / 100, 1), ..note } for note in phrase.notes]
+    Phrase { notes, ticks: phrase.ticks }
+}

@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 pub fn kit_limit() -> u64 { 196 + 8 * 2 * 120000 }
 

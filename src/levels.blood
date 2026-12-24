@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn bounded_decimal(text: str, low: f64, high: f64) -> f64 fails { Invalid } {
     let negative = text.starts_with("-")

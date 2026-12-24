@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 pub fn note_edit(mut data: [u8], pattern: u64, row: u64, step: u64, key: u8, velocity: u8, gate: u8, repeat: u8) -> bool {
     if data.len() != project_size() || pattern >= 8 || row >= 8 || step >= 16 { return false }

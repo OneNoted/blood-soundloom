@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn count_frame(rate: u64, bpm: u64, speed: u64, ticks: u64) -> u64 {
     rate*250*ticks/(bpm*speed)

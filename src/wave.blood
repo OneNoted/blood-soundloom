@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn little(mut out: Vec<u8>, value: u64, count: u64) {
     for i in 0..count {

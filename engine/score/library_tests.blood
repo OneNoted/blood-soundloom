@@ -1,0 +1,75 @@
+namespace score
+
+fn refused_with(definitions: str) -> bool { (try parse("tempo 120\n$definitions")).is_err() }
+
+test "calls compile from the inside out" {
+    let steps = compile("chain( base , shift(base,-12), rev(tag) )")?
+    assert steps.len() == 7
+    assert steps[0] is .Name("base") && steps[2] is .Number(-12)
+    assert steps[3] is .Call { name: "shift", arguments: 2 } && steps[6] is .Call { name: "chain", arguments: 3 }
+}
+
+test "incomplete expressions are refused" {
+    for text in ["", "a,b", "f(x,)", "x(y", "x y", "x)", "(x)", "a.b", "f(,x)", "x(a b)"] { assert (try compile(text)).is_err() }
+    let deep = "x"
+    for _ in 0..25 { deep = "f($deep)" }
+    assert (try compile(deep)).is_err()
+}
+
+test "phrases are composed and played as patterns" {
+    let song = parse("tempo 100\npattern cell G3:4 -:2\nlet line = chain(cell, shift(cell,-7), repeat(cell,3), rest(12))\npluck 40 @line")?
+    let notes = song.tracks[0].phrase.notes
+    assert song.notes == 5 && song.ticks == 42 && notes[1].key.midi() == 48 && notes[2].key.midi() == 55
+}
+
+test "wrong types, counts and registers are refused" {
+    for text in ["1", "unknown", "bad(m)", "chain()", "chain(m, 1)", "shift(m,60)", "repeat(m)", "repeat(3,m)", "rest(-1)", "shift(3,3)"] {
+        assert refused_with("pattern m A4\nlet phrase = $text\nsaw 55 @phrase")
+    }
+}
+
+test "reverse and crop keep chords and rests in place" {
+    let song = parse("tempo 108\npattern p -:4 A4+C5:6!50 D4:8 -:2\nlet rev = reverse(p)\nlet r = crop(rev, 3, 14)\nsaw 44 @r")?
+    let notes = song.tracks[0].phrase.notes
+    assert song.ticks == 11 && notes.len() == 3
+    assert notes[0].key.midi() == 62 && notes[0].start == 0 && notes[0].end == 7
+    assert notes[1].start == 7 && notes[2].end == 11 && notes[2].velocity == 50
+}
+
+test "stretch rounds from the start of the phrase and a gate keeps its tail" {
+    let song = parse("tempo 120\npattern p A3:8 B3:8\nlet r = gate(level(stretch(p, 3, 2), 80), 50)\nsaw 25 @r")?
+    let last = song.tracks[0].phrase.notes[1]
+    assert song.ticks == 24 && last.end == 18 && last.velocity == 80
+    for text in ["stretch(p,1,16)", "stretch(p,2,0)", "crop(p,1,1)", "crop(p,0,9)", "level(p,0)"] {
+        assert refused_with("pattern p A4:2\nlet r = $text\npluck 1 @r")
+    }
+}
+
+test "functions take phrases and numbers without leaking their names" {
+    let source = "tempo 120\npattern p A3:8\ndef answer(p,n) = chain(p, shift(p,n))\ndef turn(x) = reverse(answer(x,7))\nlet tune = chain(turn(shift(p, 2)), p)\ntriangle 30 @tune"
+    let song = parse(source)?
+    let notes = song.tracks[0].phrase.notes
+    assert song.notes == 3 && song.ticks == 24 && notes[0].key.midi() == 66 && notes[2].key.midi() == 57
+}
+
+test "faults in a definition show before it is used" {
+    let bad = [
+        "def f(x) = f(x)", "def f(x) = later(x)", "def f(x,x) = x", "def f(x) = typo", "def f(x) = x\nlet r = f(a,a)",
+        "def f(x) = x\ndef f(y) = y", "def chain(x) = x", "def f(3) = a", "def f = a",
+    ]
+    for line in bad { assert refused_with("pattern a D2\n$line\nsaw 30 @a") }
+}
+
+test "a chain of calls has a bottom" {
+    let source = "tempo 120\npattern p A4\ndef f0(x) = x\n"
+    for i in 1..26 { source.push("def f$i(x) = f${i - 1}(x)\n") }
+    source.push("let q = f25(p)\nsaw 44 @q")
+    let message = try { parse(source)?; "" } catch { error => error.message() }
+    assert message == "line 29: function depth exceeds 24"
+}
+
+test "patches reject taken names, impossible times and unknown voices" {
+    for text in ["square square 4 0 100 4", "p square 0 0 100 4", "p organ 2 3 105 3", "p fog 4 4 4 4", "p pad 10 1", "at pad 1 1 1 1"] {
+        assert refused_with("patch $text\nsaw 30 C4")
+    }
+}

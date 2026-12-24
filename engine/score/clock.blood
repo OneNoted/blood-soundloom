@@ -1,0 +1,43 @@
+namespace score
+
+const SLOWEST: u64 = 30
+const FASTEST: u64 = 300
+const NANOS: u64 = 1_000_000_000
+
+@derive(Copy, Eq)
+pub struct Tempo {
+    pub tick: u64
+    pub bpm: u64
+    priv nanos: u64
+}
+
+pub struct Clock { pub marks: Vec<Tempo> }
+
+fn Tempo.nanos_at(tempo: Tempo, tick: u64) -> u64 {
+    tempo.nanos + ((tick - tempo.tick) * 60 * NANOS + 12 * tempo.bpm) / (BEAT * tempo.bpm)
+}
+
+pub fn Clock.steady(bpm: u64) -> Clock { Clock { marks: [Tempo { tick: 0, bpm, nanos: 0 }] } }
+
+pub fn Clock.parse(text: str) -> Clock fails { soundloom.Error } { Clock.steady(parse.number(text, SLOWEST, FASTEST)?) }
+
+pub fn Clock.change(mut clock: Clock, tick: u64, bpm: u64) fails { soundloom.Error } {
+    let last = clock.marks[clock.marks.len() - 1]
+    if tick <= last.tick { fail .Refused("tempo changes must increase in time") }
+    clock.marks.push(Tempo { tick, bpm, nanos: last.nanos_at(tick) })
+}
+
+fn Clock.read_change(mut clock: Clock, text: str) fails { soundloom.Error } {
+    let parts = text.split_once(" ") ?? fail .Refused("expected at TICK BPM")
+    clock.change(parse.number(parts.before, 1, MOST_TICKS)?, parse.number(parts.after.trim(), SLOWEST, FASTEST)?)?
+}
+
+pub fn Clock.last_change(clock: Clock) -> u64 { clock.marks[clock.marks.len() - 1].tick }
+
+pub fn steady_frame(tick: u64, bpm: u64, rate: u64) -> u64 { tick * 60 * rate / (BEAT * bpm) }
+
+pub fn Clock.frame(clock: Clock, tick: u64, rate: u64) -> u64 {
+    if clock.marks.len() == 1 { return steady_frame(tick, clock.marks[0].bpm, rate) }
+    let after = clock.marks.view_of().partition_point { mark => mark.tick <= tick }
+    clock.marks[after - 1].nanos_at(tick) * rate / NANOS
+}

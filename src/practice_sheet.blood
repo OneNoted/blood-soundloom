@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn embed_practice(mut out: Vec<u8>, score: CheckedScore, part: str) fails { Invalid } {
     let plan = practice_plan(score)?

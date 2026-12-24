@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn small_layout() -> Vec<u64> fails { Invalid } {
     let source = "clock 144 3\nsource pulse sound.wav\nsource pad chord.loom\ntrack lead 90 60 solo\ntrack glow 75 40\nplay lead pulse 0 repeat 3 1b\nplay glow pad 2000 fade 40 400\nmark Middle 1b\nride lead 0=90,50 2b=100,20"

@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 pub fn pitch(name: str) -> u64 {
     if name.len() < 2 || name.len() > 3 { return 0 }

@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 pub fn sample_columns(kit: [u8], row: u64, first: u64, end: u64, mut out: [i32]) -> bool {
     let pos = sample_slot(kit, row)

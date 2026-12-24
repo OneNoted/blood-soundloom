@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn put_word(mut out: [u8], offset: u64, value: u64) {
     for i in 0..4 {

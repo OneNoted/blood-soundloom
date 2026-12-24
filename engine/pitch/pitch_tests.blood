@@ -1,0 +1,94 @@
+namespace pitch
+
+fn key(name: str) -> Key fails { NotFound } { Key.parse(name).get()? }
+
+test "enharmonic names meet on one key of the tempered scale" {
+    assert key("A4")?.midi() == 69
+    assert key("Db4")? == key("C#4")?
+    assert key("Cb4")?.midi() == 59 && key("B#3")?.midi() == 60
+    assert key("C4")?.millihertz() == 261_626 && key("A4")?.millihertz() == 440_000
+}
+
+test "names outside C0 to B7 are refused" {
+    for name in ["", "D9", "Cb0", "B#7", "H2", "Dx4", "c4", "C", "C44"] { assert Key.parse(name).is_none() }
+    assert LOWEST.name() == "C0" && HIGHEST.name() == "B7"
+    assert LOWEST.moved(-1).is_none() && HIGHEST.moved(1).is_none()
+}
+
+test "modes rotate relative to the written tonic" {
+    let dorian = Scale.parse("D", "dorian")?
+    let major = Scale.parse("C", "major")?
+    for midi: i64 in 12..108 {
+        let step = Key.from_midi(midi).get()?
+        assert dorian.contains(step) == major.contains(step)
+    }
+    assert Scale.parse("F#", "minor")?.contains(key("Db4")?)
+    assert !Scale.parse("F#", "minor")?.contains(key("F4")?)
+    assert Scale.parse("F#", "harmonic-minor")?.contains(key("F4")?)
+    assert !Scale.parse("F#", "harmonic-minor")?.contains(key("E4")?)
+    for mode in Mode.values() {
+        let scale = Scale.new(Spelling { letter: .B, accidental: .Flat }, mode)
+        assert [midi for midi in 60i64..72 if scale.contains(Key.from_midi(midi).get()?)].len() == 7
+        assert scale.contains(key("A#3")?)
+    }
+}
+
+test "the nearest key of the scale stays inside the part" {
+    let scale = Scale.parse("C", "major")?
+    let near = [
+        scale.nearest(key("C#4")?, key("C4")?, key("C5")?),
+        scale.nearest(key("C#4")?, key("C#4")?, key("C5")?),
+        scale.nearest(HIGHEST, LOWEST, LOWEST),
+        scale.nearest(LOWEST, HIGHEST, HIGHEST),
+        scale.nearest(key("C4")?, key("C#4")?, key("C#4")?),
+    ]
+    assert near[0] == Key.parse("C4") && near[1] == Key.parse("D4")
+    assert near[2] == .Some(LOWEST) && near[3] == .Some(HIGHEST) && near[4].is_none()
+    for tonic in ["C4", "A##", "h", ""] { assert (try Scale.parse(tonic, "major")).is_err() }
+}
+
+test "every degree is spelled on its own letter" {
+    let scale = Scale.parse("Eb", "major")?
+    assert scale.spell(key("D#4")?).name() == "Eb4" && scale.spell(key("G#3")?).name() == "Ab3"
+    assert scale.spell(key("F#4")?).name() == "F#4" && scale.spell_borrowed(key("F#4")?).name() == "Gb4"
+    let sharps = Scale.parse("C#", "major")?
+    assert sharps.spell(key("C4")?).name() == "B#3" && sharps.spell(LOWEST).name() == "C0"
+    assert Scale.parse("Cb", "major")?.spell(HIGHEST).name() == "B7"
+}
+
+test "key signatures count fifths and find the common tonic" {
+    let signatures: Vec<(str, str, i64)> = [
+        ("D", "minor", -1), ("D", "dorian", 0), ("F#", "major", 6), ("Gb", "major", -6),
+        ("A", "harmonic-minor", 0), ("G", "mixolydian", 0), ("Ab", "minor", -7), ("A#", "major", -2),
+    ]
+    for (tonic, mode, fifths) in signatures { assert Scale.parse(tonic, mode)?.fifths() == fifths }
+    let major = Scale.parse("C", "major")?
+    assert major.at_tonic(1)?.name() == "Db major" && major.at_tonic(10)?.name() == "Bb major"
+    assert Scale.parse("A", "minor")?.at_tonic(1)?.name() == "C# minor"
+    assert Scale.parse("G", "dorian")?.at_tonic(2)?.name() == "D dorian"
+    for mode in Mode.values() {
+        for class in 0..12 {
+            let moved = Scale.new(Spelling { letter: .C }, mode).at_tonic(class)?
+            assert moved.tonic.class() == class && moved.fifths().abs() <= 6
+        }
+    }
+}
+
+test "chord roots and inversions follow enharmonic equivalence" {
+    let chord = Chord.parse("Bbmaj7/D")?
+    assert chord.root.class() == 10 && chord.lowest().class() == 2 && chord.name() == "Bbmaj7/D"
+    assert chord.tones() == Chord.parse("A#maj7")?.tones()
+    assert chord.tones() == Classes.of([10, 14, 17, 21], 0)
+    assert Chord.parse("F#m7/A")?.tones() == Classes.of([6, 9, 1, 4], 0)
+    assert Chord.parse("G7/B")?.lowest().class() == 11
+}
+
+test "every chord quality has its root and parses back" {
+    for quality in Quality.values() {
+        let chord = Chord.parse("C${quality.name()}")?
+        assert chord.quality == quality && chord.tones().contains(0) && chord.lowest().class() == 0
+    }
+    for name in ["", "c", "C7/F#", "C#m/", "C/F/G", "Amaj", "Bbb", "C3", "♭", "/", "Bbmaj7/F4", "-7"] {
+        assert (try Chord.parse(name)).is_err()
+    }
+}

@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn saturate(value: i32, drive: i32) -> i32 {
     if drive == 0 { return value }

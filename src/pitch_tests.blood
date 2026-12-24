@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 test "enharmonics and equal temperament" {
     assert pitch("A4") == 69

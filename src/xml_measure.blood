@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn read_measure(mut h: XmlHeader, doc: Vec<XmlNode>, node: u64, mut divisions: u64, origin: u64) -> XmlBar fails { Invalid } {
     let items = children(doc,node,"")

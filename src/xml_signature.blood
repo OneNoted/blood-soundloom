@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn modal_shift(mode: str) -> i64 {
     if mode == "lydian" { return 1 }

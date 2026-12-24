@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn continuation_ticks(token: str) -> u64 fails { Invalid } {
     if token == "~" { return 24 }

@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 struct Invalid { why: str }
 

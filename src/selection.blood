@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn select_audio(selector: str, rate: u64, frames: u64, marks: Markers) -> Edit fails { Invalid } {
     let cut = Edit { end: frames }

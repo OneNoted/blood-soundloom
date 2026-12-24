@@ -1,0 +1,118 @@
+namespace pitch
+
+@derive(Copy, Eq, Hash, std.Enum)
+pub enum Letter { C, D, E, F, G, A, B }
+
+const NATURALS: [u64; 7] = [0, 2, 4, 5, 7, 9, 11]
+const LETTERS: str = "CDEFGAB"
+
+pub fn Letter.symbol(letter: Letter) -> str { LETTERS[letter.index()..letter.index() + 1].clone() }
+
+pub fn Letter.parse(byte: u8) -> Option<Letter> {
+    if byte < 'A' || byte > 'G' { return .None }
+    Letter.at((byte - 'A' + 5).to_u64() % 7)
+}
+
+@derive(Copy, Eq, Hash, std.Enum)
+pub enum Accidental { Flat, Natural, Sharp }
+
+pub fn Accidental.semitones(accidental: Accidental) -> i64 {
+    match accidental { .Flat => -1, .Natural => 0, .Sharp => 1 }
+}
+
+pub fn Accidental.symbol(accidental: Accidental) -> str {
+    match accidental { .Flat => "b", .Natural => "", .Sharp => "#" }
+}
+
+@derive(Copy, Eq, Hash)
+pub struct Spelling {
+    pub letter: Letter
+    pub accidental: Accidental = .Natural
+}
+
+const SHARPS: [Spelling; 12] = [
+    Spelling { letter: .C },
+    Spelling { letter: .C, accidental: .Sharp },
+    Spelling { letter: .D },
+    Spelling { letter: .D, accidental: .Sharp },
+    Spelling { letter: .E },
+    Spelling { letter: .F },
+    Spelling { letter: .F, accidental: .Sharp },
+    Spelling { letter: .G },
+    Spelling { letter: .G, accidental: .Sharp },
+    Spelling { letter: .A },
+    Spelling { letter: .A, accidental: .Sharp },
+    Spelling { letter: .B },
+]
+
+const FLATS: [Spelling; 12] = [
+    Spelling { letter: .C },
+    Spelling { letter: .D, accidental: .Flat },
+    Spelling { letter: .D },
+    Spelling { letter: .E, accidental: .Flat },
+    Spelling { letter: .E },
+    Spelling { letter: .F },
+    Spelling { letter: .G, accidental: .Flat },
+    Spelling { letter: .G },
+    Spelling { letter: .A, accidental: .Flat },
+    Spelling { letter: .A },
+    Spelling { letter: .B, accidental: .Flat },
+    Spelling { letter: .B },
+]
+
+pub fn Spelling.sharp(class: u64) -> Spelling { SHARPS[class % 12] }
+
+pub fn Spelling.flat(class: u64) -> Spelling { FLATS[class % 12] }
+
+pub fn Spelling.starting(text: str) -> Option<Spelling> {
+    if text.is_empty() { return .None }
+    let letter = Letter.parse(text.byte(0))?
+    let accidental: Accidental = if text.len() < 2 { .Natural } else {
+        match text.byte(1) { 'b' => .Flat, '#' => .Sharp, _ => .Natural }
+    }
+    .Some(Spelling { letter, accidental })
+}
+
+pub fn Spelling.parse(text: str) -> Option<Spelling> {
+    let spelling = Spelling.starting(text)?
+    if spelling.width() == text.len() { .Some(spelling) } else { .None }
+}
+
+pub fn Spelling.width(spelling: Spelling) -> u64 { if spelling.accidental == .Natural { 1 } else { 2 } }
+
+pub fn Spelling.name(spelling: Spelling) -> str { "${spelling.letter.symbol()}${spelling.accidental.symbol()}" }
+
+pub fn Spelling.class(spelling: Spelling) -> u64 {
+    ((NATURALS[spelling.letter.index()] + 12).to_i64() + spelling.accidental.semitones()).to_u64() % 12
+}
+
+@derive(Copy, Eq)
+pub struct Written {
+    pub spelling: Spelling
+    pub octave: u64
+}
+
+pub fn Written.parse(text: str) -> Option<Written> {
+    let spelling = Spelling.starting(text)?
+    if text.len() != spelling.width() + 1 { return .None }
+    let digit = text.byte(text.len() - 1)
+    if digit < '0' || digit > '7' { return .None }
+    .Some(Written { spelling, octave: (digit - '0').to_u64() })
+}
+
+pub fn Written.sharp(key: Key) -> Written { Written { spelling: Spelling.sharp(key.class()), octave: key.midi() / 12 - 1 } }
+
+pub fn Written.near(spelling: Spelling, key: Key) -> Option<Written> {
+    if spelling.class() != key.class() { return .None }
+    let natural = Key.moved(key, -spelling.accidental.semitones())?
+    .Some(Written { spelling, octave: natural.midi() / 12 - 1 })
+}
+
+pub fn Written.key(written: Written) -> Option<Key> {
+    let natural = 12 + written.octave * 12 + NATURALS[written.spelling.letter.index()]
+    Key.from_midi(natural.to_i64() + written.spelling.accidental.semitones())
+}
+
+pub fn Written.name(written: Written) -> str { "${written.spelling.name()}${written.octave}" }
+
+pub fn Written.step(written: Written) -> i64 { (written.octave * 7 + written.spelling.letter.index()).to_i64() }

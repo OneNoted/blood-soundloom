@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn check_session(bytes: Vec<u8>) fails { Invalid } {
     let size = project_size()

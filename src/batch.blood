@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 struct AlbumStats {
     duration: f64 = 0.0,

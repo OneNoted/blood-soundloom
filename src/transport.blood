@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 pub fn beat_at(bpm: u64, swing: u64, rate: u64, steps: u64, sample: u64, nearest: bool) -> u64 {
     if bpm < 60 || bpm > 220 || swing > 40 || rate < 8000 || rate > 48000 || steps > 256 { return 0 }

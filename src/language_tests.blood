@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 test "calls compile from the inside out" {
     let code = compile_expression("chain( base , shift(base,-12), rev(tag) )")?

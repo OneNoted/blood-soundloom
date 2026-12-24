@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn example_kit(row: u64, frames: u64) -> Vec<u8> {
     let bytes = Vec.filled(196 + frames * 2, 0u8)

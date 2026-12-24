@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 test "MusicXML index separates nested elements and skips declarations" {
     let source = "﻿<?xml version='1.0'?>\n<!DOCTYPE score-partwise PUBLIC 'example' 'unused.dtd'>\n<score-partwise version=\"4.0\"><!-- page --><part id = 'A'><measure number='1'><note><rest/></note><note><duration> 12 </duration></note></measure></part><part id=\"B\"/></score-partwise>"

@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn same_pattern(bytes: [u8], left: u64, right: u64) -> bool {
     for i in 0..512 {

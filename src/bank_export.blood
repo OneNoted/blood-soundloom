@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn extract_sample(kit: Vec<u8>, row: u64) -> Vec<u8> fails { Invalid } {
     let pos = sample_slot(kit.view_of(), row)

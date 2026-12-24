@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 pub fn set_mix_track(mut data: [u64], row: u64, level: u64, pan: u64, state: u64) -> bool {
     if !valid_layout(data) || row >= data[5] || level > 200 || pan > 100 || state > 2 { return false }

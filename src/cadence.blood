@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn cadence_boundary(staff: StaffDraft, bar: u64) -> u64 {
     let count = staff.parts[0].bars.len()

@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn cue_label_size(data: [u64], names: [u8], index: u64) -> u64 {
     let field = 2 * data[6] + data[5] + index

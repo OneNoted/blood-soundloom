@@ -1,0 +1,44 @@
+namespace parse
+
+const LONGEST_DECIMAL: u64 = 8
+
+pub fn number(text: str, low: u64, high: u64) -> u64 fails { soundloom.Error } {
+    let value = std.num.parse_u64(text) ?? fail .NotNumber("$text")
+    if value < low || value > high { fail .OutOfRange { text: "$text", low, high } }
+    value
+}
+
+pub fn words(line: str) -> Vec<str> { [word.clone() for word in line.split(" ") if !word.is_empty()] }
+
+pub fn is_name(text: str) -> bool {
+    if text.is_empty() || std.text.is_ascii_digit(text.byte(0)) { return false }
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if c != '_' && !std.text.is_ascii_alnum(c) { return false }
+    }
+    true
+}
+
+pub fn name(text: str, longest: u64) -> str fails { soundloom.Error } {
+    if !is_name(text) || text.len() > longest {
+        fail .Refused("expected a name of up to $longest letters, digits or underscores")
+    }
+    text.clone()
+}
+
+pub fn semitones(text: str) -> i64 fails { soundloom.Error } {
+    if text.starts_with("-") { return -number(text[1..], 0, 95)?.to_i64() }
+    number(text, 0, 95)?.to_i64()
+}
+
+pub fn decimal(text: str, low: f64, high: f64) -> f64 fails { soundloom.Error } {
+    let digits = std.text.strip_prefix(text, "-") ?? std.text.strip_prefix(text, "+") ?? text
+    let whole = digits.find(".") ?? digits.len()
+    let count = if whole == digits.len() { whole } else { digits.len() - 1 }
+    let places = count - std.num.min(whole, count)
+    let plain = digits.replace(".", "").len() == count && whole > 0 && (whole == digits.len() || places > 0)
+    let value = std.num.parse_f64(text) ?? fail .Refused("invalid decimal $text")
+    if !plain || places > 2 || count > LONGEST_DECIMAL { fail .Refused("invalid decimal $text") }
+    if value < low || value > high { fail .Refused("$text outside $low..$high") }
+    value
+}

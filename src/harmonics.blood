@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn sine(phase: u64) -> i64 {
     let x = phase % 32768

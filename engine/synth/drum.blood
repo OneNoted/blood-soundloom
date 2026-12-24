@@ -1,0 +1,54 @@
+namespace synth
+
+@derive(Copy, Eq)
+pub enum Drum { Kick, Snare, Clap, Hat, Tom, OpenHat }
+
+pub fn Drum.from_key(key: pitch.Key) -> Option<Drum> {
+    match key.midi() {
+        36 => .Some(.Kick),
+        38 => .Some(.Snare),
+        39 => .Some(.Clap),
+        42 => .Some(.Hat),
+        45 => .Some(.Tom),
+        46 => .Some(.OpenHat),
+        _ => .None,
+    }
+}
+
+fn Drum.milliseconds(drum: Drum) -> u64 {
+    match drum { .Hat => 65, .OpenHat => 360, _ => 180 }
+}
+
+fn Drum.seed(drum: Drum) -> u64 {
+    let midi: u64 = match drum { .Kick => 36, .Snare => 38, .Clap => 39, .Hat => 42, .Tom => 45, .OpenHat => 46 }
+    midi * 997
+}
+
+fn noise(seed: u64) -> i64 {
+    let x = (seed * 1_664_525 + 1_013_904_223) & 0xffff_ffff
+    x = ((x ^ (x >> 13)) * 2_246_822_519) & 0xffff_ffff
+    ((x ^ (x >> 16)) & 0xffff).to_i64() - 32768
+}
+
+fn falling(root: u64, age: u64, rate: u64) -> i64 {
+    triangle((age * CYCLE * root / rate + age * CYCLE * 145 / (rate + age * 50)) % CYCLE)
+}
+
+fn Drum.hit(drum: Drum, age: u64, milliseconds: u64, rate: u64) -> i64 {
+    let hiss = noise(age + drum.seed())
+    match drum {
+        .Kick => falling(52, age, rate),
+        .Tom => falling(107, age, rate),
+        .Snare => (hiss + triangle(age * 190 * CYCLE / rate % CYCLE)) / 2,
+        .Clap => if milliseconds < 45 && milliseconds % 15 > 7 { 0 } else { hiss },
+        .Hat | .OpenHat => (hiss - noise(age + drum.seed() + 1)) / 2,
+    }
+}
+
+fn Drum.sample(drum: Drum, age: u64, rate: u64) -> i64 {
+    let milliseconds = age * 1000 / rate
+    let length = drum.milliseconds()
+    if milliseconds >= length { return 0 }
+    let left = (length - milliseconds).to_i64()
+    drum.hit(age, milliseconds, rate) * left * left / (length * length).to_i64()
+}

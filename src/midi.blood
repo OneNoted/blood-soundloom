@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn delta(mut out: Vec<u8>, ticks: u64) {
     if ticks >= 2097152 { out.push((128 + ticks / 2097152).to_u8()) }

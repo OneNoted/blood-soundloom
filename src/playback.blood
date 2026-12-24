@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 pub fn step_frame(bpm: u64, swing: u64, rate: u64, step: u64) -> u64 {
     let units = step * 100 + (step % 2) * swing

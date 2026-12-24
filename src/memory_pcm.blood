@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn memory_pcm(bytes: [u8], pcm: Pcm, frames: u64, mut taps: [f64], mut plane: [f64], mut work: [i64], mut out: [u8]) -> bool {
     let clock = rate_ratio(pcm.rate, 24000)

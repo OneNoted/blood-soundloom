@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 test "signed PCM and RIFF sizes" {
     let wave = wav([-32768i64, 0i64, 32767i64], 8000)

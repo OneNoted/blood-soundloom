@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 test "set paths and transition semantics" {
     let source = "; live album\nIntro 80 1 +250 open.loom\nScene 95 3 -800 music/take 2.slt\n"

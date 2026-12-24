@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn placed_pair(v: Voicing, high: u64, low: u64, at: u64) -> PairWindow {
     PairWindow {

@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn fill_plane(bytes: [u8], pcm: Pcm, channel: u64, radius: u64, mut plane: [f64]) {
     let offset = channel * pcm.bits / 8

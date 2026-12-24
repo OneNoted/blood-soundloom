@@ -1,0 +1,109 @@
+namespace pitch
+
+@derive(Copy, Eq, std.Enum)
+pub enum Mode {
+    Major
+    Dorian
+    Phrygian
+    Lydian
+    Mixolydian
+    Minor
+    Locrian
+    @std.Name(text: "harmonic-minor")
+    HarmonicMinor
+}
+
+const MINOR_ROTATION: u64 = 5
+const RAISED_SEVENTH: u64 = 11
+
+@derive(Copy, Eq)
+pub struct Scale {
+    pub tonic: Spelling
+    pub mode: Mode
+    priv degrees: [u64; 7]
+}
+
+pub fn Scale.new(tonic: Spelling, mode: Mode) -> Scale {
+    let rotation = if mode == .HarmonicMinor { MINOR_ROTATION } else { mode.index() }
+    let degrees: [u64; 7] = [0; 7]
+    for i in 0..7 { degrees[i] = (NATURALS[(rotation + i) % 7] + 12 - NATURALS[rotation]) % 12 }
+    if mode == .HarmonicMinor { degrees[6] = RAISED_SEVENTH }
+    Scale { tonic, mode, degrees }
+}
+
+pub fn Scale.parse(tonic: str, mode: str) -> Scale fails { soundloom.Error } {
+    let root = Spelling.parse(tonic) ?? fail .Refused("expected a tonic such as C, F# or Bb")
+    Scale.new(root, Mode.from_name(mode) ?? fail .Refused("unknown mode $mode, try major or minor"))
+}
+
+pub fn Scale.name(scale: Scale) -> str { "${scale.tonic.name()} ${scale.mode.name()}" }
+
+pub fn Scale.degree(scale: Scale, number: u64) -> u64 { scale.degrees[number] }
+
+pub fn Scale.above_tonic(scale: Scale, class: u64) -> u64 { (class + 12 - scale.tonic.class()) % 12 }
+
+pub fn Scale.contains(scale: Scale, key: Key) -> bool {
+    let distance = scale.above_tonic(key.class())
+    scale.degrees.any { degree => degree == distance }
+}
+
+pub fn Scale.spell(scale: Scale, key: Key) -> Written {
+    let distance = scale.above_tonic(key.class())
+    for i in 0..7 {
+        if distance != scale.degrees[i] { continue }
+        let letter = Letter.at((scale.tonic.letter.index() + i) % 7) ?? scale.tonic.letter
+        for accidental in Accidental.values() {
+            if Written.near(Spelling { letter, accidental }, key) is .Some(written) { return written }
+        }
+    }
+    Written.sharp(key)
+}
+
+pub fn Scale.spell_borrowed(scale: Scale, key: Key) -> Written {
+    if scale.contains(key) || scale.fifths() >= 0 { return scale.spell(key) }
+    Written.near(Spelling.flat(key.class()), key) ?? scale.spell(key)
+}
+
+pub fn Scale.nearest(scale: Scale, key: Key, low: Key, high: Key) -> Option<Key> {
+    let best: Option<Key> = .None
+    for midi in low.midi()..=high.midi() {
+        let near = Key.from_midi(midi.to_i64()) ?? continue
+        if !scale.contains(near) { continue }
+        if best is .Some(found) && near.above(key).abs() >= found.above(key).abs() { continue }
+        best = .Some(near)
+    }
+    best
+}
+
+fn Mode.fifths(mode: Mode) -> i64 {
+    match mode {
+        .Major => 0,
+        .Lydian => 1,
+        .Mixolydian => -1,
+        .Dorian => -2,
+        .Minor | .HarmonicMinor => -3,
+        .Phrygian => -4,
+        .Locrian => -5,
+    }
+}
+
+const FIFTHS: [Letter; 7] = [.F, .C, .G, .D, .A, .E, .B]
+
+pub fn Scale.fifths(scale: Scale) -> i64 {
+    let letter: i64 = 0
+    for i in 0..7 { if FIFTHS[i] == scale.tonic.letter { letter = i.to_i64() - 1 } }
+    let count = scale.mode.fifths() + 7 * scale.tonic.accidental.semitones() + letter
+    if count > 7 { count - 12 } else if count < -7 { count + 12 } else { count }
+}
+
+pub fn Scale.from_fifths(fifths: i64, mode: Mode) -> Scale fails { soundloom.Error } {
+    if fifths < -7 || fifths > 7 { fail .Refused("expected a conventional key signature") }
+    let steps = (fifths - mode.fifths() + 8).to_u64()
+    let accidental: Accidental = match steps / 7 { 0 => .Flat, 1 => .Natural, _ => .Sharp }
+    Scale.new(Spelling { letter: FIFTHS[steps % 7], accidental }, mode)
+}
+
+pub fn Scale.at_tonic(scale: Scale, class: u64) -> Scale fails { soundloom.Error } {
+    let fifths = (class.to_i64() * 7 + scale.mode.fifths() + 24) % 12
+    Scale.from_fifths(if fifths > 6 { fifths - 12 } else { fifths }, scale.mode)?
+}

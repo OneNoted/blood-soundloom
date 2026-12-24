@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn exercise_source() -> str {
     "tempo 96\nkey C major\nmeter 4/4\nrule parallels Reed Bow\nrule leading Reed\nrule cadence Reed Bow authentic\npart Reed mono C4 E5 organ 25\n| G4 A4 B4 A4\npart Bow mono C2 C4 triangle 26\n| C3 D3 G3 C3"

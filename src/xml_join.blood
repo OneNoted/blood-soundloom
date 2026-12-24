@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn xml_tied_pitches(prior: XmlAttack, a: XmlAttack) fails { Invalid } {
     if prior.keys.len() != a.keys.len() { fail Invalid { why: "tie must hold the full chord" } }

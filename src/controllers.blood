@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 struct Controls {
     volume: Vec<Point>,

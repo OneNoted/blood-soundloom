@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 test "a tie extends an entire chord even across several bars" {
     let v = sequence("C4+E4:72!54 | ~:96 | ~:12 G4:12")?

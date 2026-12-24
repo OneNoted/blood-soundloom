@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn same_attack(left: PrintedEvent, right: PrintedEvent) -> bool {
     if left.end != right.start || left.pitches.len() != right.pitches.len() || right.pitches.len() == 0 { return false }

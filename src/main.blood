@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { Invalid, std.sys.IoError, std.Malformed } {
     let cmd = std.sys.Env.arg(0) ?? ""

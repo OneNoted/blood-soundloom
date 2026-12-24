@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 test "MusicXML keeps dotted rhythms and exact triplet counts" {
     let v = xml_value(36)

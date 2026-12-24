@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 test "mix clock addresses and repeats retain fractional grid phase" {
     let clock = MixClock { bpm: 137, beats: 3 }

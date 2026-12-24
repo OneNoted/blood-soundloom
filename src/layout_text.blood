@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn emit_bytes(mut out: [u8], mut at: u64, bytes: [u8]) {
     if at + bytes.len() > out.len() { at = out.len() + 1; return }

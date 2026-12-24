@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn add_ride(mut timeline: Timeline, words: Vec<str>) fails { Invalid } {
     if words.len() < 3 || words.len() > 514 { fail Invalid { why: "expected ride TRACK and 1..512 TIME=LEVEL,PAN points" } }

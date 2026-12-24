@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 test "events follow rests and bars cost no ticks" {
     let v = sequence("D3:8  -:16 | A3 -:4")?

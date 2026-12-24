@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn xml_label(raw: str, mut used: Vec<str>) -> str {
     let out: Vec<u8> = []

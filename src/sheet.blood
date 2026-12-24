@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn sheet_name(path: str) -> str {
     let parts = path.split("/")

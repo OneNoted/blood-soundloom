@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn xml_tempo(mut out: Vec<u8>, bpm: u64, offset: u64) {
     out.push_str("<direction placement='above'><direction-type><metronome>")

@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn read_checked(path: str) -> CheckedScore needs { std.sys.Fs } fails { Invalid, std.sys.IoError, std.Malformed } {
     if std.sys.Fs.stat(path)?.len > 1048576 { fail Invalid { why: "staff exceeds 1 MiB" } }

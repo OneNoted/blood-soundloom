@@ -1,0 +1,171 @@
+namespace score
+
+pub const BLOCK: u64 = 8192
+const LONGEST_SECONDS: u64 = 1800
+const FULL_LEVEL: i64 = 10_000
+const CENTRE: i64 = 5000
+
+@derive(Copy, Eq)
+pub struct Window {
+    pub start: u64
+    pub count: u64
+}
+
+fn curve(points: Vec<Point>, clock: Clock, rate: u64, window: Window) -> Vec<i64> {
+    let out = Vec.with_capacity<i64>(window.count)
+    if points.is_empty() { return out }
+    let end = window.start + window.count
+    let left: u64 = 0
+    let value = points[0].value.to_i64() * 100
+    for i in 1..points.len() {
+        let right = clock.frame(points[i].tick, rate)
+        let next = points[i].value.to_i64() * 100
+        for frame in std.num.max(left, window.start)..std.num.min(right, end) {
+            out.push(value + (next - value) * (frame - left).to_i64() / (right - left).to_i64())
+        }
+        left = right
+        value = next
+    }
+    while out.len() < window.count { out.push(value) }
+    out
+}
+
+fn Track.first_sounding(track: Track, clock: Clock, rate: u64, frame: u64) -> u64 {
+    track.phrase.notes.view_of().partition_point { note => clock.frame(note.end, rate) <= frame }
+}
+
+fn Track.mix(track: Track, clock: Clock, rate: u64, window: Window, stereo: bool, mut out: Vec<i64>) {
+    let volume = curve(track.volume, clock, rate, window)
+    let balance = curve(track.balance, clock, rate, window)
+    let end = window.start + window.count
+    for index in track.first_sounding(clock, rate, window.start)..track.phrase.notes.len() {
+        let note = track.phrase.notes[index]
+        let start = clock.frame(note.start, rate)
+        if start >= end { break }
+        let stop = clock.frame(note.end, rate)
+        let tone = track.voice.tone(note.key, track.envelope, stop - start, rate)
+        let level = (track.gain * note.velocity).to_i64()
+        for frame in std.num.max(start, window.start)..std.num.min(stop, end) {
+            let at = frame - window.start
+            let value = tone.sample(frame - start) * level / 10_000_000
+            if !volume.is_empty() { value = value * volume[at] / FULL_LEVEL }
+            if !stereo {
+                out[at] += value
+                continue
+            }
+            let pan = if balance.is_empty() { track.pan.to_i64() * 100 } else { balance[at] }
+            out[at * 2] += value * std.num.min(FULL_LEVEL - pan, CENTRE) / CENTRE
+            out[at * 2 + 1] += value * std.num.min(pan, CENTRE) / CENTRE
+        }
+    }
+}
+
+pub fn Song.mix(song: Song, window: Window) -> Vec<i64> { song.mix_at(song.rate, window, song.stereo) }
+
+pub fn Song.mix_at(song: Song, rate: u64, window: Window, stereo: bool) -> Vec<i64> {
+    let out = Vec.filled(if stereo { window.count * 2 } else { window.count }, 0i64)
+    for track in song.tracks { if track.gain > 0 { track.mix(song.clock, rate, window, stereo, mut out) } }
+    out
+}
+
+@derive(Copy)
+pub struct Gain {
+    pub target: u64 = 1
+    pub peak: u64 = 1
+}
+
+pub fn Song.section(song: Song, from: u64, to: u64) -> Window fails { soundloom.Error } {
+    if from >= to || to > song.ticks { fail .Refused("invalid tick range") }
+    let start = song.frame(from)
+    let count = song.frame(to) - start
+    if count > song.rate * LONGEST_SECONDS { fail .Refused("render exceeds 30 minutes") }
+    Window { start, count }
+}
+
+pub fn Window.each_block(window: Window, body: Window -> () fails E) fails E {
+    let at: u64 = 0
+    while at < window.count {
+        let count = std.num.min(window.count - at, BLOCK)
+        body(Window { start: window.start + at, count })?
+        at += count
+    }
+}
+
+pub fn Song.play(song: Song, window: Window, gain: Gain, emit: Vec<i64> -> () fails E) fails E {
+    window.each_block { block =>
+        let samples = [
+            synth.limited(sample * gain.target.to_i64() / gain.peak.to_i64()) for sample in song.mix(block)
+        ]
+        emit(samples)?
+    }?
+}
+
+@derive(Copy)
+pub struct Meter {
+    pub count: u64 = 0
+    pub peak: u64 = 0
+    pub clipped: u64 = 0
+    priv squares: u64 = 0
+    priv sum: i64 = 0
+}
+
+pub struct Levels {
+    pub left: Meter = Meter {}
+    pub right: Option<Meter> = .None
+}
+
+fn Meter.observe(mut meter: Meter, raw: i64) {
+    let value = synth.limited(raw)
+    meter.peak = std.num.max(meter.peak, raw.unsigned_abs())
+    if value != raw { meter.clipped += 1 }
+    meter.squares += (value * value).to_u64()
+    meter.sum += value
+    meter.count += 1
+}
+
+pub fn Meter.rms(meter: Meter) -> u64 {
+    if meter.count == 0 { return 0 }
+    let mean = meter.squares / meter.count
+    let low: u64 = 0
+    let high: u64 = 32769
+    while low + 1 < high {
+        let middle = low + (high - low) / 2
+        if middle * middle > mean { high = middle } else { low = middle }
+    }
+    low
+}
+
+fn Meter.line(meter: Meter, name: str) -> str {
+    let bias = meter.sum / meter.count.to_i64()
+    "$name: peak ${meter.peak}, RMS ${meter.rms()}, DC $bias, clipped ${meter.clipped}/${meter.count}\n"
+}
+
+pub fn Song.levels(song: Song) -> Levels fails { soundloom.Error } {
+    let left = Meter {}
+    let right = Meter {}
+    song.section(0, song.ticks)?.each_block { block =>
+        let samples = song.mix(block)
+        if !song.stereo {
+            for sample in samples { left.observe(sample) }
+            return
+        }
+        for i in 0..block.count {
+            left.observe(samples[i * 2])
+            right.observe(samples[i * 2 + 1])
+        }
+    }
+    Levels { left, right: if song.stereo { .Some(right) } else { .None } }
+}
+
+pub fn Levels.report(levels: Levels) -> str {
+    let .Some(right) = levels.right else { return levels.left.line("mono") }
+    "${levels.left.line("left")}${right.line("right")}"
+}
+
+pub fn Song.normal_gain(song: Song, percent: u64) -> Gain fails { soundloom.Error } {
+    if percent < 1 || percent > 100 { fail .Refused("expected a peak from 1 to 100 percent") }
+    let levels = song.levels()?
+    let peak = levels.left.peak
+    if levels.right is .Some(right) { peak = std.num.max(peak, right.peak) }
+    if peak == 0 { Gain {} } else { Gain { target: percent * 32767 / 100, peak } }
+}

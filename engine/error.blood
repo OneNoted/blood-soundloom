@@ -1,0 +1,40 @@
+namespace soundloom
+
+pub enum Error {
+    Refused(str)
+    NotNumber(str)
+    OutOfRange { text: str, low: u64, high: u64 }
+    Unknown { what: str, name: str }
+    Duplicate { what: str, name: str }
+    AtLine { line: u64, error: Error }
+    AtColumn { line: u64, column: u64, place: str, error: Error }
+    In { name: str, error: Error }
+}
+
+pub fn Error.message(error: Error) -> str {
+    match error {
+        .Refused(why) => why.clone(),
+        .NotNumber(text) => "expected a number, got '$text'",
+        .OutOfRange { text, low, high } => "$text outside $low..$high",
+        .Unknown { what, name } => "unknown $what $name",
+        .Duplicate { what, name } => "duplicate $what $name",
+        .AtLine { line, error } => "line $line: ${error.message()}",
+        .AtColumn { line, column, place, error } => "$line:$column $place: ${error.message()}",
+        .In { name, error } => "$name: ${error.message()}",
+    }
+}
+
+@derive(Copy, Eq)
+pub struct Position {
+    pub line: u64 = 1
+    pub column: u64 = 1
+}
+
+pub fn Error.position(error: Error) -> Option<Position> {
+    match error {
+        .AtLine { line, .. } => .Some(Position { line }),
+        .AtColumn { line, column, .. } => .Some(Position { line, column }),
+        .In { error, .. } => error.position(),
+        _ => .None,
+    }
+}

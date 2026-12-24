@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn projected_range(k: Scale, room: PitchRoom, shift: i64) -> str {
     if room.high == 0 { return "," }

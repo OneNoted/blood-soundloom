@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn line_index(score: CheckedScore, name: str) -> u64 fails { Invalid } {
     for i in 0..score.staff.parts.len() {

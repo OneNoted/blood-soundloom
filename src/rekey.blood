@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn rewrite_key_line(mut out: Vec<u8>, raw: str, kind: str, target: Scale, shift: i64) fails { Invalid } {
     let at = 0u64

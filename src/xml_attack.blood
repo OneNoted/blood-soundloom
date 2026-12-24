@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 struct XmlAttack {
     keys: Vec<u64> = [],

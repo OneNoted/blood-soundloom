@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 
 fn write_cues(mut out: Vec<u8>, cues: Vec<Cue>) {

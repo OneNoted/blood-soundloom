@@ -1,0 +1,74 @@
+namespace synth
+
+@derive(Copy, Eq, std.Enum)
+pub enum Voice { Triangle, Square, Pulse, Saw, Pluck, Drums, Sine, Organ, Bell, Pad }
+
+const CYCLE: u64 = 65536
+const HALF: u64 = CYCLE / 2
+const PEAK: i64 = 32767
+
+fn triangle(phase: u64) -> i64 {
+    if phase < HALF { phase.to_i64() * 2 - 32768 } else { 98303 - phase.to_i64() * 2 }
+}
+
+fn sine(phase: u64) -> i64 {
+    let x = phase % HALF
+    let parabola = x * (HALF - x) / 8192
+    let curve = parabola - 9 * parabola * (HALF - parabola) / 1_310_720
+    let height = (curve * 32767 / 32768).to_i64()
+    if phase % CYCLE >= HALF { -height } else { height }
+}
+
+fn fading(sample: i64, age: u64, speed: u64, rate: u64) -> i64 { sample * rate.to_i64() / (rate + age * speed).to_i64() }
+
+@derive(Copy)
+pub struct Tone {
+    priv voice: Voice
+    priv key: pitch.Key
+    priv contour: Contour
+    priv millihertz: u64
+    priv rate: u64
+}
+
+pub fn Voice.tone(voice: Voice, key: pitch.Key, envelope: Envelope, length: u64, rate: u64) -> Tone {
+    Tone { voice, key, contour: envelope.over(length, rate), millihertz: key.millihertz(), rate }
+}
+
+pub fn Voice.plays(voice: Voice, key: pitch.Key) -> bool { voice != .Drums || Drum.from_key(key).is_some() }
+
+fn Tone.phase(tone: Tone, millihertz: u64, age: u64) -> u64 {
+    let period = tone.rate * 1000
+    (age * millihertz % period) * CYCLE / period
+}
+
+fn Tone.partial(tone: Tone, phase: u64, multiple: u64) -> i64 {
+    if tone.millihertz * multiple >= tone.rate * 500 { 0 } else { sine(phase * multiple) }
+}
+
+fn Tone.detuned(tone: Tone, phase: u64, age: u64) -> i64 {
+    let spread = tone.millihertz / 200
+    let flat = sine(tone.phase(tone.millihertz - spread, age))
+    let sharp = sine(tone.phase(tone.millihertz + spread, age))
+    let swell = std.num.min(age * 10, tone.rate)
+    (flat + sharp + 2 * sine(phase)) * swell.to_i64() / (4 * tone.rate).to_i64()
+}
+
+fn Tone.wave(tone: Tone, age: u64) -> i64 {
+    let phase = tone.phase(tone.millihertz, age)
+    match tone.voice {
+        .Triangle => triangle(phase),
+        .Square => if phase < HALF { PEAK } else { -32768 },
+        .Pulse => if phase < CYCLE / 4 { PEAK } else { -10922 },
+        .Saw => phase.to_i64() - 32768,
+        .Pluck => fading(triangle(phase), age, 16, tone.rate),
+        .Drums => if Drum.from_key(tone.key) is .Some(drum) { drum.sample(age, tone.rate) } else { 0 },
+        .Sine => sine(phase),
+        .Organ => (sine(phase) * 8 + tone.partial(phase, 2) * 4 + tone.partial(phase, 3) * 3 + tone.partial(phase, 4)) / 16,
+        .Bell => (3 * fading(sine(phase), age, 5, tone.rate) + fading(tone.partial(phase, 5), age, 24, tone.rate)) / 4,
+        .Pad => tone.detuned(phase, age),
+    }
+}
+
+pub fn Tone.sample(tone: Tone, age: u64) -> i64 { tone.wave(age) * tone.contour.gain(age) }
+
+pub fn limited(sample: i64) -> i64 { std.num.clamp(sample, -32768, 32767) }

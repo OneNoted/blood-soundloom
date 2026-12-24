@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 test "audio starts and stops on clock boundaries" {
     let s = parse("tempo 120\nsquare 50 -:1 A4:1 -:1")?

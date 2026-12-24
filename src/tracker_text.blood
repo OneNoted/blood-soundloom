@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn field(mut out: [u8], at: u64, value: u64) -> u64 {
     out[at] = ' '

@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn slot_header(mut bytes: [u8], pos: u64, root: u8, mode: u8, reverse: u8, count: u64, first: u64, end: u64, begin_loop: u64, end_loop: u64) {
     bytes[pos] = root

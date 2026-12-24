@@ -1,0 +1,188 @@
+namespace score
+
+const MOST_POINTS: u64 = 512
+const DEFAULT_RATE: u64 = 16000
+const RESERVED: [str; 9] = ["tempo", "rate", "at", "pattern", "let", "def", "patch", "volume", "pan"]
+
+pub struct Reader {
+    pub library: Library = Library {}
+    pub song: Song = Song { clock: Clock { marks: [] } }
+    priv rate: Option<u64> = .None
+}
+
+pub fn parse(text: str) -> Song fails { soundloom.Error } {
+    let reader = Reader {}
+    let number: u64 = 0
+    for raw in text.split("\n") {
+        number += 1
+        let line = raw.trim()
+        if line.is_empty() || line.starts_with(";") { continue }
+        try { reader.read(line)? } catch { error => fail .AtLine { line: number, error } }
+    }
+    reader.finish()?
+}
+
+pub fn Reader.has_tempo(reader: Reader) -> bool { !reader.song.clock.marks.is_empty() }
+
+pub fn Reader.read(mut reader: Reader, line: str) fails { soundloom.Error } {
+    let head = line.split_once(" ") ?? fail .Refused("incomplete line: $line")
+    let rest = head.after.trim()
+    let word = head.before
+    if !reader.has_tempo() {
+        if word != "tempo" { fail .Refused("expected tempo first") }
+        reader.song.clock = Clock.parse(rest)?
+        return
+    }
+    if word == "at" { reader.song.clock.read_change(rest)? }
+    else if word == "rate" { reader.set_rate(rest)? }
+    else if word == "patch" { reader.library.read_patch(rest)? }
+    else if word == "def" { reader.library.define(rest)? }
+    else if word == "pattern" || word == "let" { reader.library.read_pattern(rest, word == "let")? }
+    else if word == "volume" || word == "pan" { reader.automate(rest, word == "pan")? }
+    else { reader.add_track(word, rest)? }
+}
+
+fn Reader.set_rate(mut reader: Reader, text: str) fails { soundloom.Error } {
+    if reader.rate.is_some() { fail .Refused("duplicate sample rate") }
+    reader.rate = .Some(parse.number(text, 8000, 48000)?)
+}
+
+fn Library.read_patch(mut library: Library, text: str) fails { soundloom.Error } {
+    let words = parse.words(text)
+    if words.len() != 6 { fail .Refused("expected patch NAME VOICE ATTACK DECAY SUSTAIN RELEASE") }
+    let name = words[0].clone()
+    if !parse.is_name(name) || synth.Voice.from_name(name).is_some() { fail .Refused("invalid patch name $name") }
+    if RESERVED.any({ word => word == name }) { fail .Refused("reserved patch name $name") }
+    let voice = synth.Voice.from_name(words[1]) ?? fail .Unknown { what: "patch voice", name: words[1].clone() }
+    let envelope = synth.Envelope {
+        attack: parse.number(words[2], 1, 10000)?,
+        decay: parse.number(words[3], 0, 10000)?,
+        sustain: parse.number(words[4], 0, 100)?,
+        release: parse.number(words[5], 1, 10000)?,
+    }
+    library.add_patch(Patch { name, voice, envelope })?
+}
+
+fn Library.read_pattern(mut library: Library, text: str, computed: bool) fails { soundloom.Error } {
+    let parts = text.split_once(" ") ?? fail .Refused("expected pattern name and music")
+    if !computed {
+        library.add_pattern(parts.before, library.phrase(parts.after)?)?
+        return
+    }
+    if !parse.is_name(parts.before) { fail .Refused("invalid binding name") }
+    let body = std.text.strip_prefix(parts.after.trim(), "=") ?? fail .Refused("expected let NAME = expression")
+    library.add_pattern(parts.before, library.evaluate(body)?)?
+}
+
+pub fn Library.phrase(library: Library, line: str) -> Phrase fails { soundloom.Error } {
+    let phrase = Phrase {}
+    let first: u64 = 0
+    let origin: u64 = 0
+    for word in line.split(" ") {
+        if word.is_empty() || word == "|" { continue }
+        let token = Token.parse(word)?
+        if token is .Repeat { times } {
+            if phrase.ticks == origin { fail .Refused("empty phrase before $word") }
+            phrase.repeat(first, origin, times)?
+            first = phrase.notes.len()
+            origin = phrase.ticks
+            continue
+        }
+        if token.tones().any({ tone => tone.borrowed }) { fail .Refused("unknown pitch in $word") }
+        library.play(mut phrase, token, first)?
+    }
+    phrase
+}
+
+pub fn Library.play(library: Library, mut phrase: Phrase, token: Token, first: u64) fails { soundloom.Error } {
+    match token {
+        .Hold { ticks } => phrase.hold(first, ticks ?? BEAT)?,
+        .Call { pattern, shift } => phrase.append(library.pattern(pattern)?, shift)?,
+        .Rest { ticks } => {
+            check_size(phrase.notes.len(), phrase.ticks + (ticks ?? BEAT))?
+            phrase.ticks += ticks ?? BEAT
+        },
+        .Tones { tones, ticks, velocity } => {
+            let start = phrase.ticks
+            let end = start + (ticks ?? BEAT)
+            check_size(phrase.notes.len() + tones.len(), end)?
+            for tone in tones { phrase.notes.push(Note { key: tone.key, velocity: velocity ?? 100, start, end }) }
+            phrase.ticks = end
+        },
+        .Repeat { .. } => fail .Refused("a repeat needs a phrase before it"),
+    }
+}
+
+pub fn Library.sound(library: Library, instrument: str, level: str) -> Track fails { soundloom.Error } {
+    let spec = instrument.split(":")
+    if spec.len() > 2 { fail .Refused("expected instrument:program") }
+    let program: Option<u64> = if spec.len() == 2 { .Some(parse.number(spec[1], 1, 128)?) } else { .None }
+    let patch = library.patch(spec[0])
+    let voice = if patch is .Some(known) { known.voice } else {
+        synth.Voice.from_name(spec[0]) ?? fail .Unknown { what: "instrument", name: spec[0].clone() }
+    }
+    let envelope = if patch is .Some(known) { known.envelope } else { synth.Envelope {} }
+    let mix = level.split("@")
+    if mix.len() > 2 { fail .Refused("expected gain@pan") }
+    if voice == .Drums && program.is_some() { fail .Refused("drums use the percussion channel") }
+    Track {
+        voice, envelope, program,
+        gain: parse.number(mix[0], 0, 100)?,
+        pan: if mix.len() == 2 { parse.number(mix[1], 0, 100)? } else { 50 },
+    }
+}
+
+fn Reader.add_track(mut reader: Reader, instrument: str, text: str) fails { soundloom.Error } {
+    let body = text.split_once(" ") ?? fail .Refused("expected volume and notes")
+    let track = reader.library.sound(instrument, body.before)?
+    track.phrase = reader.library.phrase(body.after)?
+    if body.before.contains("@") { reader.song.stereo = true }
+    if track.voice == .Drums {
+        if reader.song.tracks.any({ other => other.voice == .Drums }) { fail .Refused("one drum kit per song") }
+        if !track.phrase.notes.all({ note => synth.Voice.Drums.plays(note.key) }) {
+            fail .Refused("kit uses C2 D2 D#2 F#2 A2 A#2")
+        }
+    }
+    if track.phrase.ticks == 0 { fail .Refused("empty track") }
+    reader.song.add(track)?
+}
+
+fn read_curve(text: str) -> Vec<Point> fails { soundloom.Error } {
+    let points: Vec<Point> = []
+    for word in parse.words(text) {
+        let pair = word.split_once("=") ?? fail .Refused("expected tick=value")
+        let point = Point { tick: parse.number(pair.before, 0, MOST_TICKS)?, value: parse.number(pair.after, 0, 100)? }
+        if points.is_empty() && point.tick != 0 { fail .Refused("automation must begin at tick 0") }
+        if !points.is_empty() && point.tick <= points[points.len() - 1].tick { fail .Refused("automation ticks must increase") }
+        if points.len() >= MOST_POINTS { fail .Refused("too many automation points") }
+        points.push(point)
+    }
+    if points.is_empty() { fail .Refused("empty automation curve") }
+    points
+}
+
+fn Reader.automate(mut reader: Reader, text: str, balance: bool) fails { soundloom.Error } {
+    let parts = text.split_once(" ") ?? fail .Refused("expected track and tick=value points")
+    let at = parse.number(parts.before, 1, reader.song.tracks.len())? - 1
+    let points = read_curve(parts.after)?
+    if balance {
+        if !reader.song.tracks[at].balance.is_empty() { fail .Refused("duplicate pan curve") }
+        reader.song.tracks[at].balance = points
+        reader.song.stereo = true
+    } else {
+        if !reader.song.tracks[at].volume.is_empty() { fail .Refused("duplicate volume curve") }
+        reader.song.tracks[at].volume = points
+    }
+}
+
+fn past_end(curve: Vec<Point>, ticks: u64) -> bool { !curve.is_empty() && curve[curve.len() - 1].tick > ticks }
+
+pub fn Reader.finish(move reader: Reader) -> Song fails { soundloom.Error } {
+    let song = move reader.song
+    if song.notes == 0 { fail .Refused("score needs at least one note") }
+    if song.clock.last_change() >= song.ticks { fail .Refused("tempo change beyond music") }
+    if song.tracks.any({ track => past_end(track.balance, song.ticks) }) { fail .Refused("pan exceeds song") }
+    if song.tracks.any({ track => past_end(track.volume, song.ticks) }) { fail .Refused("volume exceeds song") }
+    song.rate = reader.rate ?? DEFAULT_RATE
+    song
+}

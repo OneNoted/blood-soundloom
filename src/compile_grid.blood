@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn prepare_lane(mut data: [u8], row: u64, track: Track, key: u64) fails { Invalid } {
     let kind = instrument_id(track.instrument)

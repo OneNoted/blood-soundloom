@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 pub fn event_table(song: Song) -> Vec<u8> {
     let bytes = std.bytes.of_str("track,voice,key,velocity,gain,pan,start_tick,end_tick,start_frame,end_frame\n")

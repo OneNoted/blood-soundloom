@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn xml_kind(suffix: str) -> str {
     if suffix == "m" { return "minor" }

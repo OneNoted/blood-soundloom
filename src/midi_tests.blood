@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 test "MIDI note timing includes long rests and trailing silence" {
     let v = parse("tempo 120\nsquare 100 -:128 C4+G4:6 -:9")?

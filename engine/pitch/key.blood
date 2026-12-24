@@ -1,0 +1,34 @@
+namespace pitch
+
+const LOW: i64 = 12
+const HIGH: i64 = 107
+const MICROHERTZ: [u64; 12] = [
+    16_351_598, 17_323_914, 18_354_048, 19_445_436, 20_601_722, 21_826_764,
+    23_124_651, 24_499_715, 25_956_544, 27_500_000, 29_135_235, 30_867_706,
+]
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct Key { priv midi: u8 }
+
+pub const LOWEST: Key = Key { midi: 12 }
+pub const HIGHEST: Key = Key { midi: 107 }
+
+pub fn Key.from_midi(number: i64) -> Option<Key> {
+    if number < LOW || number > HIGH { .None } else { .Some(Key { midi: number.to_u8() }) }
+}
+
+pub fn Key.parse(text: str) -> Option<Key> { (Written.parse(text)?).key() }
+
+pub fn Key.midi(key: Key) -> u64 { key.midi.to_u64() }
+
+pub fn Key.class(key: Key) -> u64 { key.midi() % 12 }
+
+pub fn Key.moved(key: Key, semitones: i64) -> Option<Key> { Key.from_midi(key.midi().to_i64() + semitones) }
+
+pub fn Key.above(key: Key, other: Key) -> i64 { key.midi().to_i64() - other.midi().to_i64() }
+
+pub fn Key.microhertz(key: Key) -> u64 { MICROHERTZ[key.class()] << (key.midi() / 12 - 1) }
+
+pub fn Key.millihertz(key: Key) -> u64 { (key.microhertz() + 500) / 1000 }
+
+pub fn Key.name(key: Key) -> str { Written.sharp(key).name() }

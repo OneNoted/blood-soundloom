@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn downmix_sample(mut bytes: Vec<u8>, values: Vec<i64>, channels: u64) {
     for frame in 0..(values.len() / channels) {

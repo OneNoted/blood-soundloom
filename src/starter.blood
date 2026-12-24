@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 pub fn starter(mut data: [u8]) -> bool {
     if !reset(mut data) { return false }

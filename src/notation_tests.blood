@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn proof_score() -> CheckedScore fails { Invalid } {
     check_staff("tempo 120\nkey D minor\nmeter 3/4 pickup 12\npart Air 2 A3 C6 bell 16\n| A4:12\n| F4+Bb4:36 -:12 E4\n| ?C#5:12 D5:48\npart Low mono C2 C4 sine 20\n| -:12\n| Bb2:72\n| A2:12 D3:48")?

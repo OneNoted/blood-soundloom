@@ -1,0 +1,42 @@
+namespace synth
+
+const PLAIN: Envelope = Envelope {}
+
+fn tone(voice: Voice, key: str, length: u64, rate: u64) -> Tone fails { NotFound } {
+    voice.tone(pitch.Key.parse(key).get()?, PLAIN, length, rate)
+}
+
+test "the integer sine meets its quadrants" {
+    assert sine(0) == 0 && sine(16384) == 32767
+    assert sine(32768) == 0 && sine(49152) == -32767
+    assert sine(8192) > 23000 && sine(8192) < 23300
+}
+
+test "phase stays exact at the highest key after thirty minutes" {
+    let last = tone(.Saw, "B7", 86_400_000, 48000)?
+    assert last.sample(86_399_000) == last.sample(38_399_000)
+}
+
+test "a bell falls and stops before its overtones alias" {
+    let bell = tone(.Bell, "A4", 8000, 16000)?
+    assert bell.sample(100) < bell.sample(6100) && bell.sample(6100) < 0
+    assert tone(.Organ, "B7", 100, 8000)?.partial(1000, 2) == 0
+}
+
+test "an envelope rises, falls to its level and releases" {
+    let long = Envelope { attack: 10, decay: 20, sustain: 40, release: 30 }.over(4000, 8000)
+    let expected: Vec<(u64, i64)> = [(0, 0), (40, 500), (80, 1000), (240, 400), (3999, 0)]
+    for (age, gain) in expected { assert long.gain(age) == gain }
+    let short = Envelope { attack: 10, decay: 20, sustain: 40, release: 30 }.over(13, 8000)
+    assert short.gain(12) == 0 && short.gain(0) == 0
+}
+
+test "every drum decays to silence" {
+    for name in ["C2", "D2", "D#2", "F#2", "A2", "A#2"] {
+        let hit = tone(.Drums, name, 8000, 8000)?
+        let early = [hit.sample(age).abs() for age in 40..400]
+        assert early.any { level => level > 1_000_000 }
+        assert hit.sample(2880) == 0
+    }
+    assert !Voice.Drums.plays(pitch.Key.parse("E4").get()?) && Voice.Pad.plays(pitch.Key.parse("E4").get()?)
+}

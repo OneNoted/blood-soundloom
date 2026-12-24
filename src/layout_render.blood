@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn enabled_track(state: u64, solo: bool) -> bool {
     if solo { return state == 2 }

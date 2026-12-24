@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 pub fn snap_frame(bpm: u64, frame: u64, ticks: u64) -> u64 {
     if bpm < 30 || bpm > 300 || ticks == 0 || ticks > 384 || frame > 86400000 { return frame }

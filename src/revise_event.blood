@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn new_pitch(written: str) -> str fails { Invalid } {
     let name = if written.starts_with("?") { written[1..written.len()] } else { written }

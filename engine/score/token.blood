@@ -1,0 +1,94 @@
+namespace score
+
+pub const LONGEST_EVENT: u64 = 960
+const MOST_TONES: u64 = 8
+
+@derive(Copy, Eq)
+pub struct Tone {
+    pub written: pitch.Written
+    pub key: pitch.Key
+    pub borrowed: bool = false
+}
+
+@derive(Eq)
+pub enum Token {
+    Rest { ticks: Option<u64> }
+    Tones { tones: Vec<Tone>, ticks: Option<u64> = .None, velocity: Option<u64> = .None }
+    Hold { ticks: Option<u64> }
+    Call { pattern: str, shift: i64 }
+    Repeat { times: u64 }
+}
+
+pub fn Tone.parse(text: str) -> Option<Tone> {
+    let borrowed = text.starts_with("?")
+    let written = pitch.Written.parse(if borrowed { text[1..] } else { text[..] })?
+    .Some(Tone { written, key: written.key()?, borrowed })
+}
+
+pub fn Tone.text(tone: Tone) -> str { "${if tone.borrowed { "?" } else { "" }}${tone.written.name()}" }
+
+pub fn Token.parse(text: str) -> Token fails { soundloom.Error } {
+    if text.starts_with("~") { return parse_hold(text)? }
+    if text.starts_with("@") { return parse_call(text)? }
+    if text.starts_with("x") { return .Repeat { times: parse.number(text[1..], 2, 32)? } }
+    let dynamic = text.split("!")
+    if dynamic.len() > 2 { fail .Refused("bad velocity in $text") }
+    let velocity: Option<u64> = if dynamic.len() == 2 { .Some(parse.number(dynamic[1], 1, 100)?) } else { .None }
+    let parts = dynamic[0].split(":")
+    if parts[0] == "-" && velocity.is_some() { fail .Refused("rest with velocity") }
+    if parts.len() > 2 { fail .Refused("bad duration in $text") }
+    let ticks: Option<u64> = if parts.len() == 2 { .Some(parse.number(parts[1], 1, LONGEST_EVENT)?) } else { .None }
+    if parts[0] == "-" { return .Rest { ticks } }
+    let tones: Vec<Tone> = []
+    for name in parts[0].split("+") {
+        let tone = Tone.parse(name) ?? fail .Refused("unknown pitch in $text")
+        if tones.any({ known => known.key == tone.key }) { fail .Refused("duplicate pitch in $text") }
+        if tones.len() == MOST_TONES { fail .Refused("more than eight notes in $text") }
+        tones.push(tone)
+    }
+    .Tones { tones, ticks, velocity }
+}
+
+fn parse_hold(text: str) -> Token fails { soundloom.Error } {
+    if text == "~" { return .Hold { ticks: .None } }
+    let ticks = std.text.strip_prefix(text, "~:") ?? fail .Refused("write ~:TICKS to hold the previous attack")
+    .Hold { ticks: .Some(parse.number(ticks, 1, LONGEST_EVENT)?) }
+}
+
+fn parse_call(text: str) -> Token fails { soundloom.Error } {
+    let parts = text[1..].clone().split("^")
+    if parts.len() > 2 { fail .Refused("bad interval in $text") }
+    .Call { pattern: parts[0].clone(), shift: if parts.len() == 2 { parse.semitones(parts[1])? } else { 0 } }
+}
+
+fn suffix(mark: str, value: Option<u64>) -> str { if value is .Some(number) { "$mark$number" } else { "" } }
+
+pub fn Token.text(token: Token) -> str {
+    match token {
+        .Rest { ticks } => "-${suffix(":", ticks)}",
+        .Hold { ticks } => "~${suffix(":", ticks)}",
+        .Call { pattern, shift } => if shift == 0 { "@$pattern" } else { "@$pattern^$shift" },
+        .Repeat { times } => "x$times",
+        .Tones { tones, ticks, velocity } => {
+            let names = [tone.text() for tone in tones]
+            "${std.text.join(names, "+")}${suffix(":", ticks)}${suffix("!", velocity)}"
+        },
+    }
+}
+
+pub fn Token.tones(token: Token) -> Vec<Tone> { if token is .Tones { tones, .. } { tones.clone() } else { [] } }
+
+fn rows(mark: str, ticks: u64) -> str {
+    let out = ""
+    let left = ticks
+    while left > LONGEST_EVENT {
+        out.push(" $mark:$LONGEST_EVENT")
+        left -= LONGEST_EVENT
+    }
+    if left > 0 { out.push(" $mark:$left") }
+    out
+}
+
+pub fn rests(ticks: u64) -> str { rows("-", ticks) }
+
+pub fn holds(ticks: u64) -> str { rows("~", ticks) }

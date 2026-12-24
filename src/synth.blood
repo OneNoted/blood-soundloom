@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn instrument_id(name: str) -> u64 {
     if name == "triangle" { return 1 }

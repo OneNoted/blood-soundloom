@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn fallback_site(why: str) -> ScoreSite {
     let site = ScoreSite { line: 1, column: 1, bar: 0, tick: 0 }

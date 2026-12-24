@@ -1,0 +1,200 @@
+namespace score
+
+const DEEPEST_CALL: u64 = 24
+const MOST_FUNCTIONS: u64 = 128
+const WORK: u64 = 1_000_000
+const STEP_COST: u64 = 100
+
+@derive(Copy, Eq, std.Enum)
+enum Primitive { Chain, Rest, Shift, Repeat, Crop, Reverse, Stretch, Gate, Level }
+
+struct Pattern {
+    name: str
+    phrase: Phrase
+}
+
+struct Function {
+    name: str
+    parameters: Vec<str>
+    steps: Vec<Step>
+}
+
+pub struct Patch {
+    pub name: str
+    pub voice: synth.Voice
+    pub envelope: synth.Envelope
+}
+
+pub struct Library {
+    priv patterns: Vec<Pattern> = []
+    priv functions: Vec<Function> = []
+    priv patches: Vec<Patch> = []
+}
+
+enum Value {
+    Music(Phrase)
+    Number(i64)
+}
+
+fn Value.phrase(value: Value) -> Phrase fails { soundloom.Error } {
+    let .Music(phrase) = value else { fail .Refused("expected a phrase") }
+    phrase.clone()
+}
+
+fn Value.number(value: Value, low: i64, high: i64) -> i64 fails { soundloom.Error } {
+    let .Number(number) = value else { fail .Refused("expected an integer") }
+    if number < low || number > high { fail .Refused("expected $low through $high") }
+    number
+}
+
+fn Value.amount(value: Value, low: u64, high: u64) -> u64 fails { soundloom.Error } {
+    value.number(low.to_i64(), high.to_i64())?.to_u64()
+}
+
+struct Scope {
+    names: Vec<str> = []
+    values: Vec<Value> = []
+    depth: u64 = 0
+}
+
+fn Library.pattern_index(library: Library, name: str) -> u64 fails { soundloom.Error } {
+    library.patterns.find_index({ pattern => pattern.name == name }) ?? fail .Unknown { what: "pattern", name: "$name" }
+}
+
+pub fn Library.pattern(library: Library, name: str) -> view Phrase from { library } fails { soundloom.Error } {
+    library.patterns[library.pattern_index(name)?].phrase
+}
+
+pub fn Library.patch(library: Library, name: str) -> Option<Patch> { library.patches.find { patch => patch.name == name } }
+
+pub fn Library.add_patch(mut library: Library, move patch: Patch) fails { soundloom.Error } {
+    if library.patch(patch.name).is_some() { fail .Duplicate { what: "patch", name: patch.name.clone() } }
+    library.patches.push(patch)
+}
+
+pub fn Library.add_pattern(mut library: Library, name: str, move phrase: Phrase) fails { soundloom.Error } {
+    if library.patterns.any({ pattern => pattern.name == name }) { fail .Duplicate { what: "pattern", name: name.clone() } }
+    if phrase.ticks == 0 { fail .Refused("empty pattern") }
+    let stored = library.patterns.fold(phrase.notes.len()) { sum, pattern => sum + pattern.phrase.notes.len() }
+    check_size(stored, phrase.ticks)?
+    library.patterns.push(Pattern { name: name.clone(), phrase })
+}
+
+fn Library.function(library: Library, name: str) -> Option<u64> {
+    library.functions.find_index { function => function.name == name }
+}
+
+pub fn Library.define(mut library: Library, text: str) fails { soundloom.Error } {
+    if library.functions.len() >= MOST_FUNCTIONS { fail .Refused("too many function definitions") }
+    let parts = text.split_once("=") ?? fail .Refused("expected def name(parameters) = expression")
+    let signature = compile(parts.before)?
+    let head = signature.try_pop() ?? fail .Refused("invalid signature")
+    let .Call { name, arguments } = head else { fail .Refused("invalid signature") }
+    if !parse.is_name(name) || arguments != signature.len() { fail .Refused("invalid signature") }
+    if Primitive.from_name(name).is_some() || library.function(name).is_some() {
+        fail .Refused("function $name already defined")
+    }
+    let parameters: Vec<str> = []
+    for step in signature {
+        let .Name(parameter) = step else { fail .Refused("expected parameter names") }
+        if !parse.is_name(parameter) || parameters.contains(parameter) { fail .Refused("invalid parameter $parameter") }
+        parameters.push(parameter.clone())
+    }
+    let steps = compile(parts.after)?
+    for step in steps { library.check_step(step, parameters)? }
+    library.functions.push(Function { name: name.clone(), parameters, steps })
+}
+
+fn Library.check_step(library: Library, step: Step, parameters: Vec<str>) fails { soundloom.Error } {
+    match step {
+        .Number(_) => {},
+        .Name(name) => if !parameters.contains(name) { let _ = library.pattern_index(name)? },
+        .Call { name, arguments } => {
+            if library.function(name) is .Some(at) {
+                if library.functions[at].parameters.len() != arguments { fail .Refused("wrong argument count for $name") }
+            } else if Primitive.from_name(name).is_none() {
+                fail .Unknown { what: "function", name: name.clone() }
+            }
+        },
+    }
+}
+
+pub fn Library.evaluate(library: Library, text: str) -> Phrase fails { soundloom.Error } {
+    let fuel = WORK
+    library.run(compile(text)?, Scope {}, mut fuel)?.phrase()?
+}
+
+fn spend(mut fuel: u64, cost: u64) fails { soundloom.Error } {
+    if fuel < cost { fail .Refused("phrase evaluation budget exhausted") }
+    fuel -= cost
+}
+
+fn Library.run(library: Library, steps: Vec<Step>, scope: Scope, mut fuel: u64) -> Value fails { soundloom.Error } {
+    if scope.depth > DEEPEST_CALL { fail .Refused("function depth exceeds $DEEPEST_CALL") }
+    let stack: Vec<Value> = []
+    for step in steps {
+        spend(mut fuel, STEP_COST)?
+        match step {
+            .Number(number) => stack.push(.Number(number)),
+            .Name(name) => {
+                let local = scope.names.find_index { known => known == name }
+                stack.push(if local is .Some(at) { scope.values[at].clone() } else { .Music(library.pattern(name)?.to_owned()) })
+            },
+            .Call { name, arguments } => {
+                let first = stack.len() - arguments
+                let values = stack.slice(first, stack.len())
+                stack.truncate(first)
+                stack.push(library.call(name, values, scope.depth, mut fuel)?)
+            },
+        }
+    }
+    stack.pop() ?? fail .Refused("expected a phrase")
+}
+
+fn Library.call(library: Library, name: str, move values: Vec<Value>, depth: u64, mut fuel: u64) -> Value fails { soundloom.Error } {
+    if library.function(name) is .Some(at) {
+        let function = library.functions[at]
+        if function.parameters.len() != values.len() { fail .Refused("wrong argument count for $name") }
+        return library.run(function.steps, Scope { names: function.parameters.clone(), values, depth: depth + 1 }, mut fuel)?
+    }
+    let primitive = Primitive.from_name(name) ?? fail .Refused("unknown function or wrong argument count for $name")
+    let phrase = primitive.apply(values)?
+    spend(mut fuel, phrase.notes.len())?
+    .Music(phrase)
+}
+
+fn Primitive.arity(primitive: Primitive) -> u64 {
+    match primitive {
+        .Chain | .Rest | .Reverse => 1,
+        .Shift | .Repeat | .Gate | .Level => 2,
+        .Crop | .Stretch => 3,
+    }
+}
+
+fn Primitive.accepts(primitive: Primitive, count: u64) -> bool {
+    if primitive == .Chain { count >= 1 } else { count == primitive.arity() }
+}
+
+fn Primitive.apply(primitive: Primitive, values: Vec<Value>) -> Phrase fails { soundloom.Error } {
+    if !primitive.accepts(values.len()) {
+        fail .Refused("unknown function or wrong argument count for ${primitive.name()}")
+    }
+    let result = Phrase {}
+    match primitive {
+        .Chain => { for value in values { result.append(value.phrase()?, 0)? } },
+        .Rest => { result.ticks = values[0].amount(1, MOST_TICKS)? },
+        .Repeat => {
+            let phrase = values[0].phrase()?
+            for _ in 0..values[1].amount(1, 128)? { result.append(phrase, 0)? }
+        },
+        .Shift => result.append(values[0].phrase()?, values[1].number(-95, 95)?)?,
+        .Reverse => { result = values[0].phrase()?.reversed() },
+        .Crop => {
+            result = values[0].phrase()?.cropped(values[1].amount(0, MOST_TICKS)?, values[2].amount(1, MOST_TICKS)?)?
+        },
+        .Stretch => { result = values[0].phrase()?.stretched(values[1].amount(1, 128)?, values[2].amount(1, 128)?)? },
+        .Gate => { result = values[0].phrase()?.gated(values[1].amount(1, 100)?) },
+        .Level => { result = values[0].phrase()?.levelled(values[1].amount(1, 100)?) },
+    }
+    result
+}

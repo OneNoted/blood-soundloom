@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 test "mode offsets rotate relative to the written tonic" {
     let a = scale("D","dorian")?

@@ -1,0 +1,115 @@
+namespace score
+
+fn phrase(line: str) -> Phrase fails { soundloom.Error } { Library {}.phrase(line)? }
+
+fn refused(text: str) -> bool { (try parse(text)).is_err() }
+
+fn complaint(text: str) -> str { try { parse(text)?; "" } catch { error => error.message() } }
+
+fn midi(song: Song, track: u64, note: u64) -> u64 { song.tracks[track].phrase.notes[note].key.midi() }
+
+test "events follow rests, and bars take no time" {
+    let line = phrase("D3:8  -:16 | A3 -:4")?
+    assert line.notes.len() == 2 && line.ticks == 52
+    assert line.notes[1].start == 24 && line.notes[1].end == 48
+    assert steady_frame(24 * 137, 137, 8000) == 480_000
+}
+
+test "chords advance once" {
+    let line = phrase("C3+G3+Eb4:12 D4")?
+    assert line.notes.len() == 4 && line.notes[2].start == 0 && line.notes[3].start == 12
+}
+
+test "repeats include rests and chords" {
+    let line = phrase("C4+E4:4 -:2 x3 D4 x2")?
+    assert line.notes.len() == 8 && line.ticks == 66
+    assert line.notes[0].start == 0 && line.notes[4].start == 12 && line.notes[7].start == 42
+}
+
+test "a hold extends the whole chord before it" {
+    let line = phrase("C4+E4:12 D4+F4 ~:10 ~")?
+    assert line.ticks == 70 && line.notes[1].end == 12 && line.notes[2].end == 70 && line.notes[3].end == 70
+}
+
+test "malformed events are refused" {
+    let bad = [
+        "A4:0", "A4:1:2", "G3:x", "X5", "A3:999999", "D3++F3", "A3+", "A4+-", "Db4+C#4", "A1+A2+A3+A4+A5+A6+A7+B1+B2",
+        "x2", "A4 x1", "C4 x33", "A4 x2 x2", "A4!0", "-!80", "A4!90!80", "G3!101", "~:12", "A4 - ~", "A4 x2 ~", "?A4", "~5",
+    ]
+    for line in bad { assert (try phrase(line)).is_err() }
+}
+
+test "a token keeps the way it was written" {
+    for text in ["C4", "?F#4+Bb3:12!40", "-", "-:960", "~", "~:5", "@turn", "@turn^-12", "x3"] {
+        assert Token.parse(text)?.text() == text
+    }
+    assert rests(1930) == " -:960 -:960 -:10" && holds(0) == ""
+}
+
+test "parallel tracks end with the longest" {
+    let song = parse("tempo 120\ntriangle 55 C4+G4\n\nsquare 30 - G3 -\n")?
+    assert song.tracks.len() == 2 && song.tracks[0].gain == 55 && song.ticks == 72 && song.notes == 3
+}
+
+test "a complaint names the line in the file" {
+    assert complaint("; title\n\ntempo 98\nsaw 22 A4\npluck 24 G4 H6") == "line 5: unknown pitch in H6"
+    assert complaint("tempo 120\nsaw 101 A4") == "line 2: 101 outside 0..100"
+    assert complaint("tempo 120") == "score needs at least one note"
+}
+
+test "incomplete and contradictory scores are refused" {
+    let bad = [
+        "", "tempo 120", "tempo 0\nsquare 50 C4", "tempo 90\nbad 10 D4", "tempo 111\nsquare 101 A3", "tempo 123\nsquare 75",
+        "tempo 100\nsaw 50@101 G3", "tempo 90\npluck:0 33 B3", "tempo 90\nsaw:129 33 B3", "tempo 90\npulse:4:5 33 B3",
+        "tempo 120\ndrums 50 E4", "tempo 120\ndrums:1 80 C2", "tempo 120\ndrums 30 D2\ndrums 25 A2",
+    ]
+    for text in bad { assert refused(text) }
+    for line in ["rate 7999", "rate 48001", "rate 44100\nrate 22050", "at 0 100", "at 48 120", "at 2 120\nat 1 60", "at 12 301"] {
+        assert refused("tempo 120\n$line\nsaw 1 A2")
+    }
+}
+
+test "named patterns expand inside each other" {
+    let song = parse("tempo 120\npattern call A4:3 -:3\npattern answer @call C4+E4:6\nsaw 30 @answer @call x2\npluck 10 @call")?
+    assert song.ticks == 36 && song.notes == 9 && song.tracks[0].phrase.notes[3].start == 12
+    let bad = [
+        "pattern a @a", "pattern a C4\npattern a D4", "pattern a -:960 x32\npattern b @a x32\npattern c @b x32",
+        "pattern a C4 x32\npattern b @a x32\npattern c @b x32\npattern d @c x32",
+    ]
+    for lines in bad { assert refused("tempo 90\n$lines\nsaw 1 A2") }
+}
+
+test "a call transposes its own copy" {
+    let source = "tempo 120\npattern p Db4+F4:6 -:3\nsaw 30 "
+    let song = parse("$source@p^12 @p^-1 @p")?
+    assert midi(song, 0, 0) == 73 && midi(song, 0, 2) == 60 && midi(song, 0, 4) == 61
+    for call in ["@p^", "@p^12^3", "@p^-50", "@p^43"] { assert refused("$source$call") }
+}
+
+test "the sample rate does not depend on the tempo" {
+    let song = parse("tempo 137\nrate 44100\ntriangle 30 C4")?
+    assert song.rate == 44100 && song.clock.marks[0].bpm == 137
+    assert parse("tempo 137\nsaw 30 C4")?.rate == 16000
+}
+
+test "tempo changes move later notes of every track" {
+    let song = parse("tempo 120\nat 24 60\nat 48 180\nsquare 50 - C4 G4")?
+    let expected: Vec<(u64, u64)> = [(24, 8000), (36, 16000), (48, 24000), (72, 29333)]
+    for (tick, frame) in expected { assert song.clock.frame(tick, 16000) == frame }
+    let audio = song.mix(Window { start: 23999, count: 3 })
+    assert audio[0] == 0 && audio[1] == 0 && audio[2] > 0
+}
+
+test "the event table separates chords and follows the tempo" {
+    let song = parse("tempo 120\nat 24 60\ntriangle 21@15 - C4+G4!80")?
+    let rows = song.events().split("\n")
+    assert rows[0] == "track,voice,key,velocity,gain,pan,start_tick,end_tick,start_frame,end_frame"
+    assert rows[1] == "1,triangle,60,80,21,15,24,48,8000,24000" && rows[2] == "1,triangle,67,80,21,15,24,48,8000,24000"
+}
+
+test "a solo keeps the clock and the length of the song" {
+    let song = parse("tempo 120\nat 24 60\nsquare 50 C4\npluck 30@80 D3:96")?
+    let solo = song.solo(1)?
+    assert solo.tracks.len() == 1 && solo.stereo && solo.ticks == 96 && solo.clock.frame(96, 16000) == 56000
+    assert (try song.solo(3)).is_err()
+}

@@ -1,0 +1,90 @@
+namespace score
+
+fn rendered(text: str, rate: u64) -> Vec<i64> fails { soundloom.Error } {
+    let song = parse(text)?
+    let window = Window { start: 0, count: song.clock.frame(song.ticks, rate) }
+    [synth.limited(sample) for sample in song.mix_at(rate, window, false)]
+}
+
+test "audio starts and stops with its notes" {
+    let pcm = rendered("tempo 120\nsquare 50 -:1 A4:1 -:1", 8000)?
+    assert pcm.len() == 500 && pcm[165] == 0 && pcm[167] > 0 && pcm[180] < 0 && pcm[333] == 0
+}
+
+test "voices are summed before they clip" {
+    let pcm = rendered("tempo 120\nsquare 100 A4:1\nsquare 100 A4:1", 8000)?
+    assert pcm[40] == 32767 && pcm[48] == -32768
+}
+
+test "even a note of one tick starts and ends at zero" {
+    let pcm = rendered("tempo 300\nsquare 100 A4:1", 8000)?
+    assert pcm[0] == 0 && pcm[1] > 0 && pcm[1] < pcm[2] && pcm[pcm.len() - 1] == 0
+}
+
+test "voices have their own wave" {
+    let pulse = rendered("tempo 120\npulse 100 A4:1", 8000)?
+    let saw = rendered("tempo 120\nsaw 100 A4:1", 8000)?
+    assert pulse[43] < 0 && saw[43] < 0 && pulse[43] < saw[43]
+    let pluck = rendered("tempo 120\npluck 100 A4:4", 8000)?
+    assert pluck[100] > pluck[500] && pluck[500] > 0
+}
+
+test "a block from the middle equals the whole" {
+    let song = parse("tempo 137\nrate 8000\npluck 22 A4+E4:4 -:1 D4:8\ntriangle 17 G2:9\ndrums 65 C2+D2+F#2:12 A#2+D#2+A2:12")?
+    let all = song.mix(Window { start: 0, count: song.frames() })
+    let part = song.mix(Window { start: 390, count: 600 })
+    for i in 0..600 { assert part[i] == all[390 + i] }
+    assert song.mix(Window { start: song.frames() + 100, count: 64 }).all { sample => sample == 0 }
+}
+
+test "velocity scales a note" {
+    let pcm = rendered("tempo 120\nsquare 50 A4:3!40 A4:3", 8000)?
+    assert pcm[40] == 6553 && pcm[540] == 16383
+}
+
+test "pan weakens only the far side" {
+    let song = parse("tempo 120\nrate 8000\nsquare 50@0 A4:2\nsquare 20@100 A4:2")?
+    let pair = song.mix(Window { start: 40, count: 1 })
+    assert song.stereo && pair[0] == 16383 && pair[1] == 6553
+}
+
+test "a patch shapes its notes" {
+    let song = parse("tempo 120\npatch silk square 10 20 40 30\nsilk:12 100 C4")?
+    let sample = song.mix_at(8000, Window { start: 1000, count: 1 }, false)[0]
+    assert sample == 13106 || sample == -13107
+}
+
+test "gain and pan glide in time across a tempo change" {
+    let song = parse("tempo 120\nrate 8000\nat 24 60\nsquare 100 A4:48\nvolume 1 0=0 24=100 48=0\npan 1 0=0 24=50 48=100")?
+    let early = song.mix(Window { start: 2000, count: 1 })
+    let late = song.mix(Window { start: 8000, count: 1 })
+    let both = song.mix(Window { start: 1990, count: 8020 })
+    assert song.stereo && early[0] == 16383 && early[1] == 8191 && late[0] == 8191 && late[1] == 16383
+    assert both[20] == early[0] && both[12021] == late[1]
+}
+
+test "automation needs a track, a start and increasing ticks" {
+    for line in ["pan 0 0=10", "volume 2 0=40", "pan 1 0=120", "volume 1 24=80 0=90", "pan 1 0=60 0=40", "pan 1 0=20 96=30"] {
+        assert (try parse("tempo 120\nsaw 30 C4\n$line")).is_err()
+    }
+}
+
+test "the meter tells clipping, balance and silence apart" {
+    let levels = parse("tempo 120\nrate 8000\nsquare 100@0 A4:2\nsquare 100@0 A4:2")?.levels()?
+    let right = levels.right.get()?
+    assert levels.left.peak == 65536 && levels.left.clipped > 0 && levels.left.count == 333
+    assert right.peak == 0 && right.clipped == 0 && right.rms() == 0 && levels.left.rms() > 28000
+    let meter = Meter {}
+    meter.observe(-3000)
+    meter.observe(4000)
+    assert meter.rms() == 3535 && meter.sum == 1000
+}
+
+test "normalizing recovers a loud mix and keeps its balance" {
+    let song = parse("tempo 120\nrate 8000\nsquare 100@25 A4:2\nsquare 100@25 A4:2")?
+    let gain = song.normal_gain(90)?
+    let heard: Vec<i64> = []
+    song.play(Window { start: 100, count: 1 }, gain) { samples => heard.append_copy(samples) }
+    assert heard[0] == -29490 && heard[1] == -14745
+    assert (try song.normal_gain(101)).is_err()
+}

@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 test "packed rehearsals keep pickup timing, chord velocities and part patches" {
     let source = "tempo 120\nrate 24000\nat 48 60\nkey D minor\nmeter 6/8 pickup 12\npatch flute organ 42 100 50 88\npart Air 2 G3 A5 flute 25@62\n| A4:12\n| F4+A4:36!75 E4:36\n| D4:60"

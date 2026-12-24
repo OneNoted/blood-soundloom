@@ -1,0 +1,67 @@
+namespace score
+
+pub const MOST_TRACKS: u64 = 64
+
+@derive(Copy, Eq)
+pub struct Point {
+    pub tick: u64
+    pub value: u64
+}
+
+pub struct Track {
+    pub voice: synth.Voice
+    pub envelope: synth.Envelope = synth.Envelope {}
+    pub program: Option<u64> = .None
+    pub gain: u64
+    pub pan: u64 = 50
+    pub volume: Vec<Point> = []
+    pub balance: Vec<Point> = []
+    pub phrase: Phrase = Phrase {}
+}
+
+pub struct Song {
+    pub clock: Clock
+    pub rate: u64 = 16000
+    pub stereo: bool = false
+    pub tracks: Vec<Track> = []
+    pub ticks: u64 = 0
+    pub notes: u64 = 0
+}
+
+pub fn Song.frame(song: Song, tick: u64) -> u64 { song.clock.frame(tick, song.rate) }
+
+pub fn Song.frames(song: Song) -> u64 { song.frame(song.ticks) }
+
+pub fn Song.add(mut song: Song, move track: Track) fails { soundloom.Error } {
+    let ticks = std.num.max(song.ticks, track.phrase.ticks)
+    check_size(song.notes + track.phrase.notes.len(), ticks)?
+    if song.tracks.len() >= MOST_TRACKS { fail .Refused("more than $MOST_TRACKS tracks") }
+    song.ticks = ticks
+    song.notes += track.phrase.notes.len()
+    song.tracks.push(track)
+}
+
+pub fn Song.solo(song: Song, number: u64) -> Song fails { soundloom.Error } {
+    let track = song.tracks.get(number - 1) ?? fail .Unknown { what: "track", name: "$number" }
+    Song {
+        clock: song.clock.clone(), rate: song.rate, stereo: song.stereo, ticks: song.ticks,
+        notes: track.phrase.notes.len(), tracks: [track],
+    }
+}
+
+pub fn Song.events(song: Song) -> str {
+    let out = "track,voice,key,velocity,gain,pan,start_tick,end_tick,start_frame,end_frame\n"
+    for i in 0..song.tracks.len() {
+        let track = song.tracks[i]
+        for note in track.phrase.notes {
+            out.push("${i + 1},${track.voice.name()},${note.key.midi()},${note.velocity},${track.gain},${track.pan},")
+            out.push("${note.start},${note.end},${song.frame(note.start)},${song.frame(note.end)}\n")
+        }
+    }
+    out
+}
+
+pub fn Song.summary(song: Song) -> str {
+    let milliseconds = song.clock.frame(song.ticks, 1000)
+    "${song.clock.marks[0].bpm} bpm, ${song.tracks.len()} tracks, ${song.notes} notes, $milliseconds ms, ${song.rate} Hz"
+}

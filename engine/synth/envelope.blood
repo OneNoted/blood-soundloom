@@ -1,0 +1,44 @@
+namespace synth
+
+const FULL: u64 = 1000
+
+@derive(Copy, Eq)
+pub struct Envelope {
+    pub attack: u64 = 4
+    pub decay: u64 = 0
+    pub sustain: u64 = 100
+    pub release: u64 = 4
+}
+
+@derive(Copy)
+pub struct Contour {
+    priv attack: u64
+    priv decay: u64
+    priv release: u64
+    priv sustain: u64
+    priv length: u64
+}
+
+pub fn Envelope.over(envelope: Envelope, length: u64, rate: u64) -> Contour {
+    let attack = envelope.attack * rate / 1000
+    let decay = envelope.decay * rate / 1000
+    let release = envelope.release * rate / 1000
+    let total = attack + decay + release
+    if length < total {
+        attack = attack * length / total
+        decay = decay * length / total
+        release = release * length / total
+    }
+    Contour { attack, decay, release, sustain: envelope.sustain * FULL / 100, length }
+}
+
+pub fn Contour.gain(contour: Contour, age: u64) -> i64 {
+    if age == 0 || age + 1 >= contour.length { return 0 }
+    if age < contour.attack { return (age * FULL / contour.attack).to_i64() }
+    if age < contour.attack + contour.decay {
+        return (FULL - (FULL - contour.sustain) * (age - contour.attack) / contour.decay).to_i64()
+    }
+    let left = contour.length - age - 1
+    if left < contour.release { return (left * contour.sustain / contour.release).to_i64() }
+    contour.sustain.to_i64()
+}

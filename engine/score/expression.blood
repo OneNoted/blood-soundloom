@@ -1,0 +1,75 @@
+namespace score
+
+const DEEPEST_EXPRESSION: u64 = 24
+const LONGEST_EXPRESSION: u64 = 256
+
+pub enum Step {
+    Number(i64)
+    Name(str)
+    Call { name: str, arguments: u64 }
+}
+
+struct Cursor {
+    text: str
+    at: u64 = 0
+    steps: Vec<Step> = []
+}
+
+fn Cursor.skip_spaces(mut cursor: Cursor) {
+    while cursor.at < cursor.text.len() && std.bytes.is_space(cursor.text.byte(cursor.at)) { cursor.at += 1 }
+}
+
+fn Cursor.takes(mut cursor: Cursor, byte: u8) -> bool {
+    cursor.skip_spaces()
+    if cursor.at >= cursor.text.len() || cursor.text.byte(cursor.at) != byte { return false }
+    cursor.at += 1
+    true
+}
+
+fn Cursor.word(mut cursor: Cursor) -> str fails { soundloom.Error } {
+    cursor.skip_spaces()
+    let start = cursor.at
+    if cursor.at < cursor.text.len() && cursor.text.byte(cursor.at) == '-' { cursor.at += 1 }
+    while cursor.at < cursor.text.len() {
+        let c = cursor.text.byte(cursor.at)
+        if c != '_' && !std.text.is_ascii_alnum(c) { break }
+        cursor.at += 1
+    }
+    if cursor.at == start { fail .Refused("expected a name or number at byte $start") }
+    cursor.text[start..cursor.at].clone()
+}
+
+fn literal(word: str) -> Step fails { soundloom.Error } {
+    if word.starts_with("-") { return .Number(parse.semitones(word)?) }
+    if std.text.is_ascii_digit(word.byte(0)) { return .Number(parse.number(word, 0, MOST_TICKS)?.to_i64()) }
+    .Name(word.clone())
+}
+
+fn Cursor.expression(mut cursor: Cursor, depth: u64) fails { soundloom.Error } {
+    if depth > DEEPEST_EXPRESSION { fail .Refused("expression nesting exceeds $DEEPEST_EXPRESSION") }
+    let name = cursor.word()?
+    if !cursor.takes('(') {
+        cursor.push(literal(name)?)?
+        return
+    }
+    let arguments: u64 = 0
+    while !cursor.takes(')') {
+        if arguments > 0 && !cursor.takes(',') { fail .Refused("expected , or ) at byte ${cursor.at}") }
+        cursor.expression(depth + 1)?
+        arguments += 1
+    }
+    cursor.push(.Call { name, arguments })?
+}
+
+fn Cursor.push(mut cursor: Cursor, move step: Step) fails { soundloom.Error } {
+    if cursor.steps.len() >= LONGEST_EXPRESSION { fail .Refused("expression exceeds $LONGEST_EXPRESSION operations") }
+    cursor.steps.push(step)
+}
+
+pub fn compile(text: str) -> Vec<Step> fails { soundloom.Error } {
+    let cursor = Cursor { text: text.clone() }
+    cursor.expression(0)?
+    cursor.skip_spaces()
+    if cursor.at != text.len() { fail .Refused("unexpected input at byte ${cursor.at}") }
+    cursor.steps
+}

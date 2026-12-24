@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn rest_text(mut out: Vec<u8>, ticks: u64) {
     let remaining = ticks

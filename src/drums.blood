@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn validate_kit(song: Song, voice: Voice) fails { Invalid } {
     for track in song.tracks {

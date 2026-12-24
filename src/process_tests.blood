@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 test "signed level values enforce decimal precision and bounds" {
     assert bounded_decimal("-3.25", -60.0, 24.0)? == -3.25

@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn delta_bytes(mut out: [u8], offset: u64, ticks: u64) -> u64 {
     let i = offset

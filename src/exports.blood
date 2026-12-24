@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 @export("frames")
 pub fn export_loop_frames(data: [u8], selection: u64, rate: u64) -> u64 { loop_frames(data, selection, rate) }

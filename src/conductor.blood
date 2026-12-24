@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn midi_text(mut out: Vec<u8>, ticks: u64, kind: u8, value: str) {
     delta(mut out,ticks)

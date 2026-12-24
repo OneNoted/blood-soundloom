@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 struct MidiReader {
     offset: u64 = 0,

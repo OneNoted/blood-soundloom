@@ -1,4 +1,4 @@
-namespace soundloom
+namespace legacy
 
 fn window_samples(bytes: Vec<u8>, pcm: Pcm, channel: str) -> Vec<f64> fails { Invalid } {
     if channel != "left" && channel != "right" && channel != "mid" && channel != "side" {
