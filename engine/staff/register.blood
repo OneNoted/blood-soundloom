@@ -82,7 +82,7 @@ fn Checked.keep_order(checked: Checked, mut registers: Registers, duet: Duet, li
 fn Checked.blocked(checked: Checked, registers: Registers, part: u64) -> str {
     let room = registers.rooms[part]
     let name = checked.staff.parts[part].name
-    let played = if room.played is .Some((low, high)) { "${low.name()}..${high.name()}" } else { ".." }
+    let played = if room.reach(checked.staff.scale, 0) is .Some(reach) { "${reach.low}..${reach.high}" } else { ".." }
     "$name plays $played, keep its shift within ${room.down}..${room.up} semitones"
 }
 
@@ -155,11 +155,13 @@ pub struct KeyChoice {
     pub parts: Vec<PartChoice> = []
 }
 
+fn Reach.of(scale: pitch.Scale, low: pitch.Key, high: pitch.Key) -> Reach {
+    Reach { low: scale.spell_borrowed(low).name(), high: scale.spell_borrowed(high).name() }
+}
+
 fn Room.reach(room: Room, scale: pitch.Scale, shift: i64) -> Option<Reach> {
     let (low, high) = room.played?
-    let from = low.moved(shift) ?? low
-    let to = high.moved(shift) ?? high
-    .Some(Reach { low: scale.spell_borrowed(from).name(), high: scale.spell_borrowed(to).name() })
+    .Some(Reach.of(scale, low.moved(shift) ?? low, high.moved(shift) ?? high))
 }
 
 pub fn Checked.keys(checked: Checked, policy: Policy) -> Vec<KeyChoice> fails { soundloom.Error } {
@@ -173,7 +175,7 @@ pub fn Checked.keys(checked: Checked, policy: Policy) -> Vec<KeyChoice> fails { 
             let known = checked.staff.parts[part]
             choice.parts.push(PartChoice {
                 part: known.name.clone(),
-                allowed: Reach { low: known.low.name(), high: known.high.name() },
+                allowed: Reach.of(base, known.low, known.high),
                 played: registers.rooms[part].reach(base, 0),
             })
         }

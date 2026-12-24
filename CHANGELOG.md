@@ -32,6 +32,7 @@ Soundloom now builds with [Blood](https://blood-lang.org) itself, and it has a w
 
 - `check` prints what it finds as `file:line:column` and ends with status 4. Refused input is 2 and a file error is 3.
 - Tables go to standard output instead of a file.
+- Messages and `keys` spell a note as the score does: `Eb` stays `Eb` and is no longer called `D#`.
 - A result needs the ending of its kind, such as `.staff` after `rekey` or `.slb` after `bind`.
 - A bar without a note is a finding of `check` with a repair, not a line that cannot be read.
 - Undo goes back 64 steps in Studio and the arranger.

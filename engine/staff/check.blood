@@ -152,7 +152,7 @@ fn Staff.check_event(staff: Staff, part: Part, word: str, place: Place, mut benc
         if together == part.voices + 1 {
             let reason = "too many simultaneous notes in $word, keep at most ${part.voices} or split the chord across parts"
             report.note(part.name, here, reason, offers(token, [Repair {
-                title: "Remove ${note.key.name()}", key: .Some(note.key), change: .Remove,
+                title: "Remove ${staff.name_in(token, note.key)}", key: .Some(note.key), change: .Remove,
             }]))
         }
         staff.check_key(part, token, word, note.key, here, mut report)
@@ -166,11 +166,15 @@ fn offers(token: score.Token, move repairs: Vec<Repair>) -> Vec<Repair> {
     repairs
 }
 
+fn Staff.name_in(staff: Staff, token: score.Token, key: pitch.Key) -> str {
+    if token.tones().find({ tone => tone.key == key }) is .Some(tone) { tone.written.name() } else { staff.scale.spell(key).name() }
+}
+
 fn Staff.check_key(staff: Staff, part: Part, token: score.Token, word: str, key: pitch.Key, place: Place, mut report: Report) {
     let tones = token.tones()
     let outside = key < part.low || key > part.high
     if !outside && (staff.scale.contains(key) || tones.any { tone => tone.borrowed && tone.key == key }) { return }
-    let name = key.name()
+    let name = staff.name_in(token, key)
     let near = staff.scale.nearest(key, part.low, part.high)
     let repairs: Vec<Repair> = []
     let advice = "widen the written range"
@@ -182,7 +186,8 @@ fn Staff.check_key(staff: Staff, part: Part, token: score.Token, word: str, key:
         }
     }
     if outside {
-        let reason = "$name in $word outside ${part.low.name()}..${part.high.name()}, $advice"
+        let range = Reach.of(staff.scale, part.low, part.high)
+        let reason = "$name in $word outside ${range.low}..${range.high}, $advice"
         report.note(part.name, place, reason, offers(token, repairs))
         return
     }

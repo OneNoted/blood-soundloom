@@ -52,7 +52,10 @@ fn Search.read_pin(search: Search, part: Part, word: str, mark: Mark, bass: bool
     if word == "*" || (word == "-" && mark.chord.is_none()) { return .None }
     let name = mark.name()
     let key = pitch.Key.parse(word) ?? fail .Refused("write * or one pitch without a duration for $name")
-    if key < part.low || key > part.high { fail .Refused("$word outside ${part.low.name()}..${part.high.name()}") }
+    if key < part.low || key > part.high {
+        let range = Reach.of(search.scale, part.low, part.high)
+        fail .Refused("$word outside ${range.low}..${range.high}")
+    }
     if !mark.tones().contains(key.class()) { fail .Refused("$word is not in $name") }
     if bass && mark.chord is .Some(chord) && chord.lowest().class() != key.class() {
         fail .Refused("use bass ${class_name(search.scale, chord.lowest().class())} under $name")

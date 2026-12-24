@@ -57,6 +57,8 @@ test "a permission covers one written pitch and never the range" {
     let first = complaint("${head}?C#4+E4+F#4:12!40")
     assert first.contains("1 staff violation") && first.contains("5:3 Keys bar 1 tick 0: F#4 outside D minor") && first.contains("write ?F#4")
     assert complaint("${head}?C#7:12").contains("outside D3..C6")
+    let flat = complaint("tempo 90\nkey Eb major\nmeter 1/4\npart Keys 2 Bb2 Eb4 sine 20\n| Ab2+Db3\n| ?A#4")
+    assert flat.contains("Ab2 in Ab2+Db3 outside Bb2..Eb4, try Bb2") && flat.contains("write ?Db3") && flat.contains("A#4 in ?A#4 outside Bb2..Eb4")
 }
 
 test "expanded patterns are checked for key, range and voices" {
