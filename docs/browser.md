@@ -6,7 +6,7 @@ The website, Studio, the arranger and the score editor all use one WebAssembly f
 mise run wasm
 ```
 
-This writes `build/soundloom.wasm`, about 1.2 MB, or 400 KB compressed. [`web/engine.js`](../web/engine.js) is a small module that talks to it.
+This writes `build/soundloom.wasm`, 1.2 to 1.5 MB depending on the version of Blood, or 400 to 450 KB compressed. [`web/engine.js`](../web/engine.js) is a small module that talks to it.
 
 ```js
 import {Engine} from "./engine.js"

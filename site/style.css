@@ -74,7 +74,7 @@ button:disabled { opacity: .5; cursor: default }
 .words { white-space: pre; color: transparent; overflow: hidden }
 
 .prelude { display: flex; flex-wrap: wrap; gap: 0 26px; padding: 8px var(--gutter); background: #e4ebe7 }
-.prelude .field { padding: 2px 0; min-width: 5ch }
+.prelude .field { padding: 2px 0; min-width: 5ch; max-width: 100% }
 .field.fault { background: var(--hot); color: white; box-shadow: 0 0 0 4px var(--hot) }
 .field.fault:focus-within { background: white; color: var(--hot); box-shadow: 0 0 0 4px white, 0 0 0 6px var(--hot) }
 
@@ -227,6 +227,10 @@ footer p { margin: 0; max-width: 84ch }
   tr { padding: 10px 0; border-top: 1px solid #b9c8c3 }
   pre { margin-inline: calc(-1 * var(--edge)); padding-inline: var(--edge); font-size: 12.5px }
 }
+@media (max-width: 640px) and (pointer: coarse) {
+  .field { font-size: 16px }
+  .prelude { gap: 0 20px }
+}
 @media (max-width: 380px) {
   .top nav { gap: 0 9px; font-size: 14px }
 }
@@ -235,5 +239,5 @@ footer p { margin: 0; max-width: 84ch }
   #head { display: none }
 }
 @media (scripting: none) {
-  .tools, .tunes, .tries, .saves, #play { display: none }
+  .deck, .takes { display: none }
 }
