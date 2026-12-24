@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+@HEAD@
+<link rel="preload" href="ojuju.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="loom.js"></script>
+</head>
+<body>
+<header class="top">
+  <p class="brand"><svg viewBox="0 0 42 36" aria-hidden="true"><path stroke="#d8643a" d="M3 7q9 0 12 11t12 11h12"/><path stroke="#2f9a7c" d="M3 29q9 0 12-11T27 7h12"/><path stroke="#dba81f" d="M3 18h36"/></svg>Soundloom</p>
+  <nav aria-label="Site">
+    <a href="editor/">Editor</a>
+    <a href="studio/">Studio</a>
+    <a href="arranger/">Arranger</a>
+    <a href="#install">Install</a>
+    <a href="https://github.com/OneNoted/blood-soundloom/tree/main/docs">Guides</a>
+    <a href="https://github.com/OneNoted/blood-soundloom">Source</a>
+  </nav>
+</header>
+<main>
+@SHAPES@
+<div class="intro">
+  <h1>Write music as text and hear it while you type</h1>
+  <p>The lines on colour are a text file. Soundloom turns them into the staves above them and into sound. Press play, then drag a note or type over it.</p>
+</div>
+
+<section class="loom" id="loom" aria-label="Score">
+  <div class="deck">
+    <button id="play" type="button" aria-keyshortcuts="Space"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="go" d="M5 2.5v15l12-7.5z"/><path class="hold" d="M4 4h12v12H4z"/></svg><span>Play</span></button>
+    <div class="tunes" role="group" aria-label="Tune">
+      <button type="button" data-tune="glass-house" aria-pressed="true">Glass House</button>
+      <button type="button" data-tune="lantern-waltz" aria-pressed="false">Lantern Waltz</button>
+      <button type="button" data-tune="copper-steps" aria-pressed="false">Copper Steps</button>
+    </div>
+    <div class="tools">
+      <button id="undo" type="button" disabled>Undo</button>
+      <button id="reset" type="button" disabled>Start over</button>
+    </div>
+  </div>
+  <div class="prelude" id="prelude" role="group" aria-label="Settings of the score">
+@PRELUDE@
+  </div>
+  <div class="roll" id="roll">
+    <div class="sheet" id="sheet">
+      <div id="bands">
+@BANDS@
+      </div>
+      <div id="paper" role="group" aria-label="Notes. Left and right choose one, up and down move it.">
+@SCORE@
+      </div>
+      <div id="lines">
+@LINES@
+      </div>
+      <div id="head" hidden></div>
+    </div>
+  </div>
+  <div class="verdict" id="verdict">
+    <p id="message" role="status">The first four bars of Glass House, a duet for reed and bow.</p>
+    <div id="offers"></div>
+  </div>
+  <div class="takes">
+    <div class="tries" id="tries" role="group" aria-label="Changes to try"></div>
+    <div class="saves" role="group" aria-label="Take it with you">
+      <span aria-hidden="true">Save as</span>
+      <button type="button" data-save="wav">WAV</button>
+      <button type="button" data-save="mid">MIDI</button>
+      <button type="button" data-save="musicxml">MusicXML</button>
+      <button type="button" data-save="staff">Text</button>
+      <button type="button" id="link">Copy link</button>
+      <a id="edit" href="editor/">Open in the editor</a>
+    </div>
+  </div>
+</section>
+
+<section class="part coral" id="signs">
+  <h2>What the signs mean</h2>
+  <div class="column">
+    <p>A beat lasts 24 ticks, so <code>:12</code> is an eighth note, <code>:8</code> a triplet and <code>:36</code> a dotted quarter. A note without a number lasts one beat. <code>C4</code> is middle C.</p>
+    <ul class="signs">
+@SIGNS@
+    </ul>
+    <p>Phrases can be reversed, stretched and transposed by functions, such as <code>let answer = shift(reverse(home), 7)</code>. The <a href="https://github.com/OneNoted/blood-soundloom/blob/main/docs/scores.md">guide to scores</a> has all of it.</p>
+  </div>
+</section>
+
+<section class="part lilac" id="check">
+  <h2>It knows when a part goes wrong</h2>
+  <div class="column split">
+    <div>
+      <p>Tell a score its key, its metre and how high each part can go. From then on Soundloom holds every bar to that and says where one breaks it.</p>
+      <p>You choose the rules for two voices together: no parallel fifths, no leap wider than a fifth, a leading tone that resolves, a cadence in bar eight. Chord names over the staves are compared with the notes that sound.</p>
+      <p>For a rule or a chord, it lists the single notes you could change. In the editor you hear each choice before you take it. <a href="editor/#example=Workshop%20%C2%B7%20Lantern%20Waltz">Repair a waltz with five mistakes</a></p>
+    </div>
+    <pre tabindex="0" aria-label="Output of soundloom check and suggest"><b>$ soundloom check lantern-draft.staff</b>
+@CHECK@
+
+<b>$ soundloom suggest lantern-draft.staff 1</b>
+@SUGGEST@</pre>
+  </div>
+</section>
+
+<section class="part mint" id="files">
+  <h2>What one text file turns into</h2>
+  <div class="column">
+    <table>
+      <thead><tr><th scope="col">Run</th><th scope="col">Get</th></tr></thead>
+      <tbody>
+        <tr><td><code>soundloom render waltz.staff waltz.wav</code></td><td>A recording, or one part of it with <code>--track Bass</code></td></tr>
+        <tr><td><code>soundloom convert waltz.staff waltz.html</code></td><td>Sheet music to print, for everybody or for one player</td></tr>
+        <tr><td><code>soundloom convert waltz.staff waltz.mid</code></td><td>MIDI for a synthesizer or a sequencer</td></tr>
+        <tr><td><code>soundloom convert waltz.staff waltz.musicxml</code></td><td>MusicXML for notation programs. It reads MusicXML too</td></tr>
+        <tr><td><code>soundloom rekey waltz.staff lower.staff C</code></td><td>The same piece in C, each part still in its range</td></tr>
+        <tr><td><code>soundloom page waltz.staff practise.html --player</code></td><td>A page to practise with: slower, looped, counted in, one part muted. One file that works offline</td></tr>
+        <tr><td><code>soundloom kit waltz.staff waltz.zip</code></td><td>All of these for a rehearsal, in one archive</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="rooms" id="rooms">
+  <h2>And when it is not a score</h2>
+  <div class="column">
+    <article>
+      <a class="picture" href="studio/"><img src="studio.webp" width="1360" height="700" loading="lazy" alt="A grid of eight coloured lanes and sixteen steps, with a kick, snare, hat and five melodic voices"></a>
+      <h3><a href="studio/">Studio</a></h3>
+      <p>A step sequencer with eight lanes, ten voices, swing and echo. Load a short recording into a lane, or play the lanes from your keyboard.</p>
+    </article>
+    <article>
+      <a class="picture" href="arranger/"><img src="arranger.webp" width="1360" height="700" loading="lazy" alt="Six coloured tracks of clips with waveforms and volume curves on a timeline of sixteen bars"></a>
+      <h3><a href="arranger/">Arranger</a></h3>
+      <p>A timeline for scores, beats and WAV files, with fades, volume curves and stems. This one is a song of 32 seconds and a page of @ARRANGER@ MB.</p>
+    </article>
+  </div>
+</section>
+
+<section class="part corn" id="install">
+  <h2>Install it</h2>
+  <div class="column split">
+    <div>
+      <p>The pages here need no installation, and what you write stays in your browser.</p>
+      <p>For the command line, take the program for Linux or macOS from the <a href="https://github.com/OneNoted/blood-soundloom/releases/latest">latest release</a>. It is one file and needs nothing else.</p>
+      <p>Or build it with <a href="https://blood-lang.org">Blood</a> and Clang:</p>
+      <pre tabindex="0" aria-label="Commands to build Soundloom">curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
+sh install.sh
+export PATH="$HOME/.blood/bin:$PATH"
+
+git clone https://github.com/OneNoted/blood-soundloom
+cd blood-soundloom
+blood pkg update
+mkdir -p build
+blood build -o build/soundloom</pre>
+    </div>
+    <div>
+      <p>Then write a file and play it. This one is a complete score.</p>
+      <pre tabindex="0" aria-label="A first session"><b>$ cat bells.loom</b>
+@BELLS@
+
+<b>$ soundloom render bells.loom bells.wav</b>
+@RENDER@
+
+<b>$ soundloom levels bells.wav</b>
+@LEVELS@</pre>
+      <p>A <code>.loom</code> file like this is free of rules. The tunes at the top are <code>.staff</code> files, which add parts, bars and checks.</p>
+    </div>
+  </div>
+</section>
+
+<section class="part plain" id="inside">
+  <h2>How it works</h2>
+  <div class="column split">
+    <div>
+      <p>The synthesizer calculates every sample with whole numbers, so a score gives the same file on every machine. A test records from these pages and from the program and compares the files byte by byte.</p>
+      <p>Checking, engraving and playing are one library without any access to files or the clock. The command line and the WebAssembly module of @WASM@ KB both call it, and everything on this page runs on that module. An edit in the score above took <span id="cost">about a millisecond</span> to check and draw.</p>
+      <p>It is written in <a href="https://blood-lang.org">Blood</a>, a new language in which a function has to declare the files, clocks and network it uses. The <a href="https://github.com/OneNoted/blood-soundloom#how-it-works">README</a> shows where to start reading.</p>
+    </div>
+    <div>
+      <h3>What it does not do</h3>
+      <ul>
+        <li>No plugins and no recording from a microphone. The ten voices are simple waveforms and drums, not sampled instruments.</li>
+        <li>Sheet music has one key and one metre for a whole piece, and no lyrics, slurs or repeats.</li>
+        <li>MusicXML files have to be uncompressed, and importing one tells you what it cannot keep.</li>
+        <li>Recordings are read from WAV with 8 to 32 bit integers, not from MP3 or FLAC.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+</main>
+<footer>
+  <p>More that starts from a text file: <a href="https://onenoted.github.io/blood-galley/">Galley</a> typesets one as a PDF, and <a href="https://onenoted.github.io/blood-rivet/">Rivet</a> builds machine parts from one. For recordings that exist already, <a href="https://onenoted.github.io/blood-groove/">Groove</a> cuts and joins FLAC files. They belong to a <a href="https://github.com/OneNoted/blood-transfusions-boogaloo">collection of programs in Blood</a>.</p>
+</footer>
+</body>
+</html>

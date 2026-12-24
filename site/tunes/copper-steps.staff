@@ -1,0 +1,18 @@
+tempo 114
+rate 44100
+key D minor
+meter 6/8
+patch pine organ 26 88 72 65
+patch wire pluck 3 200 45 90
+pattern home D3:12 A3:12 D4:12 A3:12 F3:12 A3:12
+pattern away C3:12 G3:12 C4:12 G3:12 E3:12 G3:12
+part Piper mono A4 C6 pine 44@44
+| D5 F5:12 A5 G5:12
+| F5:36 D5 A4:12
+| E5 G5:12 C6 A5:12
+| G5:36 E5 C5:12
+part Strings mono C3 A4 wire 46@40
+| @home
+| @home
+| @away
+| @away

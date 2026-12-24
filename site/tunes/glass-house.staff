@@ -1,0 +1,19 @@
+tempo 104
+rate 44100
+key C major
+meter 4/4
+patch wood organ 34 134 63 96
+patch bow triangle 70 180 65 93
+rule leap Reed 12
+rule spacing Reed Bow 3 36
+rule parallels Reed Bow
+part Reed mono C4 E5 wood 69@39
+| E4:12 F4:12 G4 A4 G4
+| F4:36 E4:12 G4:12 A4:12 G4
+| A4 F4 E4 D4
+| E4 G4 A4 B4
+part Bow mono C2 C4 bow 43@61
+| C3:48 F3 E3
+| D3 C3 E3:48
+| F3 D3 C3 B2
+| C3 E3 F3 G3

@@ -1,0 +1,239 @@
+@font-face {
+  font-family: Ojuju;
+  src: url(ojuju.woff2) format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+@property --s {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1.1;
+}
+:root {
+  color-scheme: light;
+  --ink: #14272a;
+  --soft: #4a5f61;
+  --petrol: #142629;
+  --mint: #92dfc5;
+  --corn: #f5d880;
+  --coral: #ffab87;
+  --lilac: #cfc2f7;
+  --hot: #c93f12;
+  --edge: 40px;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  font: 17px/1.55 system-ui, sans-serif;
+  color: var(--ink);
+  background: white;
+  scroll-behavior: smooth;
+}
+*, ::before, ::after { box-sizing: border-box }
+body {
+  margin: 0;
+  container-type: inline-size;
+}
+.top, .intro, .deck, .prelude, .sheet, .verdict, .takes, .part > *, .rooms > *, footer { --gutter: max(var(--edge), calc((100cqw - 1412px) / 2)) }
+main { overflow-x: clip }
+h1, h2, h3 { font-family: Ojuju, system-ui, sans-serif; font-weight: 800; line-height: 1.05; margin: 0; text-wrap: balance }
+a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 4px; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent) }
+a:hover { text-decoration-color: currentColor }
+:focus-visible { outline: 3px solid var(--hot); outline-offset: 2px }
+button { font: inherit; color: inherit; cursor: pointer }
+code, pre { font-family: var(--mono) }
+code { font-size: .88em }
+
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 28px; padding: 14px var(--gutter) 0 }
+.top nav { display: flex; flex-wrap: wrap; gap: 0 22px; margin-left: auto; font-size: 16px }
+.top nav a { padding: 6px 0 }
+.brand { display: flex; align-items: center; gap: 10px; margin: 0; font: 800 26px/1 Ojuju, system-ui, sans-serif }
+.brand svg { width: 38px; fill: none; stroke-width: 5; stroke-linecap: round }
+
+.intro { padding: 16px var(--gutter) 18px }
+.intro h1 { font-size: clamp(38px, 4.55cqw, 64px); letter-spacing: -.012em }
+.intro p { margin: 10px 0 0; color: var(--soft); text-wrap: pretty }
+
+.deck { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 26px; padding: 10px var(--gutter); background: var(--petrol); color: #eaf6f1 }
+#play { display: flex; align-items: center; gap: 10px; min-width: 128px; padding: 10px 22px 10px 18px; border: 0; border-radius: 4px; background: var(--mint); color: var(--petrol); font: 800 21px/1.2 Ojuju, system-ui, sans-serif }
+#play:hover { background: #b2f0db }
+#play svg { width: 20px; fill: currentColor }
+#play .hold, #play[data-on] .go { display: none }
+#play[data-on] .hold { display: inline }
+.tunes, .tools, .saves, #offers, .tries { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px }
+.tools { margin-left: auto }
+.tunes button, .tools button, .tools a { padding: 7px 0; border: 0; background: none; font-size: 16px; text-decoration: none; border-bottom: 3px solid transparent }
+.tunes button:hover, .tools button:hover, .tools a:hover { border-color: #eaf6f166 }
+.tunes [aria-pressed="true"], .tunes [aria-pressed="true"]:hover { border-color: var(--mint) }
+button:disabled { opacity: .5; cursor: default }
+.tools button:disabled:hover { border-color: transparent }
+
+.field { position: relative; display: inline-grid; align-items: center; font: 500 14px/22px var(--mono) }
+.field > * { grid-area: 1 / 1; min-width: 0 }
+.field input { width: 0; min-width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit }
+.field input:focus { outline: 0 }
+.field:hover { background: #ffffff80; box-shadow: 0 0 0 4px #ffffff80 }
+.field:focus-within { background: white; box-shadow: 0 0 0 4px white, 0 0 0 6px var(--ink) }
+.words { white-space: pre; color: transparent; overflow: hidden }
+
+.prelude { display: flex; flex-wrap: wrap; gap: 0 26px; padding: 8px var(--gutter); background: #e4ebe7 }
+.prelude .field { padding: 2px 0; min-width: 5ch }
+.field.fault { background: var(--hot); color: white; box-shadow: 0 0 0 4px var(--hot) }
+.field.fault:focus-within { background: white; color: var(--hot); box-shadow: 0 0 0 4px white, 0 0 0 6px var(--hot) }
+
+.roll { overflow: visible }
+.sheet {
+  --units: 1166;
+  --rows: 1;
+  --parts: 2;
+  --s: clamp(.88, tan(atan2(100cqw - 2 * var(--edge), (var(--units) - 120) * 1px)), 1.35);
+  --band: 58px;
+  --ruler: 44;
+  --above: 72;
+  --below: 30;
+  --slot: calc((var(--above) + var(--below)) * var(--s) * 1px + var(--band));
+  --system: calc(var(--ruler) * var(--s) * 1px + var(--parts) * var(--slot));
+  position: relative;
+  height: calc(var(--rows) * var(--system));
+  user-select: none;
+}
+#paper > svg {
+  position: absolute;
+  left: calc(var(--gutter) - 110px * var(--s));
+  top: calc(var(--row, 0) * var(--system));
+  width: calc(var(--wide, 1166) * var(--s) * 1px);
+  height: auto;
+  overflow: visible;
+  fill: currentColor;
+  pointer-events: none;
+}
+#paper > svg > .stem, .staff .part, #paper title { display: none }
+.staff, .music { transform: translate(0, calc((var(--ruler) + var(--above)) * 1px + var(--index) * var(--slot) / var(--s))) }
+.staff, .music { --index: 0 }
+.staff:nth-of-type(2), .music[data-part="1"] { --index: 1 }
+.rule, .stem, .ledger, .terminal { fill: none; stroke: currentColor }
+.rule { stroke: #7d9092; stroke-width: .8 }
+.stem, .ledger { stroke-width: 1.55 }
+.terminal { stroke-width: 3.4 }
+.number, .tempo { font: 600 12px system-ui, sans-serif; fill: var(--soft) }
+.chord { font: 800 17px Ojuju, system-ui, sans-serif }
+.signature { font: bold 22px Georgia, serif; text-anchor: middle }
+.octave { font: 600 12px system-ui, sans-serif }
+.ticks { font: bold 11px var(--mono); stroke: white; stroke-width: 3px; paint-order: stroke }
+.note { pointer-events: all; cursor: ns-resize; touch-action: pan-x; color: var(--ink); fill: currentColor }
+.note rect { x: -11px; y: -11px; width: 22px; height: 22px }
+.note:hover { color: var(--hot) }
+.note[aria-pressed="true"] { color: var(--hot) }
+.note:focus-visible { outline: 2px solid var(--hot); outline-offset: 1px }
+.note[data-held="1"] { cursor: pointer }
+.event.sounding, .event.sounding .note { color: #00805f; fill: currentColor }
+.note.fault { color: var(--hot) }
+#paper.stale { opacity: .55 }
+
+.band { position: absolute; left: 0; right: 0; height: var(--band); top: calc((var(--row, 0) + 1) * var(--system) - (var(--parts) - 1 - var(--index)) * var(--slot) - var(--band)); background: var(--tint) }
+[data-index="0"] { --index: 0; --tint: var(--mint) }
+[data-index="1"] { --index: 1; --tint: var(--corn) }
+[data-index="2"] { --index: 2; --tint: var(--coral) }
+[data-index="3"] { --index: 3; --tint: var(--lilac) }
+[data-index="4"] { --index: 4; --tint: var(--mint) }
+[data-index="5"] { --index: 5; --tint: var(--corn) }
+[data-index="6"] { --index: 6; --tint: var(--coral) }
+[data-index="7"] { --index: 7; --tint: var(--lilac) }
+#lines .field { position: absolute; top: calc((var(--row, 0) + 1) * var(--system) - (var(--parts) - 1 - var(--index)) * var(--slot) - var(--band)) }
+#lines .member { left: var(--gutter); margin-top: 6px }
+#lines .bar { left: calc(var(--gutter) + (var(--from) - 110) * var(--s) * 1px - 4px); width: calc((var(--to) - var(--from)) * var(--s) * 1px - 8px); margin-top: 30px }
+.bar::before { content: "|"; position: absolute; left: 0; width: 1ch }
+.bar > * { margin-left: 2ch }
+.bar input { min-width: calc(100% - 2ch) }
+.words .on { border-radius: 2px; background: #ffffffb8 }
+.words .chosen { border-radius: 2px; background: white; box-shadow: 0 0 0 2px var(--hot) }
+#head { position: absolute; top: calc(8px * var(--s)); left: calc(var(--gutter) - 110px * var(--s)); width: 2px; height: calc(var(--system) - 8px * var(--s)); background: var(--hot); pointer-events: none }
+
+.verdict, .takes { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 30px; padding: 8px var(--gutter) 0 }
+.verdict { min-height: 44px }
+.takes { padding-bottom: 20px }
+#message { flex: 1 1 24em; margin: 0 }
+.broken #message { color: var(--hot); font-weight: 600 }
+.verdict button, .takes button, #edit { padding: 5px 12px; border: 2px solid var(--ink); border-radius: 4px; background: white; font-size: 15px; line-height: 1.5; text-decoration: none }
+.verdict button:hover, .takes button:not(:disabled):hover, #edit:hover { background: var(--ink); color: white }
+#offers, .tries, .saves { gap: 6px 10px; font-size: 15px }
+.tries::before { content: "Try"; font-weight: 600 }
+.saves span { font-weight: 600 }
+
+.part { margin-top: 56px }
+.part > h2, .rooms > h2 { padding: 12px var(--gutter) 14px; font-size: clamp(27px, 3.2cqw, 40px) }
+.coral > h2 { background: var(--coral) }
+.lilac > h2 { background: var(--lilac) }
+.mint > h2 { background: var(--mint) }
+.corn > h2 { background: var(--corn) }
+.plain > h2 { background: #e4ebe7 }
+.column { padding: 22px var(--gutter) 0 }
+.column > p, .split p, .split ul { max-width: 68ch }
+.column p { margin: 0 0 14px }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 14px 56px }
+h3 { font-size: 24px; margin-bottom: 10px }
+pre { margin: 6px 0 18px; padding: 16px 18px; background: var(--petrol); color: #d9ebe5; font-size: 13.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere }
+pre b { color: var(--corn); font-weight: 600 }
+
+.signs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px 0; margin: 14px 0 26px; padding: 0; list-style: none }
+.signs li { position: relative; padding-right: 18px }
+.signs svg { display: block; width: 100%; height: auto; overflow: hidden; fill: currentColor }
+.signs .measure, .signs .part { display: none }
+.signs .staff, .signs .music { transform: translate(0, 72px) }
+.signs .note { pointer-events: none }
+.signs .event:last-of-type .rest { display: none }
+.signs code { display: block; padding: 5px 10px; background: var(--coral); font: 600 16px/1.5 var(--mono) }
+.signs p { margin: 8px 10px 0 0; font-size: 16px; line-height: 1.45 }
+
+table { width: 100%; border-collapse: collapse }
+th { text-align: left; font-weight: 600; padding: 4px 24px 6px 0 }
+td { padding: 11px 24px 11px 0; border-top: 1px solid #b9c8c3; vertical-align: top }
+td:first-child { width: 47% }
+td:first-child code { overflow-wrap: anywhere }
+
+.rooms { margin-top: 64px; padding: 12px 0 52px; background: var(--petrol); color: #eaf6f1 }
+.rooms .column { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 40px }
+.rooms p { color: #c3d6d0; max-width: 60ch }
+.picture { display: block; margin-bottom: 18px }
+.picture img { display: block; width: 100%; height: auto }
+.part li { margin-bottom: 8px }
+.part ul { padding-left: 1.1em }
+.part .signs { padding: 0 }
+
+footer { margin-top: 48px; padding: 28px var(--gutter) 40px; background: var(--petrol); color: #c3d6d0 }
+footer p { margin: 0; max-width: 84ch }
+
+@container (max-width: 1000px) {
+  .roll { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--ink) #e4ebe7 }
+  .sheet { width: calc((var(--units) - 120) * var(--s) * 1px + 2 * var(--edge)); overflow: clip }
+  .sheet { --gutter: var(--edge); --s: .94 }
+}
+@media (max-width: 900px) {
+  .split, .rooms .column { grid-template-columns: minmax(0, 1fr) }
+  .signs { grid-template-columns: 1fr 1fr }
+}
+@media (max-width: 640px) {
+  :root { --edge: 18px; font-size: 16px }
+  .top nav { margin-left: 0; gap: 0 12px; font-size: 15px }
+  .intro { padding-top: 14px }
+  .intro h1 { font-size: 34px }
+  .deck { gap: 8px 18px }
+  .tunes, .tools { gap: 2px 18px }
+  .tunes { order: 1 }
+  .tunes button, .tools button, .tools a { font-size: 15px }
+  .field { font-size: 13px }
+  .verdict, .takes { gap: 10px }
+  .part { margin-top: 40px }
+  table, tbody, tr, td { display: block }
+  thead { display: none }
+  td, td:first-child { width: auto; padding: 0 0 4px; border: 0 }
+  tr { padding: 10px 0; border-top: 1px solid #b9c8c3 }
+  pre { margin-inline: calc(-1 * var(--edge)); padding-inline: var(--edge); font-size: 12.5px }
+}
+@media (max-width: 380px) {
+  .top nav { gap: 0 9px; font-size: 14px }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { scroll-behavior: auto }
+  #head { display: none }
+}
+@media (scripting: none) {
+  .tools, .tunes, .tries, .saves, #play { display: none }
+}

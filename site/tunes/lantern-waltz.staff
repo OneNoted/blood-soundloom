@@ -1,0 +1,21 @@
+tempo 126
+rate 44100
+key F major
+meter 3/4
+patch willow organ 26 114 66 102
+patch gut pluck 5 240 40 130
+harmony broken Keys
+chords F
+chords Am7/C
+chords Dm7
+chords C7
+part Air mono C4 C6 willow 44@42
+| A4:12 C5:12 F5:36 A5:12
+| G5:36 C5:12 D5:12 C5:12
+| A4 F4:12 A4:12 C5
+| ~ Bb4:12 A4:12 G4
+part Keys 3 C3 F4 gut 38@60
+| F3 A3+C4 A3+C4
+| C3 G3+A3+E4 A3+E4
+| D3 A3+C4+F4 A3+F4
+| C3 Bb3+E4 G3+E4

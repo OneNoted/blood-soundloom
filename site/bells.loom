@@ -1,0 +1,6 @@
+tempo 88
+rate 44100
+pattern chime D5:12 A5:12 F5:24 A5 G5
+let answer = shift(reverse(chime), -5)
+bell 30@35 @chime @answer x2
+pad 22@65 D3+A3+F4:96 G3+D4+Bb4:96 x2

@@ -38,3 +38,8 @@ run = [
 description = "Use the pages in headless Chromium and compare them with the program (needs Bun, and CHROMIUM if it is not called chromium)"
 depends = ["build"]
 run = "bun tests/pages/run.js"
+
+[tasks.site]
+description = "Build the website in build/site"
+depends = ["build", "wasm"]
+run = "site/build.sh"
