@@ -3,7 +3,8 @@ namespace parse
 const LONGEST_DECIMAL: u64 = 8
 
 pub fn number(text: str, low: u64, high: u64) -> u64 fails { soundloom.Error } {
-    let value = std.num.parse_u64(text) ?? fail .NotNumber("$text")
+    if !is_digits(text) { fail .NotNumber("$text") }
+    let value = std.num.parse_u64(text) ?? fail .OutOfRange { text: "$text", low, high }
     if value < low || value > high { fail .OutOfRange { text: "$text", low, high } }
     value
 }

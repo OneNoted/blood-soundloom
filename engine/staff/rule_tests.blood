@@ -60,6 +60,16 @@ test "a malformed rule names its line" {
     }
 }
 
+test "a rule that is half written is told how it goes on" {
+    let parts = "part Air mono A3 A5 sine 20\n| A4 D4\npart Low mono A2 A4 sine 20\n| D3 D3"
+    let known: Vec<(str, str)> = [
+        ("leap Air", "write rule leap PART MAX"), ("leading Air Low", "write rule leading PART"), ("parallels Air", "write rule parallels UPPER LOWER"),
+        ("cadence Air Low", "write rule cadence UPPER LOWER STYLE [BAR]"),
+        ("paralels Air Low", "unknown rule paralels, try leap, recover, leading, spacing, parallels, consonance, dissonance or cadence"),
+    ]
+    for (rule, advice) in known { assert complaint("${HEAD}rule $rule\n$parts") == "line 4: $advice" }
+}
+
 test "spacing names the note that crosses a held one" {
     let message = complaint("${HEAD}rule spacing Air Low 1 16\npart Air mono C3 G5 sine 30\n| G4:48\npart Low mono G2 D5 bell 15\n| C4 A4")
     assert message.contains("8:6 Low") && message.contains("Air at 6:3") && message.contains("gap -2 semitones")

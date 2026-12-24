@@ -8,6 +8,12 @@ test "a decimal has at most two places" {
     }
 }
 
+test "a number is written in digits alone" {
+    assert number("007", 0, 9)? == 7 && number("18446744073709551615", 0, std.u64.MAX)? == std.u64.MAX
+    for text in ["", "+7", "-7", "7.0", " 7", "7_0", "0x7"] { assert (try number(text, 0, 99)) is .Err(.NotNumber(_)) }
+    for text in ["100", "18446744073709551616"] { assert (try number(text, 0, 99)) is .Err(.OutOfRange { .. }) }
+}
+
 test "names start with a letter or an underscore" {
     for text in ["a", "_1", "Verse_2"] { assert is_name(text) }
     for text in ["", "1a", "a-b", "é", "a b"] { assert !is_name(text) }

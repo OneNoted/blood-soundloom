@@ -37,9 +37,9 @@ fn scan(source: str) -> Vec<Node> fails { xml.Error, soundloom.Error } {
                 if token.kind == .StartTag { open.push(nodes.len() - 1) }
             },
             .EndTag => {
-                let at = open.try_pop() ?? fail .Refused("unexpected closing tag")
-                if !token.named(scanner.buffer(), nodes[at].tag) { fail .Refused("expected closing ${nodes[at].tag}") }
-                nodes[at].after = nodes.len()
+                let node = open.try_pop() ?? fail .Refused("unexpected closing tag at byte ${token.start}")
+                if !token.named(scanner.buffer(), nodes[node].tag) { fail .Refused("expected closing ${nodes[node].tag} at byte ${token.start}") }
+                nodes[node].after = nodes.len()
             },
             .Text | .Cdata => {
                 let text = xml.decode(token.content(scanner.buffer())).trim()

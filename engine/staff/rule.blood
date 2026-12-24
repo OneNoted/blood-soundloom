@@ -37,35 +37,47 @@ fn read_step(text: str, meter: Meter) -> u64 fails { soundloom.Error } {
     step
 }
 
-fn Staff.read_rule(staff: Staff, words: Vec<str>) -> Rule fails { soundloom.Error } {
-    if words.len() < 3 { fail .Refused("expected rule NAME PART ...") }
-    let part = staff.part_number(words[2])?
-    match (words[1], words.len()) {
-        ("leading", 3) => return .Leading { part },
-        ("leap", 4) => return .Leap { part, most: parse.number(words[3], 1, 95)? },
-        ("recover", 4) => return .Recover { part, from: parse.number(words[3], 2, 95)? },
-        ("leap" | "recover" | "leading", _) => fail .Refused("use rule leap PART MAX, rule recover PART MIN or rule leading PART"),
-        _ => {},
+const RULES: str = "leap, recover, leading, spacing, parallels, consonance, dissonance or cadence"
+
+fn rule_form(name: str) -> str fails { soundloom.Error } {
+    match name {
+        "leap" => "PART MAX",
+        "recover" => "PART MIN",
+        "leading" => "PART",
+        "spacing" => "UPPER LOWER MIN MAX",
+        "parallels" => "UPPER LOWER",
+        "consonance" | "dissonance" => "UPPER LOWER TICKS",
+        "cadence" => "UPPER LOWER STYLE [BAR]",
+        _ => fail .Refused("unknown rule $name, try $RULES"),
     }
-    if words.len() < 4 { fail .Refused("unknown rule ${words[1]} or missing part") }
-    let duet = Duet { upper: part, lower: staff.part_number(words[3])? }
+}
+
+fn Staff.read_duet(staff: Staff, words: Vec<str>) -> Duet fails { soundloom.Error } {
+    let duet = Duet { upper: staff.part_number(words[2])?, lower: staff.part_number(words[3])? }
     if duet.upper == duet.lower { fail .Refused("choose two distinct parts") }
+    duet
+}
+
+fn Staff.read_rule(staff: Staff, words: Vec<str>) -> Rule fails { soundloom.Error } {
+    if words.len() < 2 { fail .Refused("name a rule: $RULES") }
+    let form = rule_form(words[1])?
     match (words[1], words.len()) {
-        ("parallels", 4) => .Parallels { duet },
+        ("leading", 3) => .Leading { part: staff.part_number(words[2])? },
+        ("leap", 4) => .Leap { part: staff.part_number(words[2])?, most: parse.number(words[3], 1, 95)? },
+        ("recover", 4) => .Recover { part: staff.part_number(words[2])?, from: parse.number(words[3], 2, 95)? },
+        ("parallels", 4) => .Parallels { duet: staff.read_duet(words)? },
         ("spacing", 6) => {
             let least = parse.number(words[4], 0, 95)?
-            .Spacing { duet, least: least.to_i64(), most: parse.number(words[5], least, 95)?.to_i64() }
+            .Spacing { duet: staff.read_duet(words)?, least: least.to_i64(), most: parse.number(words[5], least, 95)?.to_i64() }
         },
-        ("consonance", 5) => .Consonance { duet, step: read_step(words[4], staff.meter)? },
-        ("dissonance", 5) => .Dissonance { duet, step: read_step(words[4], staff.meter)? },
-        ("cadence", 5) => .Cadence { duet, style: read_cadence(words[4])?, bar: .None },
+        ("consonance", 5) => .Consonance { duet: staff.read_duet(words)?, step: read_step(words[4], staff.meter)? },
+        ("dissonance", 5) => .Dissonance { duet: staff.read_duet(words)?, step: read_step(words[4], staff.meter)? },
+        ("cadence", 5) => .Cadence { duet: staff.read_duet(words)?, style: read_cadence(words[4])?, bar: .None },
         ("cadence", 6) => {
             let bar = parse.number(words[5], 1, std.num.max(staff.bar_count(), staff.chords.len()))?
-            .Cadence { duet, style: read_cadence(words[4])?, bar: .Some(bar) }
+            .Cadence { duet: staff.read_duet(words)?, style: read_cadence(words[4])?, bar: .Some(bar) }
         },
-        _ => fail .Refused(
-            "expected rule spacing UPPER LOWER MIN MAX, rule parallels UPPER LOWER, rule consonance UPPER LOWER TICKS, rule dissonance UPPER LOWER TICKS or rule cadence UPPER LOWER STYLE [BAR]"
-        ),
+        _ => fail .Refused("write rule ${words[1]} $form"),
     }
 }
 
