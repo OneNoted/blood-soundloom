@@ -31,19 +31,19 @@ fn convert(input: str, target: Target, part: Option<str>) needs { std.sys.Fs, st
 
 fn Target.voice(target: Target, input: str) needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
     let text = read_text(input, .Choir)?
-    let voiced = try { staff.voice(text)? } catch { error => fail at(input, error) }
+    let voiced = about(input, try staff.voice(text))?
     target.stream { file =>
-        std.sys.Fs.write_all(file, std.bytes.of_str(voiced.text))?
+        file.write_all(std.bytes.of_str(voiced.text))?
         ": voiced ${voiced.changes} changes, cost ${voiced.cost}, ${voiced.links} candidate links"
     }?
 }
 
 fn Target.import_midi(target: Target, input: str, to: Kind) needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
     let bytes = read(input, .Mid)?
-    let imported = try { studio.import_midi(bytes)? } catch { error => fail at(input, error) }
+    let imported = about(input, try studio.import_midi(bytes))?
     let project = imported.project
     target.stream { file =>
-        std.sys.Fs.write_all(file, if to == .Slp { project.grid_bytes() } else { std.bytes.of_str(project.tracker()) })?
+        file.write_all(if to == .Slp { project.grid_bytes() } else { std.bytes.of_str(project.tracker()) })?
         ": ${studio.counted(project.playlist.len(), "bar")}, ${imported.shifted} shifted starts, ${imported.shortened} shortened gates"
     }?
 }

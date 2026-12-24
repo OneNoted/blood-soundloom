@@ -13,11 +13,11 @@ fn run(move command: Command) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { 
         .Check { score } => return check(score)?,
         .Suggest { score, issue } => {
             let text = read_staff(score)?
-            print(try { staff.suggestions(text, issue)? } catch { error => fail at(score, error) })?
+            print(about(score, try staff.suggestions(text, issue))?)?
         },
         .Resolve { score, target, issue, choice } => {
             let text = read_staff(score)?
-            target.save(std.bytes.of_str(try { staff.resolve(text, issue, choice)? } catch { error => fail at(score, error) }))?
+            target.save_staff(about(score, try staff.resolve(text, issue, choice))?)?
         },
         .Events { score } => print(read_song(score)?.events())?,
         .Origins { score } => print(read_checked(score)?.origins())?,
@@ -26,11 +26,11 @@ fn run(move command: Command) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { 
         .Keys { score, policy } => print(read_checked(score)?.key_table(policy.engine())?)?,
         .Rekey { score, target, tonic, policy } => {
             let text = read_staff(score)?
-            target.save(std.bytes.of_str(try { staff.rekey(text, tonic, policy.engine())? } catch { error => fail at(score, error) }))?
+            target.save_staff(about(score, try staff.rekey(text, tonic, policy.engine()))?)?
         },
         .Register { score, target, part, octaves } => {
             let text = read_staff(score)?
-            target.save(std.bytes.of_str(try { staff.change_register(text, part, octaves)? } catch { error => fail at(score, error) }))?
+            target.save_staff(about(score, try staff.change_register(text, part, octaves))?)?
         },
         .Pitch { note } => print("${note.written.name()}: MIDI ${note.key.midi()}, ${hertz(note.key)} Hz\n")?,
         .Levels { file, from, to } => print(levels(file, from, to)?)?,
@@ -48,9 +48,10 @@ fn run(move command: Command) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { 
         .Unbind { project, target, lane } => {
             let known = read_project(project)?
             known.lanes[lane_index(lane)?].sample = .None
-            target.save(known.to_bytes())?
+            target.save_project(known)?
         },
         .Extract { project, target, lane, baked } => {
+            let _ = expect(target.output, [.Wav])?
             let known = read_project(project)?
             let .Some(sample) = known.lanes[lane_index(lane)?].sample else { fail at(project, .Refused("lane $lane has no recording")) }
             target.save(if baked { sample.bake()? } else { sample.to_wav()? })?
@@ -59,7 +60,7 @@ fn run(move command: Command) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { 
             let donor = read_project(samples)?
             let known = read_project(notes)?
             for i in 0..known.lanes.len() { known.lanes[i].sample = donor.lanes[i].sample.clone() }
-            target.save(known.to_bytes())?
+            target.save_project(known)?
         },
     }
     FINE
@@ -97,9 +98,9 @@ fn bind(project: str, target: Target, lane: u64, recording: str, root: Option<Pi
     let fallback = known.lanes[index].root
     let key = root.map { move pitch => pitch.key }
     known.lanes[index].sample = .Some(with_file(recording) { bytes =>
-        try { studio.Sample.read(bytes, key, fallback)? } catch { error => fail at(recording, error) }
+        about(recording, try studio.Sample.read(bytes, key, fallback))?
     }?)
-    target.save(known.to_bytes())?
+    target.save_project(known)?
 }
 
 fn describe(path: str) -> str needs { std.sys.Fs } fails { soundloom.Error, std.sys.IoError } {
@@ -118,5 +119,6 @@ fn describe(path: str) -> str needs { std.sys.Fs } fails { soundloom.Error, std.
             recording.describe(recording.marks(bytes)?)
         }?,
         .Html => fail at(path, .Refused("a page is made to be opened in a browser")),
+        .Zip => fail at(path, .Refused("a kit is made to be unpacked")),
     }
 }

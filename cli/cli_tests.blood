@@ -123,7 +123,7 @@ test "recordings are cut, split, marked and measured" {
         assert said("tune hit.wav --from 100ms")?.starts_with("219.98 Hz, A3") && said("spectrum hit.wav --from 100ms --channel left")?.starts_with("Hz,dBFS,tuning\n439.99,-7.95,A4")
         assert said("resample hit.wav hi.wav 16000")? == "Saved hi.wav\n" && said("info hi.wav")?.contains("8000 frames, 500 ms")
         for line in ["edit hit.wav x.wav --from 9s", "edit hit.wav x.wav --cue 9s:Late", "edit hit.wav x.wav --loop 5:5", "tune hit.wav --a4 300", "levels hit.wav --from 5 --to 5"] {
-            assert said(line)?.ends_with("[2]") && !std.sys.Fs.exists("x.wav")? && !std.sys.Fs.exists("x.wav.part")?
+            assert said(line)?.ends_with("[2]") && !std.sys.Fs.exists("x.wav")?
         }
     }
 }
@@ -186,12 +186,40 @@ test "a kit holds everything a rehearsal needs" {
     }
 }
 
+test "a result has the ending that says what it is" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        prepare()?
+        assert said("bind beat.slt beat.slb 1 hit.wav")? == "Saved beat.slb\n" && said("bind beat.slb two.slb 2 hit.wav")? == "Saved two.slb\n"
+        for (line, advice) in [
+            ("resolve fifths.staff x.musicxml 1 1", ".staff"), ("rekey duet.staff x.choir D", ".staff"), ("register duet.staff x.loom Bass 1", ".staff"),
+            ("bind beat.slt x.slt 1 hit.wav", ".slb, .slp"), ("bind beat.slt x.slp 1 hit.wav", ".slb"), ("unbind two.slb x.slp 1", ".slb"),
+            ("extract two.slb x.mid 1", ".wav"), ("kit duet.staff x.html", ".zip"), ("master clean.fx hit.wav x.mix", ".wav"),
+        ] { assert said(line)?.ends_with(" a file that ends in $advice\n[2]") }
+        assert [entry.name.clone() for entry in std.sys.Fs.list(".")? if entry.name.starts_with("x")] == []
+    }
+}
+
+test "an ending may be written in capitals" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        prepare()?
+        for (name, copy) in [("chime.loom", "CHIME.LOOM"), ("beat.slt", "BEAT.SLT"), ("duet.staff", "DUET.STAFF"), ("hit.wav", "HIT.WAV")] {
+            std.sys.Fs.write(copy, std.sys.Fs.read(name)?)?
+            assert said("info $copy")? == said("info $name")?
+        }
+        std.sys.write_text("loud.mix", "clock 120 4\nsource one CHIME.LOOM\nsource two BEAT.SLT\nsource tri DUET.STAFF\nsource hit @1ms..2ms HIT.WAV\ntrack lead 100 50\nplay lead one 0\nplay lead two 1b\nplay lead tri 2b\nplay lead hit 3b\n")?
+        assert said("render loud.mix loud.wav")?.starts_with("Saved loud.wav: ")
+    }
+}
+
 test "existing files stay unless --replace is given, and problems name the file" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         prepare()?
         let before = std.sys.Fs.read("hit.wav")?
         assert said("render chime.loom hit.wav")? == "soundloom: hit.wav: File exists (--replace overwrites it)\n[3]"
         assert std.sys.Fs.read("hit.wav")? == before && said("render chime.loom hit.wav --replace")? == "Saved hit.wav\n"
+        std.sys.write_text("new.wav.part", "mine")?
+        assert said("render chime.loom new.wav")? == "Saved new.wav\n" && std.sys.Fs.read_text("new.wav.part")? == "mine"
+        assert said("master clean.fx hit.wav new.wav new.wav last.wav --replace")?.contains("new.wav is named twice")
         assert said("info gone.loom")? == "soundloom: gone.loom: No such file or directory\n[3]"
         std.sys.write_text("empty.loom", "")?
         std.sys.write_text("odd.loom", "tempo 120\nsine 20 H9\n")?

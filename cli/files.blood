@@ -2,12 +2,15 @@ namespace soundloom.cli
 
 const MIB: u64 = 1_048_576
 const LARGEST_SOURCES: u64 = 16 * MIB
+const NEW_FILE: u32 = 0o666
+const PERMISSIONS: u32 = 0o777
 
 @derive(Copy, Eq, std.Enum)
 @std.Enum(rename_all: "snake_case")
-pub enum Kind { Loom, Staff, Choir, Slt, Slp, Slb, Mid, Mix, Slx, Set, Wav, Musicxml, Html }
+pub enum Kind { Loom, Staff, Choir, Slt, Slp, Slb, Mid, Mix, Slx, Set, Wav, Musicxml, Html, Zip }
 
 fn Kind.of(path: str) -> Kind fails { soundloom.Error } {
+    if path.is_empty() { fail .Refused("a file name is empty") }
     let ending = std.text.ascii_lower_str(std.path.extension(path) ?? "")
     match ending {
         "midi" => .Mid,
@@ -31,6 +34,10 @@ fn print(text: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
 }
 
 fn at(path: str, move error: soundloom.Error) -> soundloom.Error { .In { name: "$path", error } }
+
+fn about<T>(path: str, move made: Result<T, soundloom.Error>) -> T fails { soundloom.Error } {
+    match move made { .Ok(value) => value, .Err(error) => fail at(path, error) }
+}
 
 fn read(path: str, kind: Kind) -> Vec<u8> needs { std.sys.Fs } fails { soundloom.Error, std.sys.IoError } {
     let limit = kind.largest()
@@ -68,25 +75,24 @@ fn read_staff(path: str) -> str needs { std.sys.Fs } fails { soundloom.Error, st
 
 fn read_checked(path: str) -> staff.Checked needs { std.sys.Fs } fails { soundloom.Error, std.sys.IoError } {
     let text = read_staff(path)?
-    try { staff.check(text)? } catch { error => fail at(path, error) }
+    about(path, try staff.check(text))?
 }
 
 fn read_song(path: str) -> score.Song needs { std.sys.Fs } fails { soundloom.Error, std.sys.IoError } {
     if expect(path, [.Loom, .Staff, .Choir, .Musicxml])?.is_staff() { return read_checked(path)?.song }
     let text = read_text(path, .Loom)?
-    try { score.parse(text)? } catch { error => fail at(path, error) }
+    about(path, try score.parse(text))?
 }
 
 fn read_project(path: str) -> studio.Project needs { std.sys.Fs } fails { soundloom.Error, std.sys.IoError } {
     let kind = expect(path, [.Slt, .Slp, .Slb, .Mid, .Loom, .Staff, .Choir, .Musicxml])?
     if kind == .Loom || kind.is_staff() {
         let song = read_song(path)?
-        return try { studio.Project.from_song(song)? } catch { error => fail at(path, error) }
+        return about(path, try studio.Project.from_song(song))?
     }
+    if kind == .Slt { return about(path, try studio.Project.parse(read_text(path, kind)?))? }
     let bytes = read(path, kind)?
-    try {
-        if kind == .Mid { studio.import_midi(bytes)?.project } else { mix.read_project(path, bytes)? }
-    } catch { error => fail at(path, error) }
+    if kind == .Mid { about(path, try studio.import_midi(bytes))?.project } else { about(path, try studio.Project.read(bytes))? }
 }
 
 fn with_file<R>(path: str, body: [u8] -> R fails E) -> R needs { std.sys.Fs } fails { std.sys.IoError, E } {
@@ -101,29 +107,42 @@ fn check_new(path: str, replace: bool) needs { std.sys.Fs } fails { std.sys.IoEr
     if !replace && std.sys.Fs.exists(path)? { fail std.sys.io(.Exists, path) }
 }
 
-fn Target.fill<R>(target: Target, body: (std.os.Fd) -> R fails E) -> R needs { std.sys.Fs } fails { std.sys.IoError, E } {
+fn stage(path: str) -> std.sys.AtomicFile needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !std.sys.Fs.exists(path)? { return std.sys.AtomicFile.create(path, NEW_FILE)? }
+    let known = std.sys.Fs.resolve(path)?
+    std.sys.AtomicFile.create(known, std.sys.Fs.stat(known)?.mode.to_u32() & PERMISSIONS)?
+}
+
+fn Target.fill<R>(target: Target, body: (std.sys.AtomicFile) -> R fails E) -> R needs { std.sys.Fs } fails { std.sys.IoError, E } {
     check_new(target.output, target.replace)?
-    let unfinished = "${target.output}.part"
-    errdefer { let _ = try std.sys.Fs.remove(unfinished) }
-    let value = with_new_file(unfinished, body)?
-    std.sys.Fs.rename(unfinished, target.output)?
+    let staged = stage(target.output)?
+    let value = {
+        errdefer staged.abort()
+        body(staged)?
+    }
+    try { staged.commit()? } catch { error => fail std.sys.io(error.kind, target.output) }
     value
 }
 
-fn with_new_file<R>(path: str, body: (std.os.Fd) -> R fails E) -> R needs { std.sys.Fs } fails { std.sys.IoError, E } {
-    let file = std.sys.Fs.open(path, .Truncate)?
-    defer std.sys.Fs.close_quiet(move file)
-    body(file)?
-}
-
-fn Target.stream(target: Target, body: (std.os.Fd) -> str fails E) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, E } {
+fn Target.stream(target: Target, body: (std.sys.AtomicFile) -> str fails E) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, E } {
     let note = target.fill(body)?
     print("Saved ${target.output}$note\n")?
 }
 
 fn Target.save(target: Target, bytes: [u8]) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     target.stream { file =>
-        std.sys.Fs.write_all(file, bytes)?
+        file.write_all(bytes)?
         ""
     }?
+}
+
+fn Target.save_staff(target: Target, text: str) needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
+    let _ = expect(target.output, [.Staff])?
+    target.save(std.bytes.of_str(text))?
+}
+
+fn Target.save_project(target: Target, project: studio.Project) needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
+    let kind = expect(target.output, [.Slb, .Slp])?
+    if kind == .Slp && project.has_samples() { fail at(target.output, .Refused("a project with recordings needs a file that ends in .slb")) }
+    target.save(project.to_bytes())?
 }

@@ -22,7 +22,7 @@ fn page(template: str, source: str, file: [u8]) -> str {
 
 fn rehearsal_page(source: str, part: Option<str>, player: bool) -> str needs { std.sys.Fs } fails { soundloom.Error, std.sys.IoError } {
     let text = if Kind.of(source)? == .Choir && !player { read_text(source, .Choir)? } else { read_staff(source)? }
-    if player { try { staff.check(text)? } catch { error => fail at(source, error) } }
+    if player { let _ = about(source, try staff.check(text))? }
     if part is .Some(name) && !staff.Staff.read(text)?.parts.any({ known => known.name == name }) { fail .Unknown { what: "part", name: "$name" } }
     let template = REHEARSAL.replace("@SHEET@", engrave.STYLE).replace("@MODE@", if player { "player" } else { "editor" })
     page(template.replace("@PART@", part ?? ""), source, std.bytes.of_str(text))
@@ -32,7 +32,7 @@ fn frozen(path: str) -> Vec<u8> needs { std.sys.Fs } fails { soundloom.Error, st
     let mix = load_mix(path)?
     let out = mix.timeline.session_header()?
     for i in 0..mix.materials.len() {
-        let samples = try { mix.materials[i].pcm(mix.timeline.sources[i].frames)? } catch { error => fail at(mix.timeline.sources[i].name, error) }
+        let samples = about(mix.timeline.sources[i].name, try mix.materials[i].pcm(mix.timeline.sources[i].frames))?
         for sample in samples { out.push_u16_le(sample.to_u16()) }
     }
     out

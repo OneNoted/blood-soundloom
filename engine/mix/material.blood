@@ -21,7 +21,7 @@ pub fn Origin.parse(text: str) -> Origin fails { soundloom.Error } {
         let parts = path.split_once(" ") ?? fail .Refused("missing selector path")
         selector = wav.Selector.parse(parts.before[1..].clone())?
         path = parts.after.trim()
-        if !path.ends_with(".wav") { fail .Refused("expected a selector followed by a WAV path") }
+        if ending(path) != "wav" { fail .Refused("expected a selector followed by a WAV path") }
     }
     if path.is_empty() || path.starts_with("/") || path.split("/").contains("..") { fail .Refused("expected a relative source path") }
     Origin { path, selector }
@@ -31,22 +31,16 @@ pub fn Origin.text(origin: Origin) -> str {
     if origin.selector == .Whole { origin.path.clone() } else { "@${origin.selector.text()} ${origin.path}" }
 }
 
-pub fn read_score(path: str, bytes: [u8]) -> score.Song fails { soundloom.Error } {
-    let text = bytes.to_str() ?? fail .Refused("expected text")
-    if path.ends_with(".staff") { return staff.check(text)?.song }
-    score.parse(text)?
-}
+fn ending(path: str) -> str { std.text.ascii_lower_str(std.path.extension(path) ?? "") }
 
-pub fn read_project(path: str, bytes: [u8]) -> studio.Project fails { soundloom.Error } {
-    if path.ends_with(".slt") { return studio.Project.parse(bytes.to_str() ?? fail .Refused("expected text"))? }
-    studio.Project.read(bytes)?
-}
+fn text_in(bytes: [u8]) -> str fails { soundloom.Error } { bytes.to_str() ?? fail .Refused("not UTF-8 text") }
 
 pub fn Origin.material(origin: Origin, bytes: [u8]) -> Material fails { soundloom.Error } {
-    let extension = std.path.extension(origin.path) ?? ""
-    match extension {
-        "loom" | "staff" => .Score(read_score(origin.path, bytes)?),
-        "slp" | "slb" | "slt" => .Studio(read_project(origin.path, bytes)?),
+    match ending(origin.path) {
+        "loom" => .Score(score.parse(text_in(bytes)?)?),
+        "staff" => .Score(staff.check(text_in(bytes)?)?.song),
+        "slt" => .Studio(studio.Project.parse(text_in(bytes)?)?),
+        "slp" | "slb" => .Studio(studio.Project.read(bytes)?),
         "wav" => {
             let recording = wav.Recording.read(bytes)?
             let marks = match origin.selector { .FromCue { .. } | .Loop { .. } => recording.marks(bytes)?, _ => wav.Marks {} }

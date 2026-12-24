@@ -1,8 +1,9 @@
 namespace soundloom.cli
 
 fn write_kit(path: str, target: Target) needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
+    let _ = expect(target.output, [.Zip])?
     let text = read_staff(path)?
-    let checked = try { staff.check(text)? } catch { error => fail at(path, error) }
+    let checked = about(path, try staff.check(text))?
     let title = engrave.title_of(path)
     let name = title.replace(" ", "-")
     let files: Vec<(str, Vec<u8>)> = [
