@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-library=$(realpath "$1")
+[ "$1" = --check ] || library=$(realpath "$1")
 cd "$(dirname "$0")"
 
 scripts() {
@@ -47,7 +47,16 @@ page() {
     printf '"###\n'
 }
 
+pages() {
+    page STUDIO studio engine editor roll keyboard sampler start
+    page ARRANGER arranger engine transport timeline editor
+    page REHEARSAL rehearsal engine player editor keys workshop start
+}
+
+if [ "$1" = --check ]; then
+    [ "$(pages | cksum)" = "$(tail -n +4 ../cli/pages.blood | cksum)" ] && exit
+    echo "cli/pages.blood is older than web/ or examples/staff/, run: mise run pack" >&2
+    exit 1
+fi
 printf 'namespace soundloom.cli\n\nconst ENGINE: str = "%s"\n' "$(gzip -9 -n < "$library" | base64 | tr -d '\n')"
-page STUDIO studio engine editor roll keyboard sampler start
-page ARRANGER arranger engine transport timeline editor
-page REHEARSAL rehearsal engine player editor keys workshop start
+pages

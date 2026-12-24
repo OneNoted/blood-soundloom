@@ -44,6 +44,17 @@ expect(/unknown pitch/.test($("message").textContent) && $("paper").classList.co
 $("undo").click()
 expect(bar(0).value === "E4:12 F4:12 G4 A4 G4", "undo")
 
+type(bar(1), "")
+expect(/^Reed bar 2 tick 0: expected 96 ticks, found 0/.test($("message").textContent) && $("offers").children[0].textContent === "Fill with rest", "an empty bar can be filled")
+$("offers").children[0].click()
+expect(bar(1).value === "-:96" && /no mistakes/.test($("message").textContent), "an empty bar is filled with a rest")
+$("undo").click()
+$("undo").click()
+expect(bar(1).value.startsWith("F4:36"), "undo brings the bar back")
+type($("prelude").querySelector("input"), "tempo 9")
+expect($("message").textContent === "9 outside 30..300", "a message has no number of a line that nobody sees")
+$("reset").click()
+
 const gap = 5 * Number(getComputedStyle($("sheet")).getPropertyValue("--s"))
 drag(document.querySelectorAll("#paper .note")[2], -2 * gap)
 expect(bar(0).value === "E4:12 F4:12 B4 A4 G4", "dragging writes the text")

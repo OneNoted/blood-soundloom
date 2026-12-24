@@ -3,12 +3,13 @@ description = "Type-check every package"
 run = "blood check"
 
 [tasks.lint]
-description = "Lint every package"
-run = "blood lint engine cli wasm"
+description = "Lint every package, and see that the program carries the pages as they are in web/"
+run = ["blood lint engine cli wasm", "web/pack.sh --check"]
 
 [tasks.test]
-description = "Run every test"
-run = "blood test"
+description = "Run every test, and every command of the README and the guides"
+depends = ["build"]
+run = ["blood test", "tests/guides.sh"]
 
 [tasks.build]
 description = "Build the program as build/soundloom"
@@ -48,8 +49,3 @@ run = "site/build.sh"
 description = "Use the website in headless Chromium and compare it with the program (needs Bun, and CHROMIUM if it is not called chromium)"
 depends = ["site"]
 run = "bun tests/site/run.js"
-
-[tasks.guides]
-description = "Run every command of the README and the guides on a copy of the examples"
-depends = ["build"]
-run = "tests/guides.sh"
