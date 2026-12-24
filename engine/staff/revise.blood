@@ -151,7 +151,7 @@ fn filled(source: str, staff: Staff, line: u64) -> str fails { soundloom.Error }
         for bar in 0..part.bars.len() {
             if part.bars[bar].line != line { continue }
             let ticks: u64 = 0
-            let end: u64 = 0
+            let end = (part.bars[bar].text.find("|") ?? 0) + 1
             for (column, word) in part.bars[bar].words_after("|") {
                 ticks += staff.length(word)?
                 end = column - 1 + word.len()

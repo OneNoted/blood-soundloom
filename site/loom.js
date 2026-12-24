@@ -33,7 +33,7 @@ let title = "Glass House", original = "", rows = [], fields = new Map(), parts =
 let drawing = null, facts = null, chosen = null, history = [], burst = -Infinity, laid = 0, sounding = 0, frame = 0
 
 const text = () => rows.join("\n") + "\n"
-const partOf = line => parts.findLastIndex(part => part.line <= line)
+const isBarRow = row => row === "|" || row.startsWith("| ")
 
 function make(parent, tag, className = "", words = "") {
   const node = document.createElement(tag)
@@ -59,7 +59,7 @@ function say(words, broken = false) {
 function paint(line) {
   const {words} = fields.get(line)
   words.replaceChildren()
-  let column = 1 + (rows[line - 1].startsWith("| ") ? 2 : 0)
+  let column = 1 + (isBarRow(rows[line - 1]) ? 2 : 0)
   for (const word of rows[line - 1].slice(column - 1).split(/( +)/)) {
     const span = document.createElement("span")
     span.textContent = word
@@ -92,7 +92,7 @@ function readParts() {
   parts = []
   rows.forEach((row, i) => {
     if (row.startsWith("part ")) parts.push({line: i + 1, name: row.split(" ")[1] ?? "", bars: []})
-    else if (row.startsWith("| ") && parts.length) parts.at(-1).bars.push(i + 1)
+    else if (isBarRow(row) && parts.length) parts.at(-1).bars.push(i + 1)
   })
 }
 
@@ -196,7 +196,7 @@ function blame({line, column}, words) {
   say(words, true)
 }
 
-const plain = words => words.replace(/^\d+:\d+ /, "").replace(/\?(?=[A-G])/g, "?\u2060")
+const plain = words => words.replace(/^(\d+:\d+|line \d+:) /, "").replace(/\?(?=[A-G])/g, "?\u2060")
 
 function review() {
   for (const node of all(document, ".loom .fault")) node.classList.remove("fault")

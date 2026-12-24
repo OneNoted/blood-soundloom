@@ -81,7 +81,7 @@ pub fn Staff.read(text: str) -> Staff fails { soundloom.Error } {
 
 fn Reader.read(mut reader: Reader, raw: str, text: str, line: u64) fails { soundloom.Error } {
     let words = parse.words(text)
-    if text.starts_with("| ") {
+    if text == "|" || text.starts_with("| ") {
         if reader.parts.is_empty() { fail .Refused("declare a part before its first bar") }
         reader.parts[reader.parts.len() - 1].bars.push(Row { line, text: raw.clone() })
         return

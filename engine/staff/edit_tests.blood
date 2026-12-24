@@ -73,6 +73,16 @@ test "a short bar is filled where it ends" {
     assert fixed.ends_with("~:24 -:72") && check(fixed)?.song.notes == 1
 }
 
+test "a bar without a note is a short one" {
+    for bar in ["|", "| ", "  |  "] {
+        let source = "tempo 110\nkey C major\nmeter 3/4\npart Air mono C4 C6 sine 20\n| G4:72\n$bar"
+        let issues = first_issues(source).issues
+        assert issues.len() == 1 && issues[0].text == "6:${1 + (bar.find("|") ?? 0)} Air bar 2 tick 0: expected 72 ticks, found 0, add -:72"
+        let fixed = revise(source, at(6, 1), .None, issues[0].repairs[0].change)?
+        assert fixed.contains("| -:72") && check(fixed)?.song.ticks == 144
+    }
+}
+
 test "the checker offers edits that repair the score" {
     let source = "tempo 110\nkey C major\nmeter 2/4\npart Air mono C4 C6 sine 20\n| C#4 D4:12\n| G4+A4 G4"
     let issues = first_issues(source).issues
