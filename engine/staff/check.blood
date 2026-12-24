@@ -204,6 +204,14 @@ pub fn Checked.loom(checked: Checked) -> str {
     out
 }
 
+pub fn Checked.titles(checked: Checked) -> midi.Titles {
+    midi.Titles {
+        meter: .Some(checked.staff.meter),
+        chords: [midi.Label { tick: mark.start, text: mark.name() } for mark in checked.chart],
+        names: [part.name.clone() for part in checked.staff.parts],
+    }
+}
+
 pub fn Checked.summary(checked: Checked) -> str {
     let staff = checked.staff
     let size = "parts ${staff.parts.len()}, bars per part ${staff.bar_count()}"

@@ -72,4 +72,17 @@ fn Tone.wave(tone: Tone, age: u64) -> i64 {
 
 pub fn Tone.sample(tone: Tone, age: u64) -> i64 { tone.wave(age) * tone.contour.gain(age) }
 
+pub fn click(accented: bool, volume: u64, age: u64, rate: u64) -> i64 {
+    let length = click_length(rate)
+    let tone = Tone {
+        voice: .Sine, key: pitch.HIGHEST, rate,
+        contour: Envelope {}.over(length, rate),
+        millihertz: if accented { 1_760_000 } else { 1_100_000 },
+    }
+    let strength: u64 = if accented { 48 } else { 32 }
+    tone.sample(age) * (strength * volume).to_i64() / 10_000_000
+}
+
+pub fn click_length(rate: u64) -> u64 { rate / 32 }
+
 pub fn limited(sample: i64) -> i64 { std.num.clamp(sample, -32768, 32767) }

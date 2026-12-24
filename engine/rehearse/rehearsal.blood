@@ -1,0 +1,149 @@
+namespace rehearse
+
+pub const SLOWEST: u64 = 40
+pub const FASTEST: u64 = 160
+const LOUDEST_PART: u64 = 200
+const LONGEST_SECONDS: u64 = 1800
+const LONGEST_COUNT_IN: u64 = 60
+const CENTRE: i64 = 50
+
+@derive(Copy, Eq)
+struct Pulse {
+    frame: u64
+    accented: bool
+}
+
+@derive(std.Json)
+pub struct Settings {
+    pub speed: u64 = 100
+    pub click: u64 = 0
+    pub levels: Vec<u64> = []
+}
+
+pub struct Rehearsal {
+    pub score: staff.Checked
+    priv pulses: Vec<Pulse>
+}
+
+pub fn Rehearsal.new(move score: staff.Checked) -> Rehearsal fails { soundloom.Error } {
+    if score.song.frames() > score.song.rate * LONGEST_SECONDS { fail .Refused("practice limit is 30 minutes") }
+    let pulses = beats(score)
+    Rehearsal { score, pulses }
+}
+
+fn beats(score: staff.Checked) -> Vec<Pulse> {
+    let meter = score.staff.meter
+    let bars = score.staff.bar_count()
+    let out: Vec<Pulse> = []
+    for bar in 0..bars {
+        let start = meter.bar_start(bar, bars)
+        let is_pickup = bar == 0 && meter.pickup > 0
+        let at = start
+        while at < meter.bar_start(bar + 1, bars) {
+            out.push(Pulse { frame: score.song.frame(at), accented: at == start && !is_pickup })
+            let odd = if is_pickup && at == 0 { meter.pickup % meter.pulse() } else { 0 }
+            at += if odd > 0 { odd } else { meter.pulse() }
+        }
+    }
+    out
+}
+
+pub fn Settings.check(settings: Settings, parts: u64) fails { soundloom.Error } {
+    if settings.speed < SLOWEST || settings.speed > FASTEST {
+        fail .OutOfRange { text: "speed ${settings.speed}", low: SLOWEST, high: FASTEST }
+    }
+    if settings.click > 100 { fail .OutOfRange { text: "click ${settings.click}", low: 0, high: 100 } }
+    if settings.levels.len() != parts { fail .Refused("expected a level for each of $parts parts") }
+    for level in settings.levels { if level > LOUDEST_PART { fail .OutOfRange { text: "level $level", low: 0, high: LOUDEST_PART } } }
+}
+
+pub fn Settings.frame(settings: Settings, frame: u64) -> u64 { frame * 100 / settings.speed }
+
+pub fn Rehearsal.window(rehearsal: Rehearsal, settings: Settings, first: u64, end: u64) -> score.Window fails { soundloom.Error } {
+    settings.check(rehearsal.score.song.tracks.len())?
+    if first >= end || end > rehearsal.score.song.frames() { fail .Refused("choose a range inside the score") }
+    let start = settings.frame(first)
+    score.Window { start, count: settings.frame(end) - start }
+}
+
+pub fn Rehearsal.mix(rehearsal: Rehearsal, settings: Settings, window: score.Window) -> Vec<i64> {
+    let song = rehearsal.score.song
+    let out = Vec.filled(if song.stereo { window.count * 2 } else { window.count }, 0i64)
+    for i in 0..song.tracks.len() {
+        if settings.levels[i] > 0 { rehearsal.mix_part(i, settings, window, mut out) }
+    }
+    if settings.click == 0 { return out }
+    let end = window.start + window.count
+    for pulse in rehearsal.pulses {
+        let start = settings.frame(pulse.frame)
+        if start >= end { break }
+        if start + synth.click_length(song.rate) > window.start {
+            add_click(mut out, song.rate, song.stereo, window, start, pulse.accented, settings.click)
+        }
+    }
+    out
+}
+
+fn Rehearsal.mix_part(rehearsal: Rehearsal, part: u64, settings: Settings, window: score.Window, mut out: Vec<i64>) {
+    let song = rehearsal.score.song
+    let track = song.tracks[part]
+    let pan = track.pan.to_i64()
+    let end = window.start + window.count
+    for note in track.phrase.notes {
+        let start = settings.frame(song.frame(note.start))
+        let stop = settings.frame(song.frame(note.end))
+        if start >= end || stop <= window.start { continue }
+        let tone = track.voice.tone(note.key, track.envelope, stop - start, song.rate)
+        let level = (track.gain * note.velocity * settings.levels[part]).to_i64()
+        for frame in std.num.max(start, window.start)..std.num.min(stop, end) {
+            let at = frame - window.start
+            let value = tone.sample(frame - start) * level / 1_000_000_000
+            if !song.stereo {
+                out[at] += value
+                continue
+            }
+            out[at * 2] += value * std.num.min(2 * CENTRE - pan, CENTRE) / CENTRE
+            out[at * 2 + 1] += value * std.num.min(pan, CENTRE) / CENTRE
+        }
+    }
+}
+
+fn add_click(mut out: Vec<i64>, rate: u64, stereo: bool, window: score.Window, start: u64, accented: bool, volume: u64) {
+    let end = std.num.min(start + synth.click_length(rate), window.start + window.count)
+    for frame in std.num.max(start, window.start)..end {
+        let at = frame - window.start
+        let value = synth.click(accented, volume, frame - start, rate)
+        if !stereo {
+            out[at] += value
+            continue
+        }
+        out[at * 2] += value
+        out[at * 2 + 1] += value
+    }
+}
+
+pub fn Rehearsal.count_in(rehearsal: Rehearsal, settings: Settings, frame: u64, bars: u64, volume: u64) -> Vec<i64> fails { soundloom.Error } {
+    settings.check(rehearsal.score.song.tracks.len())?
+    let song = rehearsal.score.song
+    let meter = rehearsal.score.staff.meter
+    let marks = song.clock.marks.view_of()
+    let current = marks.partition_point { mark => song.frame(mark.tick) <= frame }
+    let bpm = marks[std.num.max(current, 1) - 1].bpm
+    let count = song.rate * 250 * bars * meter.ticks() / (bpm * settings.speed)
+    if bars < 1 || bars > 2 || count > song.rate * LONGEST_COUNT_IN { fail .Refused("choose a shorter count-in") }
+    let out = Vec.filled(count, 0i64)
+    for pulse in 0..bars * meter.ticks() / meter.pulse() {
+        let tick = pulse * meter.pulse()
+        let start = song.rate * 250 * tick / (bpm * settings.speed)
+        add_click(mut out, song.rate, false, score.Window { start: 0, count }, start, tick % meter.ticks() == 0, volume)
+    }
+    out
+}
+
+pub fn Rehearsal.audition(rehearsal: Rehearsal, part: u64, key: pitch.Key) -> Vec<i64> fails { soundloom.Error } {
+    let song = rehearsal.score.song
+    let track = song.tracks.get_view(part) ?? fail .Unknown { what: "part", name: "$part" }
+    let length = song.rate * 42 / 100
+    let tone = track.voice.tone(key, synth.Envelope {}, length, song.rate)
+    [tone.sample(age) / 1000 for age in 0..length]
+}

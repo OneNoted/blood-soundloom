@@ -1,0 +1,70 @@
+namespace rehearse
+
+fn rehearsal(source: str) -> Rehearsal fails { soundloom.Error } { Rehearsal.new(staff.check(source)?)? }
+
+fn heard(rehearsal: Rehearsal, settings: Settings, start: u64, count: u64) -> Vec<i64> {
+    rehearsal.mix(settings, score.Window { start, count })
+}
+
+const STEREO: str = "tempo 135\nrate 8000\nkey D minor\nmeter 2/4\npatch flute organ 42 100 50 88\npart Air 2 G3 A5 flute 25@62\n| F4+A4:36!75 E4:12\npart Bass mono C2 C4 pluck 20@35\n| D2:48"
+const LONG_NOTE: str = "tempo 120\nrate 8000\nkey C major\nmeter 2/4\npart Air mono A3 A5 sine 30\n| A4:48"
+
+test "beats follow the pickup, compound pulses and tempo changes" {
+    let source = "tempo 120\nrate 24000\nat 48 60\nkey D minor\nmeter 6/8 pickup 12\npart Air 2 G3 A5 flute 25@62\n| A4:12\n| F4+A4:36!75 E4:36\n| D4:60"
+    let pulses = rehearsal(source.replace("flute", "organ"))?.pulses.clone()
+    assert [pulse.frame for pulse in pulses] == [0, 6000, 24000, 60000, 96000]
+    assert [pulse.accented for pulse in pulses] == [false, true, false, true, false]
+}
+
+test "practice at full speed is the performance, and a silent part leaves the others" {
+    let rehearsal = rehearsal(STEREO)?
+    let song = rehearsal.score.song
+    let window = score.Window { start: 3500, count: 250 }
+    assert rehearsal.mix(Settings { levels: [100, 100] }, window) == song.mix(window)
+    assert rehearsal.mix(Settings { levels: [100, 0] }, window) == song.solo(1)?.mix(window)
+}
+
+test "slower practice keeps the pitch and moves the click" {
+    let rehearsal = rehearsal(LONG_NOTE)?
+    assert heard(rehearsal, Settings { levels: [100] }, 200, 256) == heard(rehearsal, Settings { speed: 50, levels: [100] }, 200, 256)
+    let click = Settings { speed: 50, click: 60, levels: [0] }
+    let weak = heard(rehearsal, click, 8000, 256)
+    let strong = heard(rehearsal, click, 0, 256)
+    assert weak[3] != 0 && strong[3] != weak[3] && heard(rehearsal, click, 4000, 256)[3] == 0
+}
+
+test "blocks of any size add up to the same sound" {
+    let rehearsal = rehearsal(STEREO)?
+    let settings = Settings { speed: 80, click: 40, levels: [100, 150] }
+    let whole = heard(rehearsal, settings, 0, 5000)
+    let parts: Vec<i64> = []
+    score.Window { start: 0, count: 5000 }.each_block { block => parts.append_copy(rehearsal.mix(settings, block)) }
+    parts.clear()
+    for start in [0u64, 1234, 3700] {
+        let end: u64 = if start == 0 { 1234 } else if start == 1234 { 3700 } else { 5000 }
+        parts.append_copy(heard(rehearsal, settings, start, end - start))
+    }
+    assert parts == whole
+}
+
+test "settings and ranges outside the score are refused" {
+    let rehearsal = rehearsal(STEREO)?
+    let end = rehearsal.score.song.frames()
+    assert rehearsal.window(Settings { speed: 50, levels: [100, 100] }, 0, end)?.count == end * 2
+    for settings in [
+        Settings { speed: 39, levels: [1, 1] }, Settings { speed: 161, levels: [1, 1] },
+        Settings { click: 101, levels: [1, 1] }, Settings { levels: [1] }, Settings { levels: [1, 201] },
+    ] { assert (try rehearsal.window(settings, 0, end)).is_err() }
+    let plain = Settings { levels: [100, 100] }
+    assert (try rehearsal.window(plain, 0, end + 1)).is_err() && (try rehearsal.window(plain, 5, 5)).is_err()
+}
+
+test "a count-in has the beats of the bar at the practised tempo" {
+    let rehearsal = rehearsal("tempo 120\nrate 8000\nkey C major\nmeter 6/8\npart Air mono A3 A5 sine 30\n| A4:72")?
+    let settings = Settings { speed: 50, levels: [100] }
+    let lead = rehearsal.count_in(settings, 0, 2, 70)?
+    assert lead.len() == 48000 && lead[4] != 0 && lead[4] == lead[24004]
+    assert lead[12004] == lead[36004] && lead[12004] != lead[4] && lead[4004] == 0
+    assert (try rehearsal.count_in(settings, 0, 3, 70)).is_err()
+    assert rehearsal.audition(0, pitch.Key.parse("A4").get()?)?.len() == 3360
+}
