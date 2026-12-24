@@ -25,7 +25,7 @@ test "a part has a name, a range and a number of voices" {
 test "incomplete declarations are refused" {
     let part = "part Air mono C4 C6 sine 30\n| G4 C4"
     let bad = [
-        "$HEAD| C4 C4", "$HEAD$part\n$part", "$HEAD$part\nrate 16000", "$HEAD$part\n|", "$HEAD$part\nsine 20 C4", "tempo 90\n$part", HEAD.clone(),
+        "$HEAD| C4 C4", "$HEAD$part\n$part", "$HEAD$part\nrate 16000", "$HEAD$part\n|C4", "$HEAD$part\nsine 20 C4", "tempo 90\n$part", HEAD.clone(),
         "${HEAD}part Air mono C4 F5 sine 50", "${HEAD}part Air mono C4 F5 wrong 50\n| C4 C4", "${HEAD}key C major\n$part", "${HEAD}meter 2/4\n$part",
     ]
     for text in bad { assert (try Staff.read(text)).is_err() }

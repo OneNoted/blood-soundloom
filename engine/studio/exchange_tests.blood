@@ -20,7 +20,7 @@ test "tracker text keeps pitch and expression of notes and rests" {
 test "a tracker row accepts flats and refuses impossible steps" {
     let voice: synth.Voice = .Triangle
     assert read_step("Db4!72:50*3", voice).get()? == note("C#4", 72, 50, .Hits { count: 3 })?
-    for word in ["C4!0", "C4:101", "C4*5", "C4~1", "C4~253", "C4:50!50", "C4!50!50", "H4", "C4!", "", "C4!1000"] {
+    for word in ["C4!0", "C4:101", "C4*5", "C4~1", "C4~253", "C4:50!50", "C4!50!50", "H4", "C4!", "", "C4!1000", "C4!+7"] {
         assert read_step(word, voice).is_none()
     }
     assert read_step("C4", .Drums).is_none()

@@ -2,6 +2,7 @@ namespace studio
 
 const BLANK: Step = Step {}
 const LONGEST_TEXT: u64 = 65536
+const HIGHEST_FIELD: u64 = 999
 
 fn letter(pattern: u64) -> str { "ABCDEFGH"[pattern..pattern + 1].clone() }
 
@@ -37,11 +38,7 @@ pub fn Project.tracker(project: Project) -> str {
     out
 }
 
-fn field(words: Vec<str>, at: u64) -> Option<u64> {
-    let text = words.get_view(at)?
-    if text.len() > 3 { return .None }
-    (try std.num.parse_u64(text)).ok()
-}
+fn field(words: Vec<str>, at: u64) -> Option<u64> { (try parse.number(words.get_view(at)?, 0, HIGHEST_FIELD)).ok() }
 
 fn read_mix(line: str) -> Option<Mix> {
     let words = line.split_whitespace()

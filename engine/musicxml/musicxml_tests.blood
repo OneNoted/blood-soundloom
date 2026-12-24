@@ -101,7 +101,7 @@ test "anything but one complete score-partwise document is refused" {
     let deep = "<score-partwise>${"<a>".repeat(50)}"
     assert (try { Document.read(deep)?; "" } catch { error => error.message() }).contains("depth")
     let crossed = "<score-partwise><part><measure></part></measure></score-partwise>"
-    assert (try { Document.read(crossed)?; "" } catch { error => error.message() }) == "expected closing measure at byte 32"
+    assert (try { Document.read(crossed)?; "" } catch { error => error.message() }) == "expected closing measure at byte 31"
 }
 
 test "durations scale from any division and chords count once" {
