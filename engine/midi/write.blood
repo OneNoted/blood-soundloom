@@ -1,0 +1,172 @@
+namespace midi
+
+const LONGEST: u64 = 0x0fff_ffff
+const PERCUSSION: u8 = 9
+const CURVE_STEPS: u64 = 64
+
+pub struct Label {
+    pub tick: u64
+    pub text: str
+}
+
+pub struct Titles {
+    pub meter: Option<staff.Meter> = .None
+    pub chords: Vec<Label> = []
+    pub names: Vec<str> = []
+}
+
+pub struct Stream {
+    pub bytes: Vec<u8> = []
+    priv tick: u64 = 0
+}
+
+fn push_length(mut out: Vec<u8>, value: u64) {
+    for shift in [21u64, 14, 7] { if value >> shift != 0 { out.push((value >> shift & 127 | 128).to_u8()) } }
+    out.push((value & 127).to_u8())
+}
+
+pub fn Stream.at(mut stream: Stream, tick: u64, event: [u8]) {
+    push_length(mut stream.bytes, tick - stream.tick)
+    stream.bytes.push_bytes(event)
+    stream.tick = tick
+}
+
+pub fn Stream.text(mut stream: Stream, tick: u64, kind: u8, text: str) {
+    stream.at(tick, [0xff, kind])
+    push_length(mut stream.bytes, text.len())
+    stream.bytes.push_str(text)
+}
+
+pub fn Stream.tempo(mut stream: Stream, tick: u64, bpm: u64) {
+    stream.at(tick, [0xff, 0x51, 3])
+    stream.bytes.push_u24_be(((60_000_000 + bpm / 2) / bpm).to_u32())
+}
+
+pub fn Stream.end(mut stream: Stream, tick: u64) { stream.at(tick, [0xff, 0x2f, 0]) }
+
+pub fn file(division: u16, tracks: Vec<Stream>) -> Vec<u8> {
+    let out = std.bytes.of_str("MThd")
+    out.push_u32_be(6)
+    out.push_u16_be(1)
+    out.push_u16_be(tracks.len().to_u16())
+    out.push_u16_be(division)
+    for track in tracks {
+        out.push_str("MTrk")
+        out.push_u32_be(track.bytes.len().to_u32())
+        out.push_bytes(track.bytes)
+    }
+    out
+}
+
+@derive(Copy)
+struct Change {
+    tick: u64
+    controller: u8
+    value: u64
+}
+
+fn changes(curve: Vec<score.Point>, controller: u8, end: u64) -> Vec<Change> {
+    if curve.is_empty() { return [] }
+    let out: Vec<Change> = [Change { tick: 0, controller, value: curve[0].value }]
+    for i in 1..curve.len() {
+        let from = curve[i - 1]
+        let to = curve[i]
+        let ticks = to.tick - from.tick
+        let steps = std.num.min(ticks, CURVE_STEPS)
+        for step in 1..=steps {
+            let time = ticks * step / steps
+            if from.tick + time > end { return out }
+            let value = (from.value * (ticks - time) + to.value * time + ticks / 2) / ticks
+            if value != out[out.len() - 1].value { out.push(Change { tick: from.tick + time, controller, value }) }
+        }
+    }
+    out
+}
+
+fn seven_bits(percent: u64) -> u8 { ((percent * 127 + 50) / 100).to_u8() }
+
+struct Controls {
+    changes: Vec<Change>
+    next: u64 = 0
+    channel: u8
+}
+
+fn Controls.until(mut controls: Controls, mut stream: Stream, tick: u64) {
+    while controls.next < controls.changes.len() && controls.changes[controls.next].tick <= tick {
+        let change = controls.changes[controls.next]
+        stream.at(change.tick, [0xb0 | controls.channel, change.controller, seven_bits(change.value)])
+        controls.next += 1
+    }
+}
+
+const PAN: u8 = 10
+const EXPRESSION: u8 = 11
+
+fn write_notes(mut stream: Stream, track: score.Track, channel: u8) {
+    if track.program is .Some(program) { stream.at(0, [0xc0 | channel, (program - 1).to_u8()]) }
+    if track.pan != 50 && track.balance.is_empty() { stream.at(0, [0xb0 | channel, PAN, seven_bits(track.pan)]) }
+    let end = track.phrase.ticks
+    let merged = changes(track.volume, EXPRESSION, end)
+    merged.append_move(changes(track.balance, PAN, end))
+    merged.sort_by_key { change => change.tick }
+    let controls = Controls { changes: merged, channel }
+    let notes = track.phrase.notes
+    let first: u64 = 0
+    while first < notes.len() {
+        let next = first
+        while next < notes.len() && notes[next].start == notes[first].start {
+            controls.until(mut stream, notes[first].start)
+            let velocity = track.gain * notes[next].velocity * 127 / 10_000
+            let heard = if track.gain > 0 { std.num.max(velocity, 1) } else { 0 }
+            stream.at(notes[first].start, [0x90 | channel, notes[next].key.midi().to_u8(), heard.to_u8()])
+            next += 1
+        }
+        controls.until(mut stream, notes[first].end)
+        for i in first..next { stream.at(notes[first].end, [0x80 | channel, notes[i].key.midi().to_u8(), 0]) }
+        first = next
+    }
+    controls.until(mut stream, end)
+    stream.end(end)
+}
+
+fn conductor(song: score.Song, titles: Titles) -> Stream {
+    let stream = Stream {}
+    if titles.meter is .Some(meter) {
+        let exponent = meter.unit.trailing_zeros().to_u8()
+        let click = if meter.is_compound() { 36 } else { 96 / meter.unit }
+        stream.at(0, [0xff, 0x58, 4, meter.beats.to_u8(), exponent, click.to_u8(), 8])
+    }
+    let chord: u64 = 0
+    for tempo in song.clock.marks {
+        while chord < titles.chords.len() && titles.chords[chord].tick < tempo.tick {
+            stream.text(titles.chords[chord].tick, 6, titles.chords[chord].text)
+            chord += 1
+        }
+        stream.tempo(tempo.tick, tempo.bpm)
+    }
+    for i in chord..titles.chords.len() { stream.text(titles.chords[i].tick, 6, titles.chords[i].text) }
+    stream.end(song.ticks)
+    stream
+}
+
+pub fn write(song: score.Song, titles: Titles) -> Vec<u8> fails { soundloom.Error } {
+    if song.ticks > LONGEST { fail .Refused("score exceeds MIDI tick range") }
+    let streams: Vec<Stream> = [conductor(song, titles)]
+    let channel: u8 = 0
+    let melodic: u64 = 0
+    for track in song.tracks {
+        let stream = Stream {}
+        if track.voice == .Drums {
+            write_notes(mut stream, track, PERCUSSION)
+        } else {
+            if channel == PERCUSSION { channel += 1 }
+            if channel >= 16 { fail .Refused("MIDI supports 15 melodic tracks") }
+            if melodic < titles.names.len() { stream.text(0, 3, titles.names[melodic]) }
+            write_notes(mut stream, track, channel)
+            channel += 1
+            melodic += 1
+        }
+        streams.push(stream)
+    }
+    file(score.BEAT.to_u16(), streams)
+}

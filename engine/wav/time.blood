@@ -1,0 +1,24 @@
+namespace wav
+
+@derive(Copy, Eq)
+pub enum Time {
+    Frames(u64)
+    Milliseconds(u64)
+    Seconds(u64)
+}
+
+const LONGEST: u64 = 0xffff_ffff
+
+pub fn Time.parse(text: str) -> Time fails { soundloom.Error } {
+    if text.ends_with("ms") { return .Milliseconds(parse.number(text[..text.len() - 2], 0, LONGEST)?) }
+    if text.ends_with("s") { return .Seconds(parse.number(text[..text.len() - 1], 0, LONGEST)?) }
+    .Frames(parse.number(text, 0, LONGEST)?)
+}
+
+pub fn Time.at(time: Time, rate: u64) -> u64 {
+    match time {
+        .Frames(count) => count,
+        .Milliseconds(count) => count * rate / 1000,
+        .Seconds(count) => count * rate,
+    }
+}

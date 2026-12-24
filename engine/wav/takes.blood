@@ -1,0 +1,98 @@
+namespace wav
+
+const MOST_TAKES: u64 = 4096
+
+@derive(Copy)
+pub struct Quiet {
+    pub decibels: u64
+    pub gap: u64
+    pub margin: u64
+}
+
+pub fn quiet_takes(format: Format, audio: [u8], quiet: Quiet) -> Vec<Cut> fails { soundloom.Error } {
+    if quiet.decibels < 1 || quiet.decibels > 144 || quiet.gap == 0 {
+        fail .Refused("expected 1..144 dB below full scale and a positive gap")
+    }
+    let threshold = (2_147_483_648.0 * decibel.amplitude(-quiet.decibels.to_f64())).ceil().to_i64()
+    let channels = format.channels.count()
+    let frames = audio.len() / format.stride()
+    let loud: Vec<Cut> = []
+    for frame in 0..frames {
+        let peak: i64 = 0
+        for channel in 0..channels { peak = std.num.max(peak, format.sample(audio, frame * channels + channel).abs()) }
+        if peak < threshold { continue }
+        let last = loud.len()
+        if last > 0 && frame - loud[last - 1].end < quiet.gap {
+            loud[last - 1].end = frame + 1
+            continue
+        }
+        if last == MOST_TAKES { fail .Refused("more than $MOST_TAKES takes, increase the gap") }
+        loud.push(Cut { start: frame, end: frame + 1 })
+    }
+    with_margins(loud, frames, quiet.margin)
+}
+
+fn with_margins(loud: Vec<Cut>, frames: u64, margin: u64) -> Vec<Cut> {
+    let takes: Vec<Cut> = []
+    for i in 0..loud.len() {
+        let cut = loud[i]
+        let first = if i > 0 { (loud[i - 1].end + cut.start) / 2 } else { 0 }
+        let last = if i + 1 < loud.len() { (cut.end + loud[i + 1].start) / 2 } else { frames }
+        let start = if cut.start - first > margin { cut.start - margin } else { first }
+        takes.push(Cut { start, end: std.num.min(cut.end + margin, last) })
+    }
+    takes
+}
+
+pub fn cue_takes(cues: Vec<Cue>, frames: u64) -> Vec<Cut> {
+    if cues.is_empty() { return [] }
+    let edges = [cue.frame for cue in cues if cue.frame < frames]
+    edges.sort()
+    let takes: Vec<Cut> = []
+    let start: u64 = 0
+    for edge in edges {
+        if edge > start { takes.push(Cut { start, end: edge }) }
+        start = edge
+    }
+    takes.push(Cut { start, end: frames })
+    takes
+}
+
+pub fn loop_takes(loops: Vec<Loop>) -> Vec<Cut> { [Cut { start: ring.start, end: ring.end } for ring in loops] }
+
+@derive(Eq)
+pub enum Selector {
+    Whole
+    Between { start: Time, end: Time }
+    FromCue { label: str }
+    Loop { number: u64 }
+}
+
+pub fn Selector.parse(text: str) -> Selector fails { soundloom.Error } {
+    if (try std.text.strip_prefix(text, "cue:")) is .Ok(label) { return .FromCue { label } }
+    if (try std.text.strip_prefix(text, "loop:")) is .Ok(number) { return .Loop { number: parse.number(number, 1, MOST_LOOPS)? } }
+    let edges = text.split_once("..") ?? fail .Refused("expected @START..END, @cue:LABEL or @loop:INDEX")
+    .Between { start: Time.parse(edges.before)?, end: Time.parse(edges.after)? }
+}
+
+pub fn Selector.cut(selector: Selector, rate: u64, frames: u64, marks: Marks) -> Cut fails { soundloom.Error } {
+    let cut = Cut { end: frames }
+    match selector {
+        .Whole => {},
+        .Between { start, end } => { cut = Cut { start: start.at(rate), end: end.at(rate) } },
+        .Loop { number } => {
+            if marks.loops.is_empty() { fail .Refused("recording has no sampler loops") }
+            let ring = marks.loops.get(number - 1) ?? fail .OutOfRange { text: "$number", low: 1, high: marks.loops.len() }
+            cut = Cut { start: ring.start, end: ring.end }
+        },
+        .FromCue { label } => {
+            let named = [cue.frame for cue in marks.cues if cue.label == label]
+            if named.is_empty() { fail .Refused("missing cue $label") }
+            if named.len() > 1 { fail .Refused("ambiguous cue $label") }
+            cut.start = named[0]
+            for cue in marks.cues { if cue.frame > cut.start { cut.end = std.num.min(cut.end, cue.frame) } }
+        },
+    }
+    let _ = cut.frames(frames, 1)?
+    cut
+}

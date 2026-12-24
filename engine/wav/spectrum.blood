@@ -1,0 +1,199 @@
+namespace wav
+
+const TURN: f64 = 6.283185307179586
+const SHORTEST_WINDOW: u64 = 32
+const LONGEST_WINDOW: u64 = 65536
+const FAINTEST: f64 = -20.0
+
+@derive(Copy, Eq, std.Enum)
+pub enum Blend { Mid, Side, Left, Right }
+
+pub fn listen(format: Format, audio: [u8], start: u64, length: u64, blend: Blend) -> Vec<f64> fails { soundloom.Error } {
+    if length < SHORTEST_WINDOW || length > LONGEST_WINDOW || (start + length) * format.stride() > audio.len() {
+        fail .Refused("expected a window of $SHORTEST_WINDOW..$LONGEST_WINDOW frames inside the recording")
+    }
+    if format.channels == .Mono {
+        if blend == .Side || blend == .Right { fail .Refused("side and right require stereo") }
+        return [format.amplitude(audio, frame) for frame in start..start + length]
+    }
+    let out = Vec.with_capacity<f64>(length)
+    for frame in start..start + length {
+        let left = format.amplitude(audio, frame * 2)
+        let right = format.amplitude(audio, frame * 2 + 1)
+        out.push(match blend {
+            .Mid => (left + right) * 0.5,
+            .Side => (left - right) * 0.5,
+            .Left => left,
+            .Right => right,
+        })
+    }
+    out
+}
+
+fn padded_size(count: u64) -> u64 {
+    let size: u64 = 1
+    while size < count { size *= 2 }
+    size
+}
+
+fn swap_reversed(mut re: Vec<f64>, mut im: Vec<f64>) {
+    let size = re.len()
+    let j: u64 = 0
+    for i in 1..size {
+        let bit = size / 2
+        while j >= bit {
+            j -= bit
+            bit /= 2
+        }
+        j += bit
+        if i < j {
+            re.swap(i, j)
+            im.swap(i, j)
+        }
+    }
+}
+
+fn transform(mut re: Vec<f64>, mut im: Vec<f64>, sign: f64) requires re.len().popcount() == 1 && im.len() == re.len() {
+    let size = re.len()
+    swap_reversed(mut re, mut im)
+    let length: u64 = 2
+    while length <= size {
+        let half = length / 2
+        let angle = sign * TURN / length.to_f64()
+        let step_re = angle.cos()
+        let step_im = angle.sin()
+        let turn_re: f64 = 1.0
+        let turn_im: f64 = 0.0
+        for k in 0..half {
+            let a = k
+            while a < size {
+                let b = a + half
+                let x = re[b] * turn_re - im[b] * turn_im
+                let y = re[b] * turn_im + im[b] * turn_re
+                re[b] = re[a] - x
+                im[b] = im[a] - y
+                re[a] += x
+                im[a] += y
+                a += length
+            }
+            let next = turn_re * step_re - turn_im * step_im
+            turn_im = turn_re * step_im + turn_im * step_re
+            turn_re = next
+        }
+        length *= 2
+    }
+}
+
+fn autocorrelation(samples: Vec<f64>) -> Vec<f64> {
+    let size = padded_size(samples.len() * 2)
+    let re = samples.clone()
+    re.append_move(Vec.filled(size - samples.len(), 0.0))
+    let im = Vec.filled(size, 0.0f64)
+    transform(mut re, mut im, -1.0)
+    for i in 0..size {
+        re[i] = re[i] * re[i] + im[i] * im[i]
+        im[i] = 0.0
+    }
+    transform(mut re, mut im, 1.0)
+    let scale = 1.0 / size.to_f64()
+    [value * scale for value in re]
+}
+
+fn centered(samples: Vec<f64>) -> Vec<f64> {
+    let sum: f64 = 0.0
+    for sample in samples { sum += sample }
+    let mean = sum / samples.len().to_f64()
+    [sample - mean for sample in samples]
+}
+
+fn vertex(a: f64, b: f64, c: f64) -> f64 {
+    let curve = a - 2.0 * b + c
+    if curve >= 0.0 { 0.0 } else { (a - c) * 0.5 / curve }
+}
+
+@derive(Copy)
+pub struct Partial {
+    pub hertz: f64
+    pub level: f64
+}
+
+fn rank(mut best: Vec<Partial>, tone: Partial, limit: u64) {
+    if best.len() == limit && tone.level <= best[limit - 1].level { return }
+    if best.len() < limit { best.push(tone) }
+    let at = best.len() - 1
+    while at > 0 && best[at - 1].level < tone.level {
+        best[at] = best[at - 1]
+        at -= 1
+    }
+    best[at] = tone
+}
+
+pub fn partials(samples: Vec<f64>, rate: u64, limit: u64) -> Vec<Partial> requires samples.len() >= 32 && limit > 0 {
+    let size = padded_size(samples.len() * 2)
+    let re = centered(samples)
+    let weight: f64 = 0.0
+    for i in 0..samples.len() {
+        let window = 0.5 - 0.5 * (TURN * i.to_f64() / (samples.len() - 1).to_f64()).cos()
+        weight += window
+        re[i] *= window
+    }
+    re.append_move(Vec.filled(size - samples.len(), 0.0))
+    let im = Vec.filled(size, 0.0f64)
+    transform(mut re, mut im, -1.0)
+    let levels = [
+        ((re[i] * re[i] + im[i] * im[i]).sqrt() * 2.0 / weight + 1e-18).ln() for i in 0..=size / 2
+    ]
+    let best: Vec<Partial> = []
+    for i in 1..size / 2 {
+        let a = levels[i - 1]
+        let b = levels[i]
+        let c = levels[i + 1]
+        if b <= a || b < c || b < FAINTEST { continue }
+        let shift = vertex(a, b, c)
+        let level = (b - 0.25 * (a - c) * shift).exp()
+        rank(mut best, Partial { hertz: (i.to_f64() + shift) * rate.to_f64() / size.to_f64(), level }, limit)
+    }
+    best
+}
+
+@derive(Copy)
+pub struct Fundamental {
+    pub hertz: f64
+    pub clarity: f64
+}
+
+const CLEAREST_SHARE: f64 = 0.92
+
+pub fn fundamental(samples: Vec<f64>, rate: u64) -> Option<Fundamental> requires samples.len() >= 32 {
+    let x = centered(samples)
+    let strength = autocorrelation(x)
+    let norm = 2.0 * strength[0]
+    if norm < 1e-16 { return .None }
+    let best: f64 = 0.0
+    let peaks: Vec<Fundamental> = []
+    let crossed = false
+    for lag in 1..=x.len() / 2 {
+        let front = x[lag - 1]
+        let back = x[x.len() - lag]
+        norm -= front * front + back * back
+        strength[lag] = if norm > 1e-16 { 2.0 * strength[lag] / norm } else { 0.0 }
+        if strength[lag] <= 0.0 { crossed = true }
+        if lag < 4 || !crossed { continue }
+        let a = strength[lag - 2]
+        let b = strength[lag - 1]
+        let c = strength[lag]
+        if b <= a || b < c || b < 0.6 { continue }
+        let shift = vertex(a, b, c)
+        let clarity = (b - 0.25 * (a - c) * shift).min(1.0)
+        best = best.max(clarity)
+        peaks.push(Fundamental { hertz: rate.to_f64() / ((lag - 1).to_f64() + shift), clarity })
+    }
+    peaks.find { peak => peak.clarity >= 0.8 && peak.clarity >= best * CLEAREST_SHARE }
+}
+
+pub fn tuning(hertz: f64, reference: u64) -> str {
+    let position = 69.0 + 12.0 * (hertz / reference.to_f64()).log2()
+    let nearest = position.round()
+    let key = pitch.Key.from_midi(nearest.to_i64()) ?? return "outside C0..B7"
+    "${key.name()} ${decibel.hundredths((position - nearest) * 100.0)} cents"
+}

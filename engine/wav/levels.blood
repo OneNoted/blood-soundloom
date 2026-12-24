@@ -1,0 +1,91 @@
+namespace wav
+
+@derive(Copy)
+pub struct Signal {
+    pub peak: f64 = 0.0
+    pub peak_at: u64 = 0
+    pub mean: f64 = 0.0
+    pub rails: u64 = 0
+    pub longest: u64 = 0
+    priv deviation: f64 = 0.0
+    priv energy: f64 = 0.0
+    priv run: u64 = 0
+}
+
+pub struct Analysis {
+    pub frames: u64 = 0
+    pub left: Signal = Signal {}
+    pub right: Option<Signal> = .None
+    priv product: f64 = 0.0
+}
+
+fn Signal.observe(mut signal: Signal, sample: i64, highest: i64, at: u64) -> f64 {
+    let x = sample.to_f64() / 2_147_483_648.0
+    if x.abs() > signal.peak {
+        signal.peak = x.abs()
+        signal.peak_at = at
+    }
+    let delta = x - signal.mean
+    signal.mean += delta / (at + 1).to_f64()
+    signal.deviation += delta * (x - signal.mean)
+    signal.energy += x * x
+    if sample > LOWEST_SAMPLE && sample < highest {
+        signal.run = 0
+        return x
+    }
+    signal.rails += 1
+    signal.run += 1
+    signal.longest = std.num.max(signal.longest, signal.run)
+    x
+}
+
+pub fn Signal.rms(signal: Signal, frames: u64) -> f64 {
+    if frames == 0 { 0.0 } else { (signal.energy / frames.to_f64()).sqrt() }
+}
+
+pub fn analyze(format: Format, audio: [u8]) -> Analysis {
+    let highest = -LOWEST_SAMPLE - (1i64 << (32 - format.precision).to_i64())
+    let frames = audio.len() / format.stride()
+    let left = Signal {}
+    if format.channels == .Mono {
+        for frame in 0..frames { let _ = left.observe(format.sample(audio, frame), highest, frame) }
+        return Analysis { frames, left }
+    }
+    let right = Signal {}
+    let product: f64 = 0.0
+    for frame in 0..frames {
+        let mean = left.mean
+        let x = left.observe(format.sample(audio, frame * 2), highest, frame)
+        let y = right.observe(format.sample(audio, frame * 2 + 1), highest, frame)
+        product += (x - mean) * (y - right.mean)
+    }
+    Analysis { frames, left, right: .Some(right), product }
+}
+
+pub fn Analysis.correlation(analysis: Analysis) -> Option<f64> {
+    let right = analysis.right?
+    if analysis.frames < 2 || analysis.left.deviation <= 0.0 || right.deviation <= 0.0 { return .None }
+    .Some(analysis.product / (analysis.left.deviation * right.deviation).sqrt())
+}
+
+fn Signal.line(signal: Signal, name: str, frames: u64, start: u64) -> str {
+    let rms = signal.rms(frames)
+    let crest = if rms > 0.0 { "${decibel.text(signal.peak / rms)} dB" } else { "undefined" }
+    let out = "$name: peak ${decibel.text(signal.peak)} dBFS at ${signal.peak_at + start}, "
+    out.push("RMS ${decibel.text(rms)} dBFS, crest $crest, DC ${decibel.hundredths(signal.mean * 100.0)}%, ")
+    out.push("rails ${signal.rails}, longest ${signal.longest}\n")
+    out
+}
+
+pub fn Analysis.report(analysis: Analysis, rate: u64, start: u64) -> str {
+    let out = "${analysis.frames} frames at $rate Hz\n"
+    let .Some(right) = analysis.right else {
+        out.push(analysis.left.line("mono", analysis.frames, start))
+        return out
+    }
+    out.push(analysis.left.line("left", analysis.frames, start))
+    out.push(right.line("right", analysis.frames, start))
+    let correlation = analysis.correlation()
+    out.push("correlation ${if correlation is .Some(value) { decibel.hundredths(value) } else { "undefined" }}\n")
+    out
+}

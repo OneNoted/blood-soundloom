@@ -1,0 +1,114 @@
+namespace wav
+
+pub const SLOWEST: u64 = 8000
+pub const FASTEST: u64 = 192_000
+const PCM: u16 = 1
+const EXTENSIBLE: u16 = 0xfffe
+const PCM_GUID: [u8; 16] = [1, 0, 0, 0, 0, 0, 16, 0, 128, 0, 0, 170, 0, 56, 155, 113]
+const LOWEST_SAMPLE: i64 = -2_147_483_648
+
+@derive(Copy, Eq)
+pub enum Channels { Mono, Stereo }
+
+pub fn Channels.count(channels: Channels) -> u64 { if channels == .Stereo { 2 } else { 1 } }
+
+@derive(Copy, Eq)
+pub struct Format {
+    pub rate: u64
+    pub channels: Channels
+    pub bits: u64
+    pub precision: u64
+}
+
+pub fn Format.studio(rate: u64, channels: Channels) -> Format { Format { rate, channels, bits: 16, precision: 16 } }
+
+pub fn Format.stride(format: Format) -> u64 { format.channels.count() * format.width() }
+
+pub fn Format.width(format: Format) -> u64 { format.bits / 8 }
+
+pub fn Format.parse(chunk: [u8]) -> Format fails { soundloom.Error } {
+    if chunk.len() < 16 { fail .Refused("truncated fmt chunk") }
+    let code = chunk.load_u16_le(0)
+    let count = chunk.load_u16_le(2)
+    let rate = chunk.load_u32_le(4).to_u64()
+    let bits = chunk.load_u16_le(14).to_u64()
+    if count != 1 && count != 2 { fail .Refused("expected mono or stereo WAV") }
+    if rate < SLOWEST || rate > FASTEST { fail .Refused("unsupported sample rate $rate") }
+    if bits == 0 || bits > 32 || bits % 8 != 0 { fail .Refused("unsupported sample width $bits") }
+    let format = Format { rate, channels: if count == 2 { .Stereo } else { .Mono }, bits, precision: bits }
+    if chunk.load_u16_le(12) != format.stride() || chunk.load_u32_le(8) != format.stride() * rate {
+        fail .Refused("invalid PCM frame stride or byte rate")
+    }
+    if code == PCM { return format }
+    if code != EXTENSIBLE { fail .Refused("expected integer PCM, found WAV format $code") }
+    let extra = chunk.load_u16_le(16).to_u64()
+    if chunk.len() < 40 || extra < 22 || extra + 18 > chunk.len() { fail .Refused("truncated extensible WAV header") }
+    if chunk[24..40] != PCM_GUID[..] { fail .Refused("expected extensible PCM") }
+    let speakers = chunk.load_u32_le(20)
+    if speakers != 0 && speakers != (if count == 1 { 4 } else { 3 }) { fail .Refused("unsupported speaker positions") }
+    let precision = chunk.load_u16_le(18).to_u64()
+    if precision == 0 || precision > bits { fail .Refused("invalid valid-bit count") }
+    Format { precision, ..format }
+}
+
+pub fn Format.chunk(format: Format) -> Vec<u8> {
+    let out: Vec<u8> = []
+    out.push_u16_le(PCM)
+    out.push_u16_le(format.channels.count().to_u16())
+    out.push_u32_le(format.rate.to_u32())
+    out.push_u32_le((format.rate * format.stride()).to_u32())
+    out.push_u16_le(format.stride().to_u16())
+    out.push_u16_le(format.bits.to_u16())
+    out
+}
+
+pub fn Format.sample(format: Format, audio: [u8], index: u64) -> i64 {
+    let at = index * format.width()
+    match format.width() {
+        1 => (audio[at].to_i64() - 128) << 24,
+        2 => audio.load_i16_le(at).to_i64() << 16,
+        3 => audio.load_i24_le(at).to_i64() << 8,
+        _ => audio.load_i32_le(at).to_i64(),
+    }
+}
+
+pub fn Format.amplitude(format: Format, audio: [u8], index: u64) -> f64 {
+    format.sample(audio, index).to_f64() / 2_147_483_648.0
+}
+
+pub fn Format.loudest_step(format: Format) -> i64 { 1 << (format.precision - 1).to_i64() }
+
+pub fn Format.push(format: Format, mut out: Vec<u8>, value: i64) {
+    let shifted = value << (format.bits - format.precision).to_i64()
+    match format.width() {
+        1 => out.push((shifted + 128).to_u8()),
+        2 => out.push_u16_le(shifted.to_u16()),
+        3 => out.push_u24_le(shifted.to_u32()),
+        _ => out.push_u32_le(shifted.to_u32()),
+    }
+}
+
+pub fn Format.encode(format: Format, samples: [i64]) -> Vec<u8> {
+    let step: i64 = 1 << (32 - format.precision).to_i64()
+    let full = format.loudest_step()
+    let out = Vec.with_capacity_u8(samples.len() * format.width())
+    for sample in samples {
+        let rounded = if sample < 0 { (sample - step / 2) / step } else { (sample + step / 2) / step }
+        format.push(mut out, std.num.clamp(rounded, -full, full - 1))
+    }
+    out
+}
+
+pub fn Format.silence(format: Format, frames: u64) -> Vec<u8> {
+    Vec.filled(frames * format.stride(), if format.bits == 8 { 128 } else { 0 })
+}
+
+pub fn to_16_bits(sample: i64) -> i64 {
+    synth.limited(if sample < 0 { (sample - 32768) / 65536 } else { (sample + 32768) / 65536 })
+}
+
+pub fn pcm16(samples: [i64]) -> Vec<u8> {
+    let out = Vec.with_capacity_u8(samples.len() * 2)
+    for sample in samples { out.push_u16_le(sample.to_u16()) }
+    out
+}

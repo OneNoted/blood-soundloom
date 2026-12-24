@@ -1,0 +1,99 @@
+namespace midi
+
+fn notes_of(text: str, channel: u8) -> Vec<u8> fails { soundloom.Error } {
+    let stream = Stream {}
+    write_notes(mut stream, score.parse(text)?.tracks[0], channel)
+    stream.bytes
+}
+
+test "long rests and trailing silence keep their time" {
+    let data = notes_of("tempo 120\nsquare 100 -:128 C4+G4:6 -:9", 2)?
+    assert data == [129, 0, 146, 60, 127, 0, 146, 67, 127, 6, 130, 60, 0, 0, 130, 67, 0, 9, 255, 47, 0]
+}
+
+test "a file has a header, a tempo track and one track per part" {
+    let data = write(score.parse("tempo 120\npluck 66 A4")?, Titles {})?
+    let expected: Vec<u8> = [
+        0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, 2, 0, 24, 0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, 11, 0, 255, 81, 3, 7, 161, 32,
+        24, 255, 47, 0, 0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, 12, 0, 144, 69, 83, 24, 128, 69, 0, 0, 255, 47, 0,
+    ]
+    assert data == expected
+}
+
+test "tempo changes share the clock of the audio" {
+    let stream = conductor(score.parse("tempo 120\nat 24 60\ntriangle 50 A4:48")?, Titles {})
+    assert stream.bytes == [0, 255, 81, 3, 7, 161, 32, 24, 255, 81, 3, 15, 66, 64, 24, 255, 47, 0]
+}
+
+test "program and pan come before the first note" {
+    let first = notes_of("tempo 120\npluck:25 50@100 A3", 4)?
+    assert first.slice(0, 9) == [0, 196, 24, 0, 180, 10, 127, 0, 148]
+    let second = notes_of("tempo 120\nsaw 30@0 B4", 0)?
+    assert second.slice(0, 4) == [0, 176, 10, 0]
+}
+
+test "velocity follows the level and never falls to silence" {
+    let data = notes_of("tempo 120\nsquare 50 A4:3!40 A4:3", 0)?
+    assert data[3] == 25 && data[11] == 63
+    assert notes_of("tempo 120\nsquare 1 A4!1", 0)?[3] == 1 && notes_of("tempo 120\nsquare 0 A4", 0)?[3] == 0
+}
+
+test "automation reaches a held chord before it ends" {
+    let data = notes_of("tempo 120\ntriangle 75@10 A3+C4:4 -:4\nvolume 1 0=0 2=100\npan 1 0=0 2=100", 0)?
+    let expected: Vec<u8> = [
+        0, 176, 11, 0, 0, 176, 10, 0, 0, 144, 57, 95, 0, 144, 60, 95, 1, 176, 11, 64, 0, 176, 10, 64, 1, 176, 11, 127,
+        0, 176, 10, 127, 2, 128, 57, 0, 0, 128, 60, 0, 4, 255, 47, 0,
+    ]
+    assert data == expected
+}
+
+test "drums use the tenth channel, and sixteen parts are too many" {
+    let song = score.parse("tempo 120\ndrums 65 C2+D2+F#2:12\nsine 10 A4")?
+    let tracks = read(write(song, Titles {})?).get()?.tracks
+    assert tracks[1][0].message == .NoteOn { channel: 9, key: 36, velocity: 82 }
+    assert tracks[2][0].message == .NoteOn { channel: 0, key: 69, velocity: 12 }
+    let crowded = "tempo 120\n"
+    for _ in 0..16 { crowded.push("sine 1 A4\n") }
+    assert (try write(score.parse(crowded)?, Titles {})).is_err()
+}
+
+test "what is written can be read" {
+    let song = score.parse("tempo 97\nat 30 144\npluck:25 50@20 A3:7 -:400 C4+E4!30")?
+    let file = read(write(song, Titles { names: ["Lead"] })?).get()?
+    let events = file.tracks[1]
+    assert file.division == 24 && file.tracks[0][1] == Event { tick: 30, message: .Tempo { micros: 416_667 } }
+    assert events[1].message == .Program { channel: 0, program: 24 } && events[4] == Event { tick: 7, message: .NoteOff { channel: 0, key: 57 } }
+    assert events[5] == Event { tick: 407, message: .NoteOn { channel: 0, key: 60, velocity: 19 } }
+}
+
+test "damaged files are refused at every length" {
+    let bytes = write(score.parse("tempo 120\npluck:25 66 A4")?, Titles {})?
+    for size in 0..bytes.len() { assert read(bytes.view_of()[..size]).is_none() }
+    for at in [0u64, 9, 11, 12, 21, 40] {
+        let broken = bytes.clone()
+        broken[at] = 255
+        assert read(broken).is_none()
+    }
+}
+
+fn track(body: [u8]) -> Option<Vec<Event>> { read_track(body) }
+
+test "running status lasts until a meta message" {
+    let body: Vec<u8> = [0, 0x90, 60, 90, 131, 96, 60, 0, 0, 255, 1, 1, 65, 0, 255, 47, 0]
+    let events = track(body).get()?
+    assert events.len() == 4 && events[0].message == .NoteOn { channel: 0, key: 60, velocity: 90 }
+    assert events[1] == Event { tick: 480, message: .NoteOff { channel: 0, key: 60 } }
+    let stale: Vec<u8> = [0, 0x90, 60, 90, 0, 255, 1, 0, 0, 60, 0, 0, 255, 47, 0]
+    assert track(stale).is_none()
+}
+
+test "system exclusive data and channel pressure are skipped" {
+    let body: Vec<u8> = [0, 240, 2, 127, 247, 0, 208, 99, 0, 255, 47, 0]
+    let events = track(body).get()?
+    assert events.len() == 3 && events[0].message == .Other && events[1].message == .Other
+}
+
+test "a delta has at most four bytes and a track needs its end" {
+    let bodies: Vec<Vec<u8>> = [[128, 128, 128, 128, 0, 144, 60, 90, 0, 255, 47, 0], [0, 144, 60, 90], [0, 60, 90], [0, 255, 47, 0, 0], [0, 240, 9, 1]]
+    for body in bodies { assert track(body).is_none() }
+}

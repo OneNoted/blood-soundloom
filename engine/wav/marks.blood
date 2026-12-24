@@ -1,0 +1,130 @@
+namespace wav
+
+pub const MOST_CUES: u64 = 4096
+const MOST_LOOPS: u64 = 256
+const MIDDLE_C: u64 = 60
+
+pub struct Cue {
+    pub frame: u64
+    pub label: str
+}
+
+@derive(Copy, Eq)
+pub enum Direction {
+    Forward
+    PingPong
+    Backward
+    Other(u32)
+}
+
+fn Direction.from_code(code: u32) -> Direction {
+    match code { 0 => .Forward, 1 => .PingPong, 2 => .Backward, _ => .Other(code) }
+}
+
+pub fn Direction.code(direction: Direction) -> u32 {
+    match direction { .Forward => 0, .PingPong => 1, .Backward => 2, .Other(code) => code }
+}
+
+@derive(Copy, Eq)
+pub struct Loop {
+    pub start: u64
+    pub end: u64
+    pub direction: Direction = .Forward
+    pub plays: u64 = 0
+}
+
+@derive(Copy, Eq)
+pub struct Tuning {
+    pub root: u64 = MIDDLE_C
+    pub fraction: u64 = 0
+}
+
+pub struct Marks {
+    pub tuning: Option<Tuning> = .None
+    pub cues: Vec<Cue> = []
+    pub loops: Vec<Loop> = []
+}
+
+struct Label {
+    id: u32
+    text: str
+}
+
+@derive(Copy)
+struct Point {
+    id: u32
+    frame: u64
+}
+
+struct Scan {
+    labels: Vec<Label> = []
+    points: Vec<Point> = []
+    loops: Vec<Loop> = []
+    tuning: Option<Tuning> = .None
+}
+
+fn Scan.read_cues(mut scan: Scan, data: [u8], frames: u64) fails { soundloom.Error } {
+    if data.len() < 4 { fail .Refused("short cue chunk") }
+    let count = data.load_u32_le(0).to_u64()
+    if count + scan.points.len() > MOST_CUES || 4 + 24 * count > data.len() { fail .Refused("invalid cue count") }
+    for i in 0..count {
+        let at = 4 + 24 * i
+        let frame = data.load_u32_le(at + 20).to_u64()
+        if frame > frames { fail .Refused("cue outside recording") }
+        if data[at + 8..at + 12] == b"data" { scan.points.push(Point { id: data.load_u32_le(at), frame }) }
+    }
+}
+
+fn printable(bytes: [u8]) -> str {
+    let end = bytes.find_byte_opt(0) ?? bytes.len()
+    if bytes[..end].any({ byte => byte < 32 || byte == 127 }) { "" } else { bytes[..end].to_str() ?? "" }
+}
+
+fn Scan.read_labels(mut scan: Scan, data: [u8]) fails { soundloom.Error } {
+    if data.len() < 4 || data[..4] != b"adtl" { return }
+    let at: u64 = 4
+    while at < data.len() {
+        if at + 8 > data.len() { fail .Refused("short LIST header") }
+        let size = data.load_u32_le(at + 4).to_u64()
+        let end = at + 8 + size
+        if end > data.len() { fail .Refused("truncated LIST entry") }
+        if data[at..at + 4] == b"labl" && size >= 4 {
+            if scan.labels.len() >= MOST_CUES || size > 4096 { fail .Refused("too many or oversized cue labels") }
+            scan.labels.push(Label { id: data.load_u32_le(at + 8), text: printable(data[at + 12..end]) })
+        }
+        at = end + size % 2
+    }
+}
+
+fn Scan.read_sampler(mut scan: Scan, data: [u8], frames: u64) fails { soundloom.Error } {
+    if data.len() < 36 { fail .Refused("short sampler header") }
+    scan.tuning = .Some(Tuning { root: data.load_u32_le(12).to_u64(), fraction: data.load_u32_le(16).to_u64() })
+    let count = data.load_u32_le(28).to_u64()
+    if scan.loops.len() + count > MOST_LOOPS || 36 + 24 * count > data.len() { fail .Refused("invalid sampler loop count") }
+    for i in 0..count {
+        let at = 36 + i * 24
+        let start = data.load_u32_le(at + 8).to_u64()
+        let end = data.load_u32_le(at + 12).to_u64() + 1
+        if start >= end || end > frames { fail .Refused("invalid sampler loop range") }
+        let direction = Direction.from_code(data.load_u32_le(at + 4))
+        scan.loops.push(Loop { start, end, direction, plays: data.load_u32_le(at + 20).to_u64() })
+    }
+}
+
+fn Scan.marks(move scan: Scan) -> Marks {
+    let cues: Vec<Cue> = []
+    for point in scan.points {
+        let label = "cue_${point.id}"
+        for known in scan.labels {
+            if known.id != point.id || known.text.is_empty() { continue }
+            label = known.text.clone()
+            break
+        }
+        cues.push(Cue { frame: point.frame, label })
+    }
+    Marks { tuning: scan.tuning, cues, loops: scan.loops }
+}
+
+pub fn check_marks(marks: Marks) fails { soundloom.Error } {
+    if marks.cues.len() > MOST_CUES || marks.loops.len() > MOST_LOOPS { fail .Refused("too many markers") }
+}

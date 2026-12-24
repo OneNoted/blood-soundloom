@@ -1,0 +1,16 @@
+namespace decibel
+
+pub fn amplitude(decibels: f64) -> f64 { 10.0f64.pow(decibels / 20.0) }
+
+pub fn hundredths(value: f64) -> str {
+    let size = (value.abs() * 100.0).round().to_u64()
+    let text = if value < 0.0 && size > 0 { "-" } else { "" }
+    text.push_u64(size / 100)
+    text.push(".")
+    text.push_u64_pad_start(size % 100, 2, std.text.Char('0'))
+    text
+}
+
+pub fn text(amplitude: f64) -> str {
+    if amplitude <= 0.0 { "-inf" } else { hundredths(20.0 * amplitude.log10()) }
+}

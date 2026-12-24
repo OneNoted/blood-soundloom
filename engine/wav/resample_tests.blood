@@ -1,0 +1,57 @@
+namespace wav
+
+test "positions map without drift" {
+    let up = Resampler.new(44100, 48000)?
+    assert up.phases == 160 && up.frame(44100 * 3600) == 48000 * 3600 && up.frame(22050) == 24000
+    assert (try Resampler.new(7999, 48000)).is_err() && (try Resampler.new(48000, 192_001)).is_err()
+}
+
+test "markers land on valid frames" {
+    let down = Resampler.new(96000, 24000)?
+    let loops: Vec<Loop> = [Loop { start: 4, end: 5, direction: .Backward, plays: 1 }, Loop { start: 8, end: 40, direction: .PingPong }]
+    let marks = down.marks(Marks { cues: [Cue { label: "Tail", frame: 39 }], loops }, 10)
+    assert marks.cues[0].frame == 9 && marks.loops == [Loop { start: 2, end: 10, direction: .PingPong }]
+}
+
+test "halving the rate removes what would alias and keeps the level" {
+    let down = Resampler.new(48000, 24000)?
+    let unity: f64 = 0.0
+    let pass: f64 = 0.0
+    let stop: f64 = 0.0
+    for i in 0..2 * down.radius {
+        let time = (i.to_f64() + 1.0 - down.radius.to_f64()) * TURN / 48000.0
+        unity += down.taps[i]
+        pass += down.taps[i] * (time * 8000.0).cos()
+        stop += down.taps[i] * (time * 15000.0).cos()
+    }
+    assert (unity - 1.0).abs() < 1e-10 && (pass - 1.0).abs() < 0.001 && stop.abs() < 0.0001
+}
+
+test "interpolation keeps a ramp straight" {
+    let up = Resampler.new(24000, 48000)?
+    let ramp = [i.to_f64() for i in 0..64]
+    assert (up.between(ramp, 24000) - 23.5).abs() < 1e-8 && (up.between(ramp, 48000) - 24.0).abs() < 1e-8
+    assert (up.between(ramp, 12000) - 23.25).abs() < 0.0001
+}
+
+test "uneven blocks equal one pass" {
+    let stereo = Format { rate: 32000, channels: .Stereo, bits: 8, precision: 8 }
+    let audio: Vec<u8> = []
+    for i in 0..192 { audio.push_bytes([(i % 251).to_u8(), 192]) }
+    let up = Resampler.new(32000, 48000)?
+    let whole = up.convert(stereo, audio, 0, 288)
+    let parts: Vec<i64> = []
+    for (start, count) in [(0u64, 103u64), (103, 54), (157, 131)] { parts.append_copy(up.convert(stereo, audio, start, count)) }
+    assert parts == whole && whole[1] == 1_073_741_824
+}
+
+test "an equal rate copies samples" {
+    let stereo = Format { rate: 48000, channels: .Stereo, bits: 8, precision: 8 }
+    assert Resampler.new(48000, 48000)?.convert(stereo, [9, 9, 0, 2, 128, 255], 1, 2) == [-2_147_483_648, -2_113_929_216, 0, 2_130_706_432]
+}
+
+test "a converted header states the new rate" {
+    let file = file_of(MONO_8, Vec.filled(80, 128u8), Marks {})?
+    let fields = Recording.read(file)?.header_at(12000)
+    assert Format.parse(fields)? == Format { rate: 12000, ..MONO_8 }
+}

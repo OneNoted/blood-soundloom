@@ -1,0 +1,89 @@
+namespace wav
+
+const COPY_FRAMES: u64 = 16384
+const LONGEST_DATA: u64 = 0xffff_ffff
+
+@derive(Copy, Eq)
+pub struct Cut {
+    pub start: u64 = 0
+    pub end: u64
+    pub before: u64 = 0
+    pub after: u64 = 0
+    pub reversed: bool = false
+}
+
+pub fn Cut.length(cut: Cut) -> u64 { cut.end - cut.start }
+
+pub fn Cut.frames(cut: Cut, available: u64, stride: u64) -> u64 fails { soundloom.Error } {
+    if cut.end > available || cut.start >= cut.end { fail .Refused("empty or out-of-range cut") }
+    let frames = cut.length() + cut.before + cut.after
+    if frames * stride > LONGEST_DATA { fail .Refused("edit exceeds RIFF data limit") }
+    frames
+}
+
+fn Direction.reversed(direction: Direction) -> Direction {
+    match direction { .Forward => .Backward, .Backward => .Forward, other => other }
+}
+
+pub fn Cut.cues(cut: Cut, cues: Vec<Cue>) -> Vec<Cue> {
+    let kept: Vec<Cue> = []
+    for cue in cues {
+        if cue.frame < cut.start || cue.frame >= cut.end { continue }
+        let offset = if cut.reversed { cut.end - cue.frame - 1 } else { cue.frame - cut.start }
+        kept.push(Cue { frame: offset + cut.before, label: cue.label.clone() })
+    }
+    kept
+}
+
+fn Cut.loops(cut: Cut, loops: Vec<Loop>) -> Vec<Loop> {
+    let kept: Vec<Loop> = []
+    for ring in loops {
+        if ring.start < cut.start || ring.end > cut.end { continue }
+        let start = cut.before + if cut.reversed { cut.end - ring.end } else { ring.start - cut.start }
+        let direction = if cut.reversed { ring.direction.reversed() } else { ring.direction }
+        kept.push(Loop { start, end: start + ring.end - ring.start, direction, plays: ring.plays })
+    }
+    kept
+}
+
+pub fn Cut.marks(cut: Cut, marks: Marks) -> Marks {
+    Marks { tuning: marks.tuning, cues: cut.cues(marks.cues), loops: cut.loops(marks.loops) }
+}
+
+fn reverse_frames(audio: [u8], stride: u64) -> Vec<u8> {
+    let out = Vec.with_capacity_u8(audio.len())
+    let at = audio.len()
+    while at > 0 {
+        at -= stride
+        out.push_bytes(audio[at..at + stride])
+    }
+    out
+}
+
+fn emit_silence(format: Format, frames: u64, emit: [u8] -> () fails E) fails E {
+    let left = frames
+    while left > 0 {
+        let count = std.num.min(left, COPY_FRAMES)
+        emit(format.silence(count))?
+        left -= count
+    }
+}
+
+pub fn Cut.write(cut: Cut, format: Format, audio: [u8], emit: [u8] -> () fails E) fails E {
+    let stride = format.stride()
+    emit_silence(format, cut.before, emit)?
+    let copied: u64 = 0
+    while copied < cut.length() {
+        let count = std.num.min(cut.length() - copied, COPY_FRAMES)
+        if cut.reversed {
+            let end = cut.end - copied
+            emit(reverse_frames(audio[(end - count) * stride..end * stride], stride))?
+        } else {
+            let start = cut.start + copied
+            emit(audio[start * stride..(start + count) * stride])?
+        }
+        copied += count
+    }
+    emit_silence(format, cut.after, emit)?
+    emit(padding(format, cut.length() + cut.before + cut.after))?
+}

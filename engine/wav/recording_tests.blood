@@ -1,0 +1,119 @@
+namespace wav
+
+const MONO_8: Format = Format { rate: 8000, channels: .Mono, bits: 8, precision: 8 }
+const EXTENDED: [u8; 40] = [
+    254, 255, 2, 0, 128, 187, 0, 0, 0, 220, 5, 0, 8, 0, 32, 0, 22, 0, 24, 0, 3, 0, 0, 0,
+    1, 0, 0, 0, 0, 0, 16, 0, 128, 0, 0, 170, 0, 56, 155, 113,
+]
+
+fn file_of(format: Format, audio: [u8], marks: Marks) -> Vec<u8> fails { soundloom.Error } {
+    let frames = audio.len() / format.stride()
+    let file = header(format, frames, marks)?
+    file.push_bytes(audio)
+    file.push_bytes(padding(format, frames))
+    file
+}
+
+fn marks_of(file: [u8]) -> Marks fails { soundloom.Error } { Recording.read(file)?.marks(file)? }
+
+test "plain and extensible PCM name their sample layout" {
+    let mono = Format.parse([1, 0, 1, 0, 128, 62, 0, 0, 0, 125, 0, 0, 2, 0, 16, 0])?
+    assert mono == Format { rate: 16000, channels: .Mono, bits: 16, precision: 16 }
+    assert Format.parse(EXTENDED)? == Format { rate: 48000, channels: .Stereo, bits: 32, precision: 24 }
+    for at in [8u64, 12, 16, 18, 20, 24, 37] {
+        let broken = EXTENDED
+        broken[at] = 45
+        assert (try Format.parse(broken)).is_err()
+    }
+    assert (try Format.parse([1, 0])).is_err() && Format.parse(mono.chunk())? == mono
+}
+
+test "samples of every width share a signed 32-bit scale" {
+    let bytes: Vec<u8> = [0, 128, 255]
+    assert MONO_8.sample(bytes, 0) == -2_147_483_648 && MONO_8.sample(bytes, 1) == 0 && MONO_8.sample(bytes, 2) == 2_130_706_432
+    let wide = Format { bits: 24, precision: 24, ..MONO_8 }
+    let deep: Vec<u8> = [0, 0, 128, 255, 255, 255, 255, 255, 127]
+    assert wide.sample(deep, 0) == -2_147_483_648 && wide.sample(deep, 1) == -256 && wide.sample(deep, 2) == 2_147_483_392
+    assert Format { bits: 32, precision: 32, ..MONO_8 }.sample([255, 255, 255, 255], 0) == -1
+    assert to_16_bits(2_147_483_647) == 32767 && to_16_bits(-2_147_483_648) == -32768
+    assert to_16_bits(-32768) == -1 && to_16_bits(32767) == 0
+}
+
+test "encoding rounds ties outward and holds at full scale" {
+    let bytes = MONO_8.encode([-4_000_000_000, -8_388_608, -1, 0, 8_388_608, 4_000_000_000])
+    assert bytes == [0, 127, 128, 128, 129, 255]
+    let short = Format { rate: 48000, channels: .Mono, precision: 20, bits: 24 }
+    let encoded = short.encode([2048, -2048, 2_147_483_648, -2_147_483_648])
+    assert encoded[0] == 16 && encoded[3] == 240
+    assert short.sample(encoded, 2) == 2_147_479_552 && short.sample(encoded, 3) == -2_147_483_648
+    let full = Format { rate: 44100, channels: .Stereo, precision: 32, bits: 32 }
+    assert full.sample(full.encode([-1, 1]), 0) == -1 && full.sample(full.encode([-1, 1]), 1) == 1
+}
+
+test "a 16-bit header has the canonical 44 bytes" {
+    let format = Format.studio(8000, .Mono)
+    let file = file_of(format, pcm16([-32768, 0, 32767]), Marks {})?
+    let expected: Vec<u8> = [
+        82, 73, 70, 70, 42, 0, 0, 0, 87, 65, 86, 69, 102, 109, 116, 32, 16, 0, 0, 0, 1, 0, 1, 0, 64, 31, 0, 0, 128, 62, 0, 0,
+        2, 0, 16, 0, 100, 97, 116, 97, 6, 0, 0, 0, 0, 128, 0, 0, 255, 127,
+    ]
+    assert file == expected
+    assert header(Format.studio(16000, .Stereo), 50, Marks {})?[40] == 200
+    assert (try header(format, 3_000_000_000, Marks {})).is_err()
+}
+
+test "chunks may come in any order and only the last one may skip its padding" {
+    let fields = MONO_8.chunk()
+    let file = std.bytes.of_str("RIFF\0\0\0\0WAVE")
+    push_chunk(mut file, "JUNK", [1, 2, 3])
+    push_chunk(mut file, "data", [128, 129, 130, 131])
+    push_chunk(mut file, "fmt ", fields)
+    let size = file.len() - 8
+    file.put_u32_le(4, size.to_u32())
+    let recording = Recording.read(file)?
+    assert recording.frames == 4 && recording.start == 32 && recording.audio(file).to_vec() == [128, 129, 130, 131]
+    let odd = header(MONO_8, 3, Marks {})?
+    odd.push_bytes([1, 2, 3])
+    odd.put_u32_le(4, 39)
+    assert Recording.read(odd)?.frames == 3
+    for cut in 0..odd.len() { assert (try Recording.read(odd.view_of()[..cut])).is_err() }
+}
+
+test "files without sense are refused" {
+    let good = file_of(MONO_8, [128, 129, 130, 131], Marks {})?
+    let twice = good.clone()
+    push_chunk(mut twice, "data", [1, 2])
+    let longer = (twice.len() - 8).to_u32()
+    twice.put_u32_le(4, longer)
+    assert (try Recording.read(twice)).is_err()
+    let float = good.clone()
+    float.put_u16_le(20, 3)
+    let message = try { Recording.read(float)?; "" } catch { error => error.message() }
+    assert message == "expected integer PCM, found WAV format 3"
+}
+
+test "cues meet their labels by number" {
+    let cues: Vec<Cue> = [Cue { label: "AB", frame: 3 }, Cue { label: "C", frame: 9 }]
+    let file = file_of(MONO_8, Vec.filled(20, 128u8), Marks { cues })?
+    let found = marks_of(file)?.cues
+    assert found.len() == 2 && found[0].label == "AB" && found[1].frame == 9 && found[1].label == "C"
+    let nameless = file.clone()
+    let at = nameless.view_of().rfind("AB") ?? 0
+    nameless[at] = 7
+    assert marks_of(nameless)?.cues[0].label == "cue_1"
+}
+
+test "loops and tuning survive a file" {
+    let loops: Vec<Loop> = [Loop { start: 5, end: 27, direction: .PingPong, plays: 4 }, Loop { start: 8, end: 32 }]
+    let marks = Marks { tuning: .Some(Tuning { root: 69, fraction: 0x8000_0000 }), loops }
+    let found = marks_of(file_of(MONO_8, Vec.filled(32, 128u8), marks)?)?
+    assert found.loops == marks.loops && found.tuning == marks.tuning
+    let short = file_of(MONO_8, Vec.filled(31, 128u8), marks)?
+    assert (try marks_of(short)).is_err()
+}
+
+test "a time is frames, milliseconds or seconds" {
+    let times: Vec<(str, u64, u64)> = [("250ms", 44100, 11025), ("2s", 16000, 32000), ("123", 44100, 123)]
+    for (text, rate, frames) in times { assert Time.parse(text)?.at(rate) == frames }
+    for text in ["", "ms", "-1s", "1.5s", "1 s"] { assert (try Time.parse(text)).is_err() }
+}

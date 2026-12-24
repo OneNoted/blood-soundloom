@@ -1,0 +1,14 @@
+namespace staff
+
+test "a pickup shortens the first and the last bar" {
+    let meter = Meter { pickup: 12, ..Meter.parse("6/8")? }
+    let starts = [meter.bar_start(bar, 3) for bar in 0..=3]
+    assert starts == [0, 12, 84, 144] && meter.bar_ticks(2, 3)? == 60
+    assert (try meter.bar_ticks(0, 1)).is_err()
+}
+
+test "compound meters pulse in threes" {
+    let pulses: Vec<(str, u64, u64)> = [("4/4", 96, 24), ("6/8", 72, 36), ("3/8", 36, 12), ("12/16", 72, 18), ("5/4", 120, 24)]
+    for (text, ticks, pulse) in pulses { assert Meter.parse(text)?.ticks() == ticks && Meter.parse(text)?.pulse() == pulse }
+    for text in ["4", "4/3", "0/4", "33/4", "4/64", "a/4"] { assert (try Meter.parse(text)).is_err() }
+}

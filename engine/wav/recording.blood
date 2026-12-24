@@ -1,0 +1,164 @@
+namespace wav
+
+const LONGEST_FORMAT: u64 = 65536
+const MOST_CHUNKS: u64 = 4096
+
+@derive(Copy)
+struct Chunk {
+    tag: [u8; 4]
+    start: u64
+    size: u64
+}
+
+pub struct Recording {
+    pub format: Format
+    pub frames: u64
+    pub start: u64
+    pub header: Vec<u8>
+    priv notes: Vec<Chunk> = []
+}
+
+fn Chunk.next(chunk: Chunk, end: u64) -> u64 {
+    let next = chunk.start + chunk.size
+    if next < end || chunk.tag != b"data" { next + chunk.size % 2 } else { next }
+}
+
+fn read_chunk(file: [u8], at: u64, end: u64) -> Chunk fails { soundloom.Error } {
+    if at + 8 > end { fail .Refused("incomplete chunk header") }
+    let chunk = Chunk {
+        tag: [file[at], file[at + 1], file[at + 2], file[at + 3]], start: at + 8, size: file.load_u32_le(at + 4).to_u64(),
+    }
+    if chunk.next(end) > end { fail .Refused("invalid chunk size at byte $at") }
+    chunk
+}
+
+pub fn Recording.read(file: [u8]) -> Recording fails { soundloom.Error } {
+    if file.len() < 12 || file[..4] != b"RIFF" || file[8..12] != b"WAVE" { fail .Refused("expected a RIFF WAVE file") }
+    let end = file.load_u32_le(4).to_u64() + 8
+    if end > file.len() || end < 12 { fail .Refused("invalid RIFF size") }
+    let header: Option<Chunk> = .None
+    let audio: Option<Chunk> = .None
+    let notes: Vec<Chunk> = []
+    let at: u64 = 12
+    while at < end {
+        let chunk = read_chunk(file, at, end)?
+        if chunk.tag == b"fmt " {
+            if header.is_some() || chunk.size < 16 || chunk.size > LONGEST_FORMAT { fail .Refused("invalid or duplicate fmt") }
+            header = .Some(chunk)
+        } else if chunk.tag == b"data" {
+            if audio.is_some() { fail .Refused("multiple audio chunks") }
+            audio = .Some(chunk)
+        } else {
+            if notes.len() >= MOST_CHUNKS { fail .Refused("more than $MOST_CHUNKS metadata chunks") }
+            notes.push(chunk)
+        }
+        at = chunk.next(end)
+    }
+    let fields = header ?? fail .Refused("missing fmt or data")
+    let data = audio ?? fail .Refused("missing fmt or data")
+    let bytes = file[fields.start..fields.start + fields.size]
+    let format = Format.parse(bytes)?
+    if data.size == 0 || data.size % format.stride() != 0 { fail .Refused("expected complete PCM frames") }
+    Recording { format, frames: data.size / format.stride(), start: data.start, header: bytes.to_vec(), notes }
+}
+
+pub fn Recording.audio(recording: Recording, file: [u8]) -> [u8] from { file } {
+    file[recording.start..recording.start + recording.frames * recording.format.stride()]
+}
+
+pub fn Recording.marks(recording: Recording, file: [u8]) -> Marks fails { soundloom.Error } {
+    let scan = Scan {}
+    for chunk in recording.notes {
+        let data = file[chunk.start..chunk.start + chunk.size]
+        if chunk.tag == b"cue " { scan.read_cues(data, recording.frames)? }
+        else if chunk.tag == b"LIST" { scan.read_labels(data)? }
+        else if chunk.tag == b"smpl" { scan.read_sampler(data, recording.frames)? }
+    }
+    scan.marks()
+}
+
+pub fn Recording.describe(recording: Recording, marks: Marks) -> str {
+    let format = recording.format
+    let out = "${format.channels.count()} ch, ${format.rate} Hz, ${format.precision}-bit PCM in ${format.bits} bits\n"
+    out.push("${recording.frames} frames, ${recording.frames * 1000 / format.rate} ms, PCM at byte ${recording.start}\n")
+    if marks.tuning is .Some(tuning) {
+        let cents = (tuning.fraction * 10000 + 0x8000_0000) >> 32
+        out.push("root MIDI ${tuning.root} + $cents/10000 semitones\n")
+    }
+    for cue in marks.cues { out.push("cue ${cue.frame} ${cue.label}\n") }
+    for ring in marks.loops {
+        out.push("loop ${ring.start}..${ring.end} type ${ring.direction.code()} plays ${ring.plays}\n")
+    }
+    out
+}
+
+fn push_chunk(mut out: Vec<u8>, tag: str, body: [u8]) {
+    out.push_str(tag)
+    out.push_u32_le(body.len().to_u32())
+    out.push_bytes(body)
+    if body.len() % 2 == 1 { out.push(0) }
+}
+
+fn push_cues(mut out: Vec<u8>, cues: Vec<Cue>) {
+    let points: Vec<u8> = []
+    let labels = std.bytes.of_str("adtl")
+    points.push_u32_le(cues.len().to_u32())
+    for i in 0..cues.len() {
+        let id = (i + 1).to_u32()
+        let frame = cues[i].frame.to_u32()
+        points.push_u32_le(id)
+        points.push_u32_le(frame)
+        points.push_str("data")
+        points.push_u64_le(0)
+        points.push_u32_le(frame)
+        let label: Vec<u8> = []
+        label.push_u32_le(id)
+        label.push_str(cues[i].label)
+        label.push(0)
+        push_chunk(mut labels, "labl", label)
+    }
+    push_chunk(mut out, "cue ", points)
+    push_chunk(mut out, "LIST", labels)
+}
+
+fn push_sampler(mut out: Vec<u8>, rate: u64, tuning: Tuning, loops: Vec<Loop>) {
+    let body: Vec<u8> = []
+    body.push_u64_le(0)
+    body.push_u32_le(((1_000_000_000 + rate / 2) / rate).to_u32())
+    body.push_u32_le(tuning.root.to_u32())
+    body.push_u32_le(tuning.fraction.to_u32())
+    body.push_u64_le(0)
+    body.push_u32_le(loops.len().to_u32())
+    body.push_u32_le(0)
+    for ring in loops {
+        for field in [0u32, ring.direction.code(), ring.start.to_u32(), (ring.end - 1).to_u32(), 0, ring.plays.to_u32()] {
+            body.push_u32_le(field)
+        }
+    }
+    push_chunk(mut out, "smpl", body)
+}
+
+pub fn header_for(fields: [u8], frames: u64, marks: Marks) -> Vec<u8> fails { soundloom.Error } {
+    let format = Format.parse(fields)?
+    let size = frames * format.stride()
+    let out = std.bytes.of_str("RIFF\0\0\0\0WAVE")
+    push_chunk(mut out, "fmt ", fields)
+    if !marks.cues.is_empty() { push_cues(mut out, marks.cues) }
+    if marks.tuning.is_some() || !marks.loops.is_empty() {
+        push_sampler(mut out, format.rate, marks.tuning ?? Tuning {}, marks.loops)
+    }
+    out.push_str("data")
+    let total = out.len() - 4 + size + size % 2
+    if total > 0xffff_ffff { fail .Refused("output exceeds RIFF size limit") }
+    out.push_u32_le(size.to_u32())
+    out.put_u32_le(4, total.to_u32())
+    out
+}
+
+pub fn header(format: Format, frames: u64, marks: Marks) -> Vec<u8> fails { soundloom.Error } {
+    header_for(format.chunk(), frames, marks)?
+}
+
+pub fn padding(format: Format, frames: u64) -> Vec<u8> {
+    if frames * format.stride() % 2 == 1 { [0] } else { [] }
+}

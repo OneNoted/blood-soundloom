@@ -1,0 +1,134 @@
+namespace wav
+
+const PASSBAND: f64 = 0.89
+const TAPS_EACH_SIDE: u64 = 24
+const MOST_PHASES: u64 = 256
+const LARGEST_TABLE: u64 = 32768
+const PI: f64 = 3.141592653589793
+
+pub struct Resampler {
+    pub input: u64
+    pub output: u64
+    priv radius: u64
+    priv phases: u64
+    priv taps: Vec<f64>
+}
+
+fn common_divisor(a: u64, b: u64) -> u64 {
+    loop (a = a, b = b) {
+        if b == 0 { break a }
+        continue(b, a % b)
+    }
+}
+
+fn windowed_sinc(x: f64, cutoff: f64, radius: f64) -> f64 {
+    if x.abs() >= radius { return 0.0 }
+    if x.abs() < 1e-12 { return cutoff }
+    let radians = x * PI
+    let phase = radians / radius
+    let window = 0.42 + 0.5 * phase.cos() + 0.08 * (2.0 * phase).cos()
+    window * (radians * cutoff).sin() / radians
+}
+
+pub fn check_rate(rate: u64) fails { soundloom.Error } {
+    if rate < SLOWEST || rate > FASTEST { fail .OutOfRange { text: "$rate", low: SLOWEST, high: FASTEST } }
+}
+
+pub fn Resampler.new(input: u64, output: u64) -> Resampler fails { soundloom.Error } {
+    check_rate(input)?
+    check_rate(output)?
+    if input == output { return Resampler { input, output, radius: 0, phases: 1, taps: [] } }
+    let radius = if input > output { (TAPS_EACH_SIDE * input + output - 1) / output } else { TAPS_EACH_SIDE }
+    let phases = std.num.min(output / common_divisor(input, output), MOST_PHASES)
+    if phases * radius > LARGEST_TABLE { phases = LARGEST_TABLE / radius }
+    Resampler { input, output, radius, phases, taps: filter_table(input, output, radius, phases) }
+}
+
+fn filter_table(input: u64, output: u64, radius: u64, phases: u64) -> Vec<f64> {
+    let cutoff = if input > output { PASSBAND * (output.to_f64() / input.to_f64()) } else { PASSBAND }
+    let reach = radius.to_f64()
+    let taps = Vec.with_capacity<f64>((phases + 1) * 2 * radius)
+    for phase in 0..=phases {
+        let fraction = phase.to_f64() / phases.to_f64()
+        let row = taps.len()
+        let sum: f64 = 0.0
+        for i in 0..2 * radius {
+            let tap = windowed_sinc((i + 1).to_f64() - reach - fraction, cutoff, reach)
+            taps.push(tap)
+            sum += tap
+        }
+        for i in row..taps.len() { taps[i] /= sum }
+    }
+    taps
+}
+
+pub fn Resampler.frame(resampler: Resampler, source: u64) -> u64 {
+    (source * resampler.output + resampler.input / 2) / resampler.input
+}
+
+fn Resampler.between(resampler: Resampler, plane: [f64], remainder: u64) -> f64 {
+    let width = resampler.radius * 2
+    let position = remainder * resampler.phases
+    let row = position / resampler.output * width
+    let residue = position % resampler.output
+    let taps = resampler.taps.view_of()
+    let sum: f64 = 0.0
+    if residue == 0 {
+        for i in 0..width { sum += taps[row + i] * plane[i] }
+        return sum
+    }
+    let weight = residue.to_f64() / resampler.output.to_f64()
+    for i in 0..width {
+        let near = taps[row + i]
+        sum += (near + weight * (taps[row + i + width] - near)) * plane[i]
+    }
+    sum
+}
+
+pub fn Resampler.convert(resampler: Resampler, format: Format, audio: [u8], start: u64, count: u64) -> Vec<i64> {
+    let channels = format.channels.count()
+    if resampler.input == resampler.output {
+        return [format.sample(audio, i) for i in start * channels..(start + count) * channels]
+    }
+    let out = Vec.filled(count * channels, 0i64)
+    if count == 0 { return out }
+    let radius = resampler.radius
+    let last = audio.len() / format.stride() - 1
+    let origin = start * resampler.input / resampler.output
+    let reach = (start + count - 1) * resampler.input / resampler.output - origin + 2 * radius
+    for channel in 0..channels {
+        let plane = Vec.with_capacity<f64>(reach + 1)
+        for i in 0..=reach {
+            let frame = if origin + i + 1 > radius { std.num.min(origin + i + 1 - radius, last) } else { 0 }
+            plane.push(format.sample(audio, frame * channels + channel).to_f64())
+        }
+        for i in 0..count {
+            let time = (start + i) * resampler.input
+            let center = time / resampler.output - origin
+            let sample = resampler.between(plane.view_of()[center..center + 2 * radius], time % resampler.output)
+            out[i * channels + channel] = sample.round().to_i64()
+        }
+    }
+    out
+}
+
+pub fn Resampler.marks(resampler: Resampler, marks: Marks, frames: u64) -> Marks {
+    let cues = [
+        Cue { frame: std.num.min(resampler.frame(cue.frame), frames - 1), label: cue.label.clone() }
+        for cue in marks.cues if frames > 0
+    ]
+    let loops: Vec<Loop> = []
+    for ring in marks.loops {
+        let start = resampler.frame(ring.start)
+        let end = resampler.frame(ring.end)
+        if end > start { loops.push(Loop { start, end, ..ring }) }
+    }
+    Marks { tuning: marks.tuning, cues, loops }
+}
+
+pub fn Recording.header_at(recording: Recording, rate: u64) -> Vec<u8> {
+    let header = recording.header.clone()
+    header.put_u32_le(4, rate.to_u32())
+    header.put_u32_le(8, (rate * recording.format.stride()).to_u32())
+    header
+}

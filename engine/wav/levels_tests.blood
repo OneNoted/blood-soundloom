@@ -1,0 +1,93 @@
+namespace wav
+
+test "a meter counts samples at the rails" {
+    let report = analyze(MONO_8, [128, 192, 255, 255, 255, 128, 0])
+    assert report.frames == 7 && report.left.peak_at == 6 && report.left.rails == 4 && report.left.longest == 3
+    let deep = Format { rate: 48000, channels: .Mono, bits: 32, precision: 32 }
+    let wide = analyze(deep, [254, 255, 255, 127, 255, 255, 255, 127, 1, 0, 0, 128])
+    assert wide.left.rails == 1 && wide.left.peak_at == 1
+}
+
+test "decibels are printed with two places" {
+    assert decibel.text(1.0) == "0.00" && decibel.text(0.5) == "-6.02" && decibel.text(0.0) == "-inf"
+    assert decibel.hundredths(-0.004) == "0.00" && decibel.hundredths(-1.005) == "-1.00"
+}
+
+test "correlation ignores a constant offset" {
+    let stereo = Format { rate: 24000, channels: .Stereo, bits: 8, precision: 8 }
+    assert analyze(stereo, [192, 128, 192, 128]).correlation().is_none()
+    let moving = analyze(stereo, [192, 128, 192, 128, 64, 192, 64, 192])
+    let correlation = moving.correlation().get()?
+    let right = moving.right.get()?
+    assert decibel.hundredths(correlation) == "-1.00"
+    assert decibel.text(moving.left.rms(4)) == "-6.02" && decibel.text(right.rms(4)) == "-9.03"
+    let deep = Format { rate: 48000, channels: .Stereo, bits: 32, precision: 32 }
+    let offset = analyze(deep, [0, 0, 0, 127, 1, 0, 0, 127, 1, 0, 0, 127, 0, 0, 0, 127]).correlation().get()?
+    assert decibel.hundredths(offset) == "-1.00"
+}
+
+test "a report counts from the start of the recording" {
+    let signal = Signal { energy: 1.0, peak: 1.0, peak_at: 3, mean: 0.25, rails: 1, longest: 1 }
+    assert signal.line("mono", 4, 123) == "mono: peak 0.00 dBFS at 126, RMS -6.02 dBFS, crest 6.02 dB, DC 25.00%, rails 1, longest 1\n"
+    let silence = "mono: peak -inf dBFS at 0, RMS -inf dBFS, crest undefined, DC 0.00%, rails 0, longest 0\n"
+    assert Signal {}.line("mono", 5, 0) == silence
+}
+
+test "an impulse has its phase and comes back" {
+    let re: Vec<f64> = [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    let im = Vec.filled(8, 0.0f64)
+    transform(mut re, mut im, -1.0)
+    assert re[2].abs() < 1e-6 && (im[2] + 1.0).abs() < 1e-6
+    transform(mut re, mut im, 1.0)
+    for i in 0..8 { assert (re[i] / 8.0 - if i == 1 { 1.0 } else { 0.0 }).abs() < 1e-6 && im[i].abs() < 1e-6 }
+}
+
+test "autocorrelation equals the direct sum" {
+    let samples: Vec<f64> = [1.0, 0.5, -1.0, 0.25, 2.0]
+    let result = autocorrelation(samples)
+    for lag in 0..samples.len() {
+        let direct: f64 = 0.0
+        for i in lag..samples.len() { direct += samples[i] * samples[i - lag] }
+        assert (result[lag] - direct).abs() < 1e-6
+    }
+}
+
+test "partials between two bins keep their frequency and level" {
+    let samples: Vec<f64> = []
+    for i in 0..800 {
+        let time = i.to_f64() / 8000.0
+        samples.push(0.1 + 0.5 * (TURN * 442.0 * time).sin() + 0.25 * (TURN * 884.0 * time).cos())
+    }
+    let tones = partials(samples, 8000, 2)
+    assert tones.len() == 2 && (tones[0].hertz - 442.0).abs() < 0.2 && (tones[1].hertz - 884.0).abs() < 0.2
+    assert (tones[0].level - 0.5).abs() < 0.005 && (tones[1].level - 0.25).abs() < 0.005
+    assert partials(Vec.filled(128, 0.3f64), 48000, 4).is_empty()
+}
+
+test "a missing fundamental is heard from its harmonics" {
+    let samples: Vec<f64> = []
+    for i in 0..1024 {
+        let phase = i.to_f64() * TURN * 221.0 / 8000.0
+        samples.push(0.1 + 0.6 * (2.0 * phase).sin() + 0.3 * (3.0 * phase).sin())
+    }
+    let note = fundamental(samples, 8000).get()?
+    assert note.clarity > 0.99 && (note.hertz - 221.0).abs() < 0.1
+    assert tuning(221.0, 442) == "A3 0.00 cents" && tuning(442.0, 440) == "A4 7.85 cents" && tuning(5.0, 440) == "outside C0..B7"
+}
+
+test "silence and a single tick have no pitch" {
+    let samples = Vec.filled(512, 0.0f64)
+    assert fundamental(samples, 8000).is_none()
+    samples[255] = 1.0
+    assert fundamental(samples, 8000).is_none()
+}
+
+test "side and right need two channels" {
+    let stereo = Format { rate: 48000, channels: .Stereo, bits: 8, precision: 8 }
+    let audio = Vec.filled(80, 128u8)
+    audio[0] = 192
+    audio[1] = 64
+    let first = [listen(stereo, audio, 0, 32, blend)?[0] for blend in Blend.values()]
+    assert first == [0.0, 0.5, 0.5, -0.5]
+    assert (try listen(MONO_8, audio, 0, 32, .Side)).is_err() && (try listen(MONO_8, audio, 60, 32, .Mid)).is_err()
+}

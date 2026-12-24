@@ -1,0 +1,66 @@
+namespace wav
+
+fn written(cut: Cut, format: Format, audio: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = []
+    cut.write(format, audio) { bytes => out.push_bytes(bytes) }
+    out
+}
+
+test "reversing and padding move cues and loops" {
+    let cut = Cut { start: 5, end: 25, before: 3, after: 9, reversed: true }
+    let cues: Vec<Cue> = [Cue { label: "cut", frame: 2 }, Cue { label: "in", frame: 5 }, Cue { label: "out", frame: 24 }]
+    let loops: Vec<Loop> = [Loop { start: 8, end: 12, plays: 4 }, Loop { start: 3, end: 9, direction: .PingPong }]
+    let moved = cut.marks(Marks { cues, loops })
+    assert moved.cues.len() == 2 && moved.cues[0].frame == 22 && moved.cues[1].frame == 3
+    assert moved.loops == [Loop { start: 16, end: 20, direction: .Backward, plays: 4 }]
+    assert cut.frames(25, 4)? == 32
+}
+
+test "a cut needs a positive length inside the recording" {
+    for cut in [Cut { start: 4, end: 3 }, Cut { start: 4, end: 4 }, Cut { end: 41 }] { assert (try cut.frames(40, 4)).is_err() }
+}
+
+test "reversed stereo frames keep their channels" {
+    let stereo = Format.studio(8000, .Stereo)
+    let audio: Vec<u8> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    assert written(Cut { end: 3, reversed: true }, stereo, audio) == [9, 10, 11, 12, 5, 6, 7, 8, 1, 2, 3, 4]
+    assert written(Cut { start: 1, end: 2, before: 1 }, stereo, audio) == [0, 0, 0, 0, 5, 6, 7, 8]
+}
+
+test "long cuts are copied whole in both directions" {
+    let audio = [(i % 251).to_u8() for i in 0..40001]
+    let forward = written(Cut { start: 1, end: 40000 }, MONO_8, audio)
+    let backward = written(Cut { start: 1, end: 40000, reversed: true, after: 1 }, MONO_8, audio)
+    assert forward.len() == 40000 && forward[39998] == audio[39999]
+    assert backward.len() == 40000 && backward[0] == audio[39999] && backward[39998] == audio[1] && backward[39999] == 128
+}
+
+test "a gate waits for both channels and ignores short pauses" {
+    let stereo = Format { channels: .Stereo, ..MONO_8 }
+    let audio: Vec<u8> = [128, 128, 192, 128, 128, 255, 128, 128, 128, 128, 0, 128, 128, 128, 128, 128, 128, 128, 193, 128, 128, 128]
+    let takes = quiet_takes(stereo, audio, Quiet { decibels: 6, gap: 3, margin: 0 })?
+    assert takes == [Cut { start: 2, end: 6 }, Cut { start: 9, end: 10 }]
+}
+
+test "margins share a small gap and stop at the ends" {
+    let quiet = Quiet { decibels: 60, gap: 2, margin: 20 }
+    assert quiet_takes(MONO_8, [128, 128], quiet)?.is_empty()
+    let takes = quiet_takes(MONO_8, [128, 128, 1, 128, 128, 128, 255], quiet)?
+    assert takes == [Cut { start: 0, end: 4 }, Cut { start: 4, end: 7 }]
+    assert (try quiet_takes(MONO_8, [128], Quiet { decibels: 20, gap: 0, margin: 0 })).is_err()
+}
+
+test "cues in any order divide the whole recording" {
+    let cues = [Cue { frame, label: "" } for frame in [9u64, 20, 2, 9]]
+    assert cue_takes(cues, 20) == [Cut { end: 2 }, Cut { start: 2, end: 9 }, Cut { start: 9, end: 20 }]
+    assert cue_takes([], 20).is_empty()
+}
+
+test "a selector finds a span by time, cue or loop" {
+    let cues: Vec<Cue> = [Cue { frame: 100, label: "Verse" }, Cue { frame: 40, label: "Verse2" }, Cue { frame: 180, label: "End" }]
+    let marks = Marks { cues, loops: [Loop { start: 30, end: 50 }] }
+    let expected: Vec<(str, u64, u64)> = [("cue:Verse", 100, 180), ("cue:End", 180, 200), ("loop:1", 30, 50), ("1ms..10ms", 8, 80)]
+    for (text, start, end) in expected { assert Selector.parse(text)?.cut(8000, 200, marks)? == Cut { start, end } }
+    for text in ["cue:Nope", "loop:2", "50..50", "0..201"] { assert (try { Selector.parse(text)?.cut(8000, 200, marks)? }).is_err() }
+    for text in ["", "loop:0", "verse", "1..x"] { assert (try Selector.parse(text)).is_err() }
+}
