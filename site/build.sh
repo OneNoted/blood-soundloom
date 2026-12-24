@@ -159,10 +159,6 @@ print_score > "$work/score"
 print_shapes > "$work/shapes"
 { echo 176; grep -oE "class='boundary' data-x='[0-9]+" "$work/score" | grep -oE "[0-9]+$"; } > "$work/edges"
 
-print_steps() {
-    soundloom render site/bells.loom "$work/bells.wav" --replace | sed "s#$work/##"
-}
-
 fill_page() {
     while IFS= read -r row; do
         case $row in
@@ -174,16 +170,10 @@ fill_page() {
             @SCORE@) cat "$work/score" ;;
             @SIGNS@) print_signs ;;
             @CHECK@) (cd examples/staff && ../../build/soundloom check lantern-draft.staff 2>/dev/null || true) | sed -n '1,3p' ;;
-            @SUGGEST@*)
-                (cd examples/staff && ../../build/soundloom suggest lantern-draft.staff 1) | head -4
-                printf '%s\n' "${row#@SUGGEST@}"
-                ;;
+            @RESOLVE@*) printf '%s%s\n' "$(soundloom resolve examples/staff/lantern-draft.staff "$work/better.staff" 1 2 | sed "s#$work/##")" "${row#@RESOLVE@}" ;;
             @BELLS@) cat site/bells.loom ;;
-            @RENDER@) print_steps ;;
-            @LEVELS@*)
-                (cd "$work" && ../soundloom levels bells.wav)
-                printf '%s\n' "${row#@LEVELS@}"
-                ;;
+            @RENDER@) soundloom render site/bells.loom "$work/bells.wav" | sed "s#$work/##" ;;
+            @LEVELS@*) printf '%s%s\n' "$(soundloom levels "$work/bells.wav")" "${row#@LEVELS@}" ;;
             *@WASM@*) printf '%s\n' "$row" | sed "s/@WASM@/$(print_kilobytes build/soundloom.wasm)/" ;;
             *@ARRANGER@*) printf '%s\n' "$row" | sed "s/@ARRANGER@/$(print_megabytes "$out/arranger/index.html")/" ;;
             *) printf '%s\n' "$row" ;;
