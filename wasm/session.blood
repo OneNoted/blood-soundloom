@@ -1,6 +1,7 @@
 namespace soundloom.wasm
 
 const LONGEST_HISTORY: u64 = 64
+const MOST_COLUMNS: u64 = 8192
 
 pub struct Answer {
     pub facts: str = "{}"

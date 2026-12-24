@@ -15,10 +15,7 @@ pub struct Resampler {
 }
 
 fn common_divisor(a: u64, b: u64) -> u64 {
-    loop (a = a, b = b) {
-        if b == 0 { break a }
-        continue(b, a % b)
-    }
+    if b == 0 { a } else { common_divisor(b, a % b) }
 }
 
 fn windowed_sinc(x: f64, cutoff: f64, radius: f64) -> f64 {

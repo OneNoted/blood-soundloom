@@ -22,7 +22,7 @@ pub enum RehearsalRequest {
 
 pub struct Rehearsal { priv score: Option<rehearse.Rehearsal> = .None }
 
-@derive(std.Json)
+@derive(Copy, std.Json)
 struct Neighbours {
     first: u64
     last: u64

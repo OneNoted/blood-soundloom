@@ -13,7 +13,6 @@ pub struct Fade {
     pub bend: Bend
 }
 
-@derive(Copy)
 pub enum Stage {
     Level(f64)
     Spread(f64)

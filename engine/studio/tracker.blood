@@ -3,11 +3,7 @@ namespace studio
 const BLANK: Step = Step {}
 const LONGEST_TEXT: u64 = 65536
 
-fn letter(pattern: u64) -> str {
-    let out = ""
-    out.push_byte('A' + pattern.to_u8())
-    out
-}
+fn letter(pattern: u64) -> str { "ABCDEFGH"[pattern..pattern + 1].clone() }
 
 fn Step.text(step: Step) -> str {
     let out = if step.key is .Some(key) { key.name() } else { "." }

@@ -19,9 +19,9 @@ pub fn Error.message(error: Error) -> str {
         .OutOfRange { text, low, high } => "$text outside $low..$high",
         .Unknown { what, name } => "unknown $what $name",
         .Duplicate { what, name } => "duplicate $what $name",
-        .AtLine { line, error } => "line $line: ${error.message()}",
-        .AtColumn { line, column, place, error } => "$line:$column $place: ${error.message()}",
-        .In { name, error } => "$name: ${error.message()}",
+        .AtLine { line, error: cause } => "line $line: ${cause.message()}",
+        .AtColumn { line, column, place, error: cause } => "$line:$column $place: ${cause.message()}",
+        .In { name, error: cause } => "$name: ${cause.message()}",
         .Breaks(report) => report.message(),
     }
 }
@@ -36,7 +36,7 @@ pub fn Error.position(error: Error) -> Option<Position> {
     match error {
         .AtLine { line, .. } => .Some(Position { line }),
         .AtColumn { line, column, .. } => .Some(Position { line, column }),
-        .In { error, .. } => error.position(),
+        .In { error: cause, .. } => cause.position(),
         .Breaks(report) => report.position(),
         _ => .None,
     }

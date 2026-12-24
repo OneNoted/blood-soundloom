@@ -2,6 +2,7 @@ namespace staff
 
 const MOST_CHORDS: u64 = 65536
 
+@derive(Copy)
 pub struct Mark {
     pub chord: Option<pitch.Chord>
     pub place: Place

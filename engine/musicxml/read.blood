@@ -300,7 +300,7 @@ fn unused_name(text: str, mut used: Vec<str>) -> str {
     let name = ""
     for i in 0..text.len() {
         let c = text.byte(i)
-        if std.text.is_ascii_alnum(c) || c == '_' {
+        if c < 128 && (std.text.is_ascii_alnum(c) || c == '_') {
             if name.is_empty() && std.text.is_ascii_digit(c) { name.push("Part_") }
             name.push_byte(c)
         } else if !name.is_empty() && !name.ends_with("_") { name.push("_") }

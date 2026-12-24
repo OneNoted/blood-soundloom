@@ -60,7 +60,7 @@ fn Book.measure(book: Book, bar: u64, checked: staff.Checked) -> Measure {
         let column = Column { tick }
         if marks.find_index({ mark => mark.start == tick }) is .Some(at) {
             column.right = marks[at].name().len() * 9 + 12
-            column.chord = .Some(marks[at].clone())
+            column.chord = .Some(marks[at])
         }
         if tempos.find_index({ tempo => tempo.tick == tick }) is .Some(at) {
             column.right = std.num.max(column.right, 56)

@@ -68,11 +68,11 @@ fn Chain.run(mut chain: Chain, mut samples: Vec<f64>) {
     let stride = chain.channels.count()
     for i in 0..chain.stages.len() {
         match chain.stages[i] {
-            .Level(gain) => for at in 0..samples.len() { samples[at] *= gain },
+            .Level(gain) => for sample in mut samples { sample *= gain },
             .Spread(factor) => spread(mut samples, factor),
             .Fade(fade) => fade.run(mut samples, stride, chain.done, chain.frames),
             .Filter(known) => {
-                let filter = known
+                let filter = known.clone()
                 filter.run(mut samples, chain.channels)
                 chain.stages[i] = .Filter(filter)
             },
@@ -82,7 +82,7 @@ fn Chain.run(mut chain: Chain, mut samples: Vec<f64>) {
                 chain.stages[i] = .Compress(compressor)
             },
             .Gate(known) => {
-                let gate = known
+                let gate = known.clone()
                 scale_frames(mut samples, chain.channels) { peak => gate.next(peak) }
                 chain.stages[i] = .Gate(gate)
             },

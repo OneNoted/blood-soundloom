@@ -1,7 +1,5 @@
 namespace soundloom.cli
 
-const CHUNK: u64 = 65536
-
 struct Selection {
     track: Option<str>
     from: Option<str>

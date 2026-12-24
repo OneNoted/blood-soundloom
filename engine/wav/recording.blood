@@ -139,6 +139,7 @@ fn push_sampler(mut out: Vec<u8>, rate: u64, tuning: Tuning, loops: Vec<Loop>) {
 }
 
 pub fn header_for(fields: [u8], frames: u64, marks: Marks) -> Vec<u8> fails { soundloom.Error } {
+    if marks.cues.len() > MOST_CUES || marks.loops.len() > MOST_LOOPS { fail .Refused("too many markers") }
     let format = Format.parse(fields)?
     let size = frames * format.stride()
     let out = std.bytes.of_str("RIFF\0\0\0\0WAVE")

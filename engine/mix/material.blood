@@ -2,7 +2,6 @@ namespace mix
 
 pub const RATE: u64 = 24000
 pub const LONGEST: u64 = 3600 * RATE
-const LARGEST_SCORE: u64 = 1_048_576
 
 pub enum Material {
     Score(score.Song)

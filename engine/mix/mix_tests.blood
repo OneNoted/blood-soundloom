@@ -10,6 +10,10 @@ fn small() -> Timeline fails { soundloom.Error } {
 
 fn pooled(timeline: Timeline, pool: Vec<i16>) -> Session { Session { timeline: timeline.clone(), pool: pool.clone() } }
 
+test "a source needs a name and a file" {
+    for line in ["source", "source ", "source bell", "source bell "] { assert (try Sketch.parse(line)).is_err() }
+}
+
 test "repeated positions keep the fraction of a frame" {
     let ruler = Ruler { bpm: 137, beats: 3 }
     let same: Vec<(str, str)> = [("2.2.3", "108t"), ("2b", "48t"), ("3s", "72000")]

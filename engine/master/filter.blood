@@ -11,7 +11,6 @@ struct Delay {
     second: f64 = 0.0
 }
 
-@derive(Copy)
 pub struct Filter {
     priv b0: f64
     priv b1: f64

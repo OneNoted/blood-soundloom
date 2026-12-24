@@ -38,10 +38,16 @@ struct Group {
 
 fn Group.beam(group: Group) -> str { if group.first { "begin" } else if group.last { "end" } else { "continue" } }
 
-fn push_length(mut out: str, value: Value, stop: bool, start: bool, group: Group) {
+@derive(Copy)
+struct Tie {
+    stop: bool = false
+    start: bool = false
+}
+
+fn push_length(mut out: str, value: Value, tie: Tie, group: Group) {
     out.push("<duration>${value.ticks}</duration>")
-    if stop { out.push("<tie type='stop'/>") }
-    if start { out.push("<tie type='start'/>") }
+    if tie.stop { out.push("<tie type='stop'/>") }
+    if tie.start { out.push("<tie type='start'/>") }
     out.push("<type>${value.kind.name()}</type>")
     if value.dotted { out.push("<dot/>") }
     if value.normal is .Some(normal) {
@@ -49,10 +55,10 @@ fn push_length(mut out: str, value: Value, stop: bool, start: bool, group: Group
     }
     for flag in 0..group.flags { out.push("<beam number='${flag + 1}'>${group.beam()}</beam>") }
     let edge = group.triplet && (group.first || group.last)
-    if stop || start || edge {
+    if tie.stop || tie.start || edge {
         out.push("<notations>")
-        if stop { out.push("<tied type='stop'/>") }
-        if start { out.push("<tied type='start'/>") }
+        if tie.stop { out.push("<tied type='stop'/>") }
+        if tie.start { out.push("<tied type='start'/>") }
         if edge { out.push("<tuplet type='${if group.first { "start" } else { "stop" }}'/>") }
         out.push("</notations>")
     }
@@ -65,16 +71,15 @@ fn push_event(mut out: str, event: staff.Event, group: Group) {
         let value = Value.fitting(event.end - at)
         if event.heads.is_empty() {
             out.push("<note><rest/>")
-            push_length(mut out, value, false, false, group)
+            push_length(mut out, value, Tie {}, group)
         }
         for i in 0..event.heads.len() {
             let head = event.heads[i]
             out.push("<note dynamics='${head.velocity}'>")
             if i > 0 { out.push("<chord/>") }
             push_pitch(mut out, head.written)
-            let stop = event.tie_in || at != event.start
-            let start = event.tie_out || at + value.ticks < event.end
-            push_length(mut out, value, stop, start, if i == 0 { group } else { Group {} })
+            let tie = Tie { stop: event.tie_in || at != event.start, start: event.tie_out || at + value.ticks < event.end }
+            push_length(mut out, value, tie, if i == 0 { group } else { Group {} })
         }
         at += value.ticks
     }

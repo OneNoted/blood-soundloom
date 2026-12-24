@@ -41,7 +41,7 @@ fn run(move command: Command) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { 
         },
         .Split { recording, by, into, replace } => split(recording, by, into, replace)?,
         .Resample { recording, target, rate } => resample(recording, target, rate)?,
-        .Master { recipe, files, album, replace } => master(recipe, files, album, replace)?,
+        .Master { recipe, files, album, replace } => Mastering { pairs: paired(files)?, album, replace }.run(recipe)?,
         .Audit { recipe, recording } => print(audit(recipe, recording)?)?,
         .Response { recipe, recording, at } => print(response(recipe, recording, at)?)?,
         .Bind { project, target, lane, recording, root } => bind(project, target, lane, recording, root)?,

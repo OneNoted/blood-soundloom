@@ -42,6 +42,7 @@ pub fn Song.add(mut song: Song, move track: Track) fails { soundloom.Error } {
 }
 
 pub fn Song.solo(song: Song, number: u64) -> Song fails { soundloom.Error } {
+    if number == 0 { fail .Unknown { what: "track", name: "0" } }
     let track = song.tracks.get(number - 1) ?? fail .Unknown { what: "track", name: "$number" }
     Song {
         clock: song.clock.clone(), rate: song.rate, stereo: song.stereo, ticks: song.ticks,

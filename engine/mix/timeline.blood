@@ -172,7 +172,7 @@ fn Reader.read(mut reader: Reader, line: str, number: u64, first: bool) fails { 
 }
 
 fn Timeline.read_source(mut timeline: Timeline, line: str) fails { soundloom.Error } {
-    let parts = line[7..].trim().split_once(" ") ?? fail .Refused("expected source NAME FILE")
+    let parts = (std.text.strip_prefix(line, "source ") ?? "").trim().split_once(" ") ?? fail .Refused("expected source NAME FILE")
     let name = parse.name(parts.before, LONGEST_NAME)?
     check_new([source.name.clone() for source in timeline.sources], name, "source", MOST_SOURCES)?
     timeline.sources.push(Source { name, origin: Origin.parse(parts.after)? })

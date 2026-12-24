@@ -8,7 +8,7 @@ pub struct Target {
     replace: bool
 }
 
-@derive(cli.Command)
+@derive(Copy, cli.Command)
 pub struct Listening {
     @cli.Command(value_name: "TIME", default: "0", help: "Where to start listening: frames, 20ms or 3s")
     from: Moment

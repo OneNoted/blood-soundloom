@@ -1,6 +1,6 @@
 namespace soundloom.wasm
 
-@derive(std.Json)
+@derive(Copy, std.Json)
 @std.Json(tag: "ask", rename_all: "snake_case")
 pub enum ArrangerRequest {
     Open
@@ -54,7 +54,7 @@ struct TimelineView {
     redo: bool
 }
 
-@derive(std.Json)
+@derive(Copy, std.Json)
 struct Bounce {
     peak: u64
     clipped: u64
@@ -85,9 +85,13 @@ fn Arranger.answer_for(mut page: Arranger, mut session: mix.Session, request: Ar
         .Undo => { session.timeline = page.history.undo(session.timeline.clone()) },
         .Redo => { session.timeline = page.history.redo(session.timeline.clone()) },
         .Snap { frame, ticks } => return Answer { facts: std.json.encode(session.timeline.ruler.snap(frame, ticks)) },
-        .Outline { clip, columns } => return Answer { facts: std.json.encode(session.outline(clip, columns)) },
+        .Outline { clip, columns } => {
+            if columns > MOST_COLUMNS { fail .OutOfRange { text: "$columns columns", low: 0, high: MOST_COLUMNS } }
+            return Answer { facts: std.json.encode(session.outline(clip, columns)) }
+        },
         .Play { track, start, end } => {
             if start >= end || end > session.timeline.length { fail .Refused("Select a nonempty interval") }
+            if track is .Some(number) && number >= session.timeline.tracks.len() { fail .Unknown { what: "track", name: "$number" } }
             let peaks = mix.Peaks {}
             let out = session.timeline.header(mix.Section { start, end, only: track })?
             let first = out.len()

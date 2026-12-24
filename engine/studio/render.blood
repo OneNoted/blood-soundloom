@@ -92,7 +92,7 @@ pub fn Project.render(project: Project, span: Span, rate: u64) -> Vec<i64> {
     let bars = project.bars(span)
     for number in 0..LANES { project.play_lane(bars, number, rate, mut out) }
     let master = project.mix.master.to_i64()
-    for i in 0..out.len() { out[i] = synth.limited(out[i] * master / 100) }
+    for sample in mut out { sample = synth.limited(sample * master / 100) }
     project.mix.color(rate, mut out)
     out
 }

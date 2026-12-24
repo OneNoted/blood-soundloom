@@ -1,6 +1,6 @@
 namespace staff
 
-fn line_of(text: str) -> Vec<score.Note> fails { soundloom.Error } { score.Library.new().phrase(text)?.notes }
+fn line_of(text: str) -> Vec<score.Note> fails { soundloom.Error } { score.parse("tempo 120\nsine 1 $text")?.tracks[0].phrase.notes.clone() }
 
 fn paired(high: str, low: str) -> Vec<Pair> fails { soundloom.Error } { pair_up(line_of(high)?, line_of(low)?) }
 

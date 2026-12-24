@@ -1,7 +1,5 @@
 namespace soundloom.cli
 
-const LONGEST_LISTENING: u64 = 65536
-
 fn recording_in(path: str, bytes: [u8]) -> wav.Recording fails { soundloom.Error } {
     let _ = expect(path, [.Wav])?
     try { wav.Recording.read(bytes)? } catch { error => fail at(path, error) }
@@ -171,39 +169,57 @@ fn read_recipe(path: str, name: str, recording: wav.Recording) -> master.Recipe 
     try { master.Recipe.parse(text, recording.format, recording.frames)? } catch { error => fail at("$path for $name", error) }
 }
 
-fn master(recipe: str, files: Vec<str>, album: bool, replace: bool) needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
+struct Mastering {
+    pairs: Vec<(str, str)>
+    album: bool
+    replace: bool
+}
+
+fn paired(files: Vec<str>) -> Vec<(str, str)> fails { soundloom.Error } {
     if files.is_empty() || files.len() > 256 || files.len() % 2 != 0 { fail .Refused("expected 1 to 128 pairs of a recording to read and one to write") }
-    let outputs: Vec<str> = []
+    let pairs: Vec<(str, str)> = []
     for i in 0..files.len() / 2 {
-        let output = files[2 * i + 1]
-        if output == files[2 * i] || outputs.contains(output) { fail .Refused("$output is named twice") }
-        check_new(output, replace)?
-        outputs.push(output.clone())
+        let input = files[2 * i].clone()
+        let output = files[2 * i + 1].clone()
+        if output == input || pairs.any({ pair => pair.1 == output }) { fail .Refused("$output is named twice") }
+        pairs.push((input, output))
     }
+    pairs
+}
+
+fn Mastering.gains(job: Mastering, recipe: str) -> Vec<f64> needs { std.sys.Fs } fails { soundloom.Error, std.sys.IoError } {
     let gains: Vec<f64> = []
     let whole = master.Album.new()
     let shared = 1.0
-    for i in 0..files.len() / 2 {
-        with_file(files[2 * i]) { bytes =>
-            let recording = recording_in(files[2 * i], bytes)?
-            let steps = read_recipe(recipe, files[2 * i], recording)?
+    for (input, _) in job.pairs {
+        with_file(input) { bytes =>
+            let recording = recording_in(input, bytes)?
+            let steps = read_recipe(recipe, input, recording)?
             let audio = recording.audio(bytes)
-            let .Some(target) = steps.target else { gains.push(1.0); return }
-            if album { whole.add(steps.measure(recording.format, audio), recording.format) } else { gains.push(steps.normal_gain(recording.format, audio)) }
-            if album { shared = whole.gain(target) }
+            if !job.album { gains.push(steps.normal_gain(recording.format, audio)) }
+            else if steps.target is .Some(target) {
+                whole.add(steps.measure(recording.format, audio), recording.format)
+                shared = whole.gain(target)
+            }
         }?
     }
-    for i in 0..files.len() / 2 {
-        with_file(files[2 * i]) { bytes =>
-            let recording = recording_in(files[2 * i], bytes)?
-            let steps = read_recipe(recipe, files[2 * i], recording)?
+    if job.album { Vec.filled(job.pairs.len(), shared) } else { gains }
+}
+
+fn Mastering.run(job: Mastering, recipe: str) needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
+    for (_, output) in job.pairs { check_new(output, job.replace)? }
+    let gains = job.gains(recipe)?
+    for i in 0..job.pairs.len() {
+        let (input, output) = job.pairs[i].clone()
+        with_file(input) { bytes =>
+            let recording = recording_in(input, bytes)?
+            let steps = read_recipe(recipe, input, recording)?
             let fields = steps.header(recording)
             let format = wav.Format.parse(fields)?
             let header = wav.header_for(fields, recording.frames, recording.marks(bytes)?)?
-            let gain = if album { shared } else { gains[i] }
-            Target { output: files[2 * i + 1].clone(), replace }.stream { file =>
+            Target { output: output.clone(), replace: job.replace }.stream { file =>
                 std.sys.Fs.write_all(file, header)?
-                let report = steps.deliver(recording.format, recording.audio(bytes), gain, format) { block => std.sys.Fs.write_all(file, block)? }?
+                let report = steps.deliver(recording.format, recording.audio(bytes), gains[i], format) { block => std.sys.Fs.write_all(file, block)? }?
                 "\n${report.text().trim_end()}"
             }?
         }?

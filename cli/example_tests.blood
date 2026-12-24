@@ -22,11 +22,11 @@ test "three repairs turn the workshop draft into the finished waltz" {
         let draft = "examples/staff/lantern-draft.staff"
         for (choice, name) in [("2", "one.staff"), ("1", "two.staff"), ("1", "three.staff")] {
             let next = std.path.join(folder.path(), name)
-            assert answer(["resolve".clone(), draft, next.clone(), "1".clone(), choice.clone()]) == 0
+            assert answer(["resolve", draft, next.clone(), "1", choice.clone()]) == 0
             draft = next
         }
         assert std.sys.Fs.read_text(draft)? == std.sys.Fs.read_text("examples/staff/lantern-waltz.staff")?
-        assert answer(["check".clone(), "examples/staff/lantern-draft.staff".clone()]) == 4 && answer(["check".clone(), draft.clone()]) == 0
+        assert answer(["check", "examples/staff/lantern-draft.staff"]) == 4 && answer(["check", draft.clone()]) == 0
     }
 }
 

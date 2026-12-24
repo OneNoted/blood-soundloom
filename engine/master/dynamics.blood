@@ -43,7 +43,6 @@ fn Compressor.next(mut compressor: Compressor, peak: f64) -> f64 {
     compressor.follower.approach(target, if falling { compressor.speed.attack } else { compressor.speed.release })
 }
 
-@derive(Copy)
 pub struct Gate {
     priv threshold: f64
     priv floor: f64

@@ -3,7 +3,6 @@ namespace engrave
 const LINE_GAP: i64 = 5
 const HEAD_STEP: i64 = 11
 const MIDDLE_C: u64 = 60
-const DEGREES: u64 = 56
 
 pub struct Stave {
     pub line: staff.Line
@@ -41,6 +40,7 @@ fn Stave.top(stave: Stave) -> u64 { 46 + ((stave.high - stave.bottom) * LINE_GAP
 
 fn Stave.height(stave: Stave) -> u64 { stave.top() + 40 + ((stave.bottom - stave.low) * LINE_GAP).to_u64() }
 
+@derive(Copy)
 struct Altered { degrees: [bool; 56] = [false; 56] }
 
 @derive(Copy)

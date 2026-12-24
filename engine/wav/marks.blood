@@ -124,7 +124,3 @@ fn Scan.marks(move scan: Scan) -> Marks {
     }
     Marks { tuning: scan.tuning, cues, loops: scan.loops }
 }
-
-pub fn check_marks(marks: Marks) fails { soundloom.Error } {
-    if marks.cues.len() > MOST_CUES || marks.loops.len() > MOST_LOOPS { fail .Refused("too many markers") }
-}

@@ -36,7 +36,7 @@ pub struct Studio {
     priv sample: Option<studio.Sample> = .None
 }
 
-@derive(std.Json)
+@derive(Copy, std.Json)
 struct LaneView {
     voice: synth.Voice
     gain: u64
@@ -74,7 +74,7 @@ struct Rendering {
     steps: Vec<u64>
 }
 
-@derive(std.Json)
+@derive(Copy, std.Json)
 struct SampleView {
     root: pitch.Key
     trim: studio.Trim
@@ -113,7 +113,7 @@ pub fn Studio.answer(mut page: Studio, request: StudioRequest, file: [u8]) -> An
             page.look("")
         },
         .Play { pattern } => {
-            let span = studio.Span.parse(pattern)
+            let span = span_of(pattern)?
             let steps = page.project.bars(span).len() * studio.STEPS
             Answer {
                 facts: std.json.encode(Rendering {
@@ -123,15 +123,15 @@ pub fn Studio.answer(mut page: Studio, request: StudioRequest, file: [u8]) -> An
                 file: page.project.to_wav(span)?,
             }
         },
-        .Audition { lane, key } => Answer { file: pcm(page.project.lanes[lane].preview(key, AUDITION, studio.RATE)) },
+        .Audition { lane, key } => Answer { file: pcm(page.lane(lane)?.preview(key, AUDITION, studio.RATE)) },
         .Save => Answer { file: page.project.to_bytes() },
-        .Midi { pattern } => Answer { file: page.project.to_midi(studio.Span.parse(pattern)) },
+        .Midi { pattern } => Answer { file: page.project.to_midi(span_of(pattern)?) },
         .PickSample { lane } => {
-            page.sample = page.project.lanes[lane].sample.clone()
+            page.sample = page.lane(lane)?.sample
             page.show_sample()
         },
         .LoadSample { lane } => {
-            page.sample = .Some(studio.Sample.read(file, .None, page.project.lanes[lane].root)?)
+            page.sample = .Some(studio.Sample.read(file, .None, page.lane(lane)?.root)?)
             page.show_sample()
         },
         .TrimSample { root, trim } => {
@@ -147,21 +147,33 @@ pub fn Studio.answer(mut page: Studio, request: StudioRequest, file: [u8]) -> An
             page.sample = .Some(sample)
             page.show_sample()
         },
-        .DrawSample { start, end, columns } => Answer { facts: std.json.encode(page.draft()?.outline(start, end, columns)) },
+        .DrawSample { start, end, columns } => {
+            if columns > MOST_COLUMNS { fail .OutOfRange { text: "$columns columns", low: 0, high: MOST_COLUMNS } }
+            Answer { facts: std.json.encode(page.draft()?.outline(start, end, columns)) }
+        },
         .PlaySample { lane } => {
             let sample = page.draft()?
             let trim = sample.trim
             let frames = if trim.playback == .Once { trim.end - trim.start } else { LONGEST_PREVIEW }
             let key = sample.root
-            let heard = page.project.lanes[lane].clone()
+            let heard = page.lane(lane)?
             heard.sample = .Some(sample)
             Answer { file: pcm(heard.preview(key, frames, studio.RATE)) }
         },
         .FollowSample { age } => Answer { facts: std.json.encode(page.draft()?.cursor(age)) },
         .BakeSample => Answer { file: page.draft()?.bake()? },
-        .UseSample { lane } => page.set_sample(lane, .Some(page.draft()?)),
-        .DropSample { lane } => page.set_sample(lane, .None),
+        .UseSample { lane } => page.set_sample(lane, .Some(page.draft()?))?,
+        .DropSample { lane } => page.set_sample(lane, .None)?,
     }
+}
+
+fn Studio.lane(page: Studio, number: u64) -> studio.Lane fails { soundloom.Error } {
+    page.project.lanes.get(number) ?? fail .Unknown { what: "lane", name: "$number" }
+}
+
+fn span_of(pattern: Option<u64>) -> studio.Span fails { soundloom.Error } {
+    if pattern is .Some(number) && number >= studio.PATTERNS { fail .Unknown { what: "pattern", name: "$number" } }
+    studio.Span.parse(pattern)
 }
 
 fn Studio.replace(mut page: Studio, move project: studio.Project) {
@@ -169,7 +181,8 @@ fn Studio.replace(mut page: Studio, move project: studio.Project) {
     page.project = project
 }
 
-fn Studio.set_sample(mut page: Studio, lane: u64, move sample: Option<studio.Sample>) -> Answer {
+fn Studio.set_sample(mut page: Studio, lane: u64, move sample: Option<studio.Sample>) -> Answer fails { soundloom.Error } {
+    let _ = page.lane(lane)?
     let changed = page.project.clone()
     changed.lanes[lane].sample = sample
     page.replace(changed)

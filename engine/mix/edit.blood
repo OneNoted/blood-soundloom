@@ -3,7 +3,7 @@ namespace mix
 @derive(Copy, Eq, std.Json)
 pub enum Handle { Body, Start, End, Slip }
 
-@derive(std.Json)
+@derive(Copy, std.Json)
 pub enum Edit {
     SetClip { clip: u64, to: Clip }
     AddClip { to: Clip }

@@ -26,7 +26,7 @@ fn curve(points: Vec<Point>, clock: Clock, rate: u64, window: Window) -> Vec<i64
         left = right
         value = next
     }
-    while out.len() < window.count { out.push(value) }
+    out.append_move(Vec.filled(window.count - out.len(), value))
     out
 }
 
