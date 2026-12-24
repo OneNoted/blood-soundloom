@@ -1,5 +1,7 @@
 namespace soundloom
 
+pub fn counted(count: u64, what: str) -> str { "$count $what${if count == 1 { "" } else { "s" }}" }
+
 pub enum Error {
     Refused(str)
     NotNumber(str)

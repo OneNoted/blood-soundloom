@@ -49,6 +49,7 @@ test "a token keeps the way it was written" {
 test "parallel tracks end with the longest" {
     let song = parse("tempo 120\ntriangle 55 C4+G4\n\nsquare 30 - G3 -\n")?
     assert song.tracks.len() == 2 && song.tracks[0].gain == 55 && song.ticks == 72 && song.notes == 3
+    assert song.summary().contains("2 tracks, 3 notes") && parse("tempo 120\nsine 5 A4")?.summary().contains("1 track, 1 note,")
 }
 
 test "a complaint names the line in the file" {

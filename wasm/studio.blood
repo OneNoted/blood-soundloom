@@ -202,7 +202,7 @@ fn Studio.open(mut page: Studio, file: [u8]) -> Answer fails { soundloom.Error }
     let note = ""
     let project = if file.starts_with("MThd") {
         let imported = studio.import_midi(file)?
-        note = "MIDI · ${imported.shifted} shifted starts · ${imported.shortened} shortened gates"
+        note = "MIDI · ${soundloom.counted(imported.shifted, "shifted start")} · ${soundloom.counted(imported.shortened, "shortened gate")}"
         imported.project
     } else if file.starts_with("SL1") {
         studio.Project.parse(file.to_str() ?? fail .Refused("expected tracker text"))?

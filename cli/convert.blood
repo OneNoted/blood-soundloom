@@ -44,6 +44,7 @@ fn Target.import_midi(target: Target, input: str, to: Kind) needs { std.sys.Fs, 
     let project = imported.project
     target.stream { file =>
         file.write_all(if to == .Slp { project.grid_bytes() } else { std.bytes.of_str(project.tracker()) })?
-        ": ${studio.counted(project.playlist.len(), "bar")}, ${imported.shifted} shifted starts, ${imported.shortened} shortened gates"
+        let changes = "${soundloom.counted(imported.shifted, "shifted start")}, ${soundloom.counted(imported.shortened, "shortened gate")}"
+        ": ${soundloom.counted(project.playlist.len(), "bar")}, $changes"
     }?
 }

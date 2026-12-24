@@ -1,11 +1,9 @@
 namespace studio
 
-pub fn counted(count: u64, what: str) -> str { "$count $what${if count == 1 { "" } else { "s" }}" }
-
 pub fn Project.summary(project: Project) -> str {
     let mix = project.mix
     let sounding = [lane for lane in 0..LANES if !project.lanes[lane].muted && project.is_heard(lane)]
-    let out = "${mix.bpm} bpm, ${counted(project.playlist.len(), "bar")}, ${sounding.len()} of $LANES lanes playing, ${project.frames(.Playlist, 1000)} ms\n"
+    let out = "${mix.bpm} bpm, ${soundloom.counted(project.playlist.len(), "bar")}, ${sounding.len()} of $LANES lanes playing, ${project.frames(.Playlist, 1000)} ms\n"
     if !project.has_samples() { return out }
     out.push("lane,root,frames,mode,direction,start,end,loop_start,loop_end\n")
     for i in 0..LANES {

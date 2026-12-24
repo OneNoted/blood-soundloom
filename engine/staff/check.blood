@@ -110,10 +110,10 @@ fn Staff.check_bar(staff: Staff, part: Part, bar: u64, mut bench: Bench, mut rep
     let ticks = bench.phrase.ticks - start
     if ticks == target { return }
     let repairs: Vec<Repair> = []
-    let advice = "shorten by ${std.num.max(ticks, target) - target} ticks"
+    let advice = "shorten by ${soundloom.counted(std.num.max(ticks, target) - target, "tick")}"
     if ticks < target {
         let gap = target - ticks
-        advice = if gap <= score.LONGEST_EVENT { "add -:$gap" } else { "add $gap ticks of rests" }
+        advice = if gap <= score.LONGEST_EVENT { "add -:$gap" } else { "add ${soundloom.counted(gap, "tick")} of rests" }
         repairs.push(Repair { title: "Fill with rest", key: .None, change: .Fill })
     }
     report.note(part.name, Place { tick: ticks, ..place }, "expected $target ticks, found $ticks, $advice", repairs)

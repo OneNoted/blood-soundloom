@@ -80,7 +80,7 @@ test "the two endings say how to convert" {
             ("chime.slt", "again.loom"), ("beat.slt", "beat.mid"), ("ferry.mix", "flat.mix"), ("ferry.mix", "ferry.slx"), ("ferry.slx", "thaw.mix"),
         ] { assert said("convert $from $to")? == "Saved $to\n" }
         assert said("convert amen.choir amen.staff")?.starts_with("Saved amen.staff: voiced 2 changes, cost ")
-        assert said("convert beat.mid beat.slp")? == "Saved beat.slp: 1 bar, 1 shifted starts, 0 shortened gates\n"
+        assert said("convert beat.mid beat.slp")? == "Saved beat.slp: 1 bar, 1 shifted start, 0 shortened gates\n"
         assert std.sys.Fs.read_text("flat.mix")? == std.sys.Fs.read_text("thaw.mix")?
         assert said("check back.staff")? == said("check duet.staff")?
         assert said("convert duet.staff air.html --part Air")? == "Saved air.html\n" && said("convert duet.staff x.html --part Horn")? == "soundloom: unknown part Horn\n[2]"

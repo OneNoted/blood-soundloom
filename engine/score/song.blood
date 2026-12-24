@@ -64,5 +64,5 @@ pub fn Song.events(song: Song) -> str {
 
 pub fn Song.summary(song: Song) -> str {
     let milliseconds = song.clock.frame(song.ticks, 1000)
-    "${song.clock.marks[0].bpm} bpm, ${song.tracks.len()} tracks, ${song.notes} notes, $milliseconds ms, ${song.rate} Hz"
+    "${song.clock.marks[0].bpm} bpm, ${soundloom.counted(song.tracks.len(), "track")}, ${soundloom.counted(song.notes, "note")}, $milliseconds ms, ${song.rate} Hz"
 }
