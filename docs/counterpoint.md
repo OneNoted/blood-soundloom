@@ -1,11 +1,11 @@
 # Voice leading
 
-Soundloom offers a few explicit musical constraints for [checked staves](staff.md). Each is a choice about a particular style. Start with one or two and listen. Add a `rule` line before the first part, after the key and meter. You can use up to 128 rules. Names refer to parts declared as mono or with a voice count of one.
+A [checked staff](staff.md) can also hold its parts to rules of melody and counterpoint. None of them is on by default, since each is a choice about a style. Start with one or two and listen. Add a `rule` line before the first part, after the key and meter. You can use up to 128 rules. Names refer to parts declared as mono or with a voice count of one.
 
 ## Read the motion
 
 ```sh
-build/soundloom motion examples/staff/glass-house.staff Reed Bow
+soundloom motion examples/staff/glass-house.staff Reed Bow
 ```
 
 The report divides the duet at every attack or release, retaining windows when both voices sound. The first column is the start in absolute ticks and the second is the exclusive end. The next columns give both pitches, their signed difference in semitones, the interval class, motion, both source locations and the local figure. Intervals use pitch classes so enharmonic equivalents match. A twelfth counts as a fifth. A negative distance means the named upper part has crossed below the lower.
@@ -41,4 +41,4 @@ The bass targets use perfect fourths and fifths relative to the tonic. A plagal 
 
 ## A rehearsal exercise
 
-Run `build/soundloom check examples/staff/open-fifths.staff`. The two parts move in parallel fifths on the first change. The leading tone then drops away from the tonic and the final note misses the requested authentic cadence. Change the reed line to `| G4 F4 B4 C5`. This passes all three rules. Try a different repair, or remove the parallel rule if that color suits the music.
+Run `soundloom check examples/staff/open-fifths.staff`. The two parts move in parallel fifths on the first change. The leading tone then drops away from the tonic and the final note misses the requested authentic cadence. Change the reed line to `| G4 F4 B4 C5`. This passes all three rules. Try a different repair, or remove the parallel rule if that colour suits the music.

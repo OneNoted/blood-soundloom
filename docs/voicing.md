@@ -3,13 +3,13 @@
 Soundloom fills in harmony parts from a chord chart when it reads a `.choir` file. The result is a plain [checked staff](staff.md) you can revise by hand.
 
 ```sh
-build/soundloom convert examples/staff/cloister.choir cloister.staff
-build/soundloom render cloister.staff cloister.wav
-build/soundloom convert cloister.staff cloister.mid
-build/soundloom motion cloister.staff Soprano Bass
+soundloom convert examples/staff/cloister.choir cloister.staff
+soundloom render cloister.staff cloister.wav
+soundloom convert cloister.staff cloister.mid
+soundloom motion cloister.staff Soprano Bass
 ```
 
-Cloister has four voices and a separately written bell part. Try changing the first soprano pitch from A4 to F4. Choose a new output filename and compare the inner parts. They can change several chords away from the edit.
+Cloister has four voices and a separately written bell part. Try changing the first soprano pitch from A4 to F4 and compare the inner parts. They can change several chords away from the edit. In the [score editor](editor.md), choose **Cloister template** and press **Voice** to do the same.
 
 ## Start a template
 
@@ -34,7 +34,7 @@ part Lead mono G3 G5 bell 18
 | B4 C5
 ```
 
-Save as `verse.choir`, then use `build/soundloom convert verse.choir verse.staff`. The command checks the resulting staff before writing it. A template with stars needs this step before it can play.
+Save as `verse.choir`, then use `soundloom convert verse.choir verse.staff`. The command checks the resulting staff before writing it. A template with stars needs this step before it can play.
 
 Use [hold harmony](harmony.md) with exactly four monophonic parts, named in ascending order. Each participating range may span up to two octaves. Other parts use ordinary measured notes. Their music passes through unchanged.
 

@@ -1,4 +1,4 @@
-# Harmony groups
+# Harmony
 
 A [staff](staff.md) can assign a chord progression to part of the ensemble. The checker reads the pitches those parts play, including notes in transposed patterns and notes held across a change. It compares the written harmony with the realized pitch classes and lowest pitch. A melody outside the group can move independently.
 
@@ -58,11 +58,11 @@ Silence covers the full duration in every mode. Checks use note events regardles
 ## Take a chart to rehearsal
 
 ```sh
-build/soundloom chart examples/staff/sunroom.staff
-build/soundloom convert examples/staff/sunroom.staff sunroom.mid
-build/soundloom render examples/staff/sunroom.staff sunroom.wav
+soundloom chart examples/staff/sunroom.staff
+soundloom convert examples/staff/sunroom.staff sunroom.mid
+soundloom render examples/staff/sunroom.staff sunroom.wav
 ```
 
-Chart CSV includes the original symbol, bass and tones using sharp names, written location, absolute ticks and exact sample frame positions. Endpoints are exclusive. The MIDI conductor carries chord symbols as markers alongside tempo events, with the written time signature at tick zero. The pickup occupies the beginning of the file. The track names come from the staff parts. Export MIDI directly from the staff to retain this metadata. Compiling to an ordinary score removes the chart and checking rules.
+Chart CSV includes the original symbol, bass and tones using sharp names, written location, absolute ticks and exact sample frame positions. Endpoints are exclusive. The MIDI conductor carries chord symbols as markers alongside tempo events, with the written time signature at tick zero. The pickup occupies the beginning of the file. The track names come from the staff parts. Export MIDI directly from the staff to retain this metadata. Converting to a `.loom` file removes the chart and the rules.
 
 Use the [four-part voicing command](voicing.md) to turn a chord chart and any fixed pitches into complete editable staff parts.

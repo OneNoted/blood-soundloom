@@ -1,6 +1,6 @@
 # Arranger
 
-Start with `mise run pages`, then open `build/arranger.html` in a browser. The page carries Night Ferry and its instruments as stereo recordings. Play works offline. Every track, clip and automation point stays editable.
+The arranger shows a [`.mix` file](timeline.md) as a timeline of clips. [Open it in the browser](https://onenoted.github.io/blood-soundloom/arranger/) with [Night Ferry](../examples/night-ferry/README.md), a song of 32 seconds, or make a page with a mix of your own. The page holds all recordings and works offline.
 
 ## Try a different entrance
 
@@ -23,12 +23,12 @@ Playback renders the selected output when you press Play. Edits stop playback. S
 ## Bring your own sources
 
 ```sh
-build/soundloom page examples/overlap.mix overlap.html
-build/soundloom convert examples/overlap.mix session.slx
-build/soundloom page session.slx session.html
-build/soundloom convert examples/overlap.mix expanded.mix
+soundloom page examples/overlap.mix overlap.html
+soundloom convert examples/overlap.mix session.slx
+soundloom page session.slx session.html
+soundloom convert examples/overlap.mix expanded.mix
 ```
 
-Keep your edits in SLX files. Use the [mix language](timeline.md) to add new assets, tracks or markers. A frozen session records every declared source once, including unused sources. Edits to the original recordings require a fresh freeze. **Save MIX** and a conversion from `.mix` to `.mix` produce frame-addressed text with expanded repeats. Keep that file alongside the original mix so relative paths resolve. The text points to original assets, which must be present for a fresh native bounce. Check asset paths when working with files from others.
+Keep your edits in SLX files. Use the [mix language](timeline.md) to add new assets, tracks or markers. A frozen session records every declared source once, including unused sources. Edits to the original recordings require a fresh freeze. **Save MIX** and a conversion from `.mix` to `.mix` produce frame-addressed text with expanded repeats. Keep that file alongside the original mix so relative paths resolve. The text points to the original files, which `soundloom render` needs. Check asset paths when working with files from others.
 
-The editor allows four minutes of declared audio and four minutes of arranged duration. Native text bounces support longer work. Text export is limited to 512 KiB. For dense sessions keep SLX copies. Playback and WAV export use signed 16-bit stereo at 24 kHz. A browser may resample for the audio device. Use `mise run test-pages` with Chromium and Bun installed to compare downloaded audio bytes against native bounces.
+The editor allows four minutes of declared audio and four minutes of arranged duration. The command line has room for an hour. Text export is limited to 512 KiB. For dense sessions keep SLX copies. Playback and WAV export use signed 16-bit stereo at 24 kHz. A browser may resample for the audio device.

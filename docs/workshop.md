@@ -1,10 +1,10 @@
 # Lantern Waltz
 
-Start with the finished recording if you have the rehearsal kit. Open `play.html` in a browser to hear the full score or solo a part. It works offline. Open the pages in `parts` for the players or `lantern-waltz.html` for the full score, and print them. The MIDI and MusicXML versions let you bring the same notes to other instruments or notation software. The WAV keeps the sound of the four original patches.
+A waltz for four parts, written as a draft with five mistakes. Three changes repair it.
 
 ## Hear the draft
 
-From the Soundloom project directory, run `mise run pages` and open `build/rehearsal.html`. Choose **Workshop · Lantern Waltz** in the editor. If the editor is hidden, press **Edit**. Leave **All parts** selected.
+[Open the draft in the score editor](https://onenoted.github.io/blood-soundloom/editor/#example=Workshop%20%C2%B7%20Lantern%20Waltz). If the panel with the text is hidden, press **Edit**. Leave **All parts** selected.
 
 This is a 24-bar waltz in E-flat major. Bass takes beat one. Keys answers on the other two beats, usually with a longer first stroke. The bell sound in Glass carries fragments from Air into the next bar. The middle eight ease back from 116 to 110 bpm. The return is quicker and the final two bars slow in steps.
 
@@ -18,16 +18,13 @@ Try changes as often as you like. **Try** plays a temporary version with the cur
 
 ## Repeat from the command line
 
-Run these commands from the repository after `mise run build`. Use fresh output filenames.
-
 ```sh
-mkdir -p build
-build/soundloom suggest examples/staff/lantern-draft.staff 1
-build/soundloom resolve examples/staff/lantern-draft.staff build/opening.staff 1 2
-build/soundloom resolve build/opening.staff build/cadence.staff 1 1
-build/soundloom resolve build/cadence.staff build/ending.staff 1 1
-build/soundloom check build/ending.staff
-cmp build/ending.staff examples/staff/lantern-waltz.staff
+soundloom suggest examples/staff/lantern-draft.staff 1
+soundloom resolve examples/staff/lantern-draft.staff opening.staff 1 2
+soundloom resolve opening.staff cadence.staff 1 1
+soundloom resolve cadence.staff ending.staff 1 1
+soundloom check ending.staff
+cmp ending.staff examples/staff/lantern-waltz.staff
 ```
 
 The final numbers for `resolve` are the issue and the choice, both starting at one. Issues are numbered again after each edit. Run `suggest` on any intermediate file to see its current choices. Rows include the part, bar, zero-based tick within the bar, source line and byte column, original MIDI key, both pitches and remaining issue count.
@@ -40,4 +37,4 @@ The search considers one literal pitch at a time near the problem. It stays in t
 
 Search is limited to 32 outstanding issues, 32 rules, 2,048 notes and 16 candidate notes near the selected issue. Structural problems such as incomplete bars still need fixing before listening.
 
-Run `build/soundloom kit examples/staff/lantern-waltz.staff lantern-waltz.zip` to pack the finished score for a rehearsal: an offline player, the recording, MIDI, MusicXML and sheet music for everybody. Any other checked staff works the same way.
+`soundloom kit examples/staff/lantern-waltz.staff lantern-waltz.zip` packs the finished score [for a rehearsal](notation.md#take-it-to-a-rehearsal).
