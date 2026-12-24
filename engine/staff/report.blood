@@ -1,0 +1,72 @@
+namespace staff
+
+pub const MOST_ISSUES: u64 = 32
+
+@derive(Copy, Eq, std.Json)
+pub struct Place {
+    pub line: u64
+    pub column: u64
+    pub bar: u64
+    pub tick: u64
+}
+
+@derive(Eq, std.Json)
+pub enum Change {
+    Pitch { to: str }
+    Add { pitch: str }
+    Shift { semitones: i64 }
+    Split { ticks: u64 }
+    Divide { ticks: u64 }
+    Duration { ticks: u64 }
+    Velocity { percent: u64 }
+    Borrow
+    Remove
+    Rest
+    Fill
+    Unfold
+    Tie
+    Detach
+}
+
+@derive(std.Json)
+pub struct Repair {
+    pub title: str
+    pub key: Option<pitch.Key>
+    pub change: Change
+}
+
+pub struct Issue {
+    pub place: Place
+    pub text: str
+    pub rule: Option<u64> = .None
+    pub repairs: Vec<Repair> = []
+}
+
+pub struct Report {
+    pub total: u64 = 0
+    pub issues: Vec<Issue> = []
+}
+
+pub fn Report.add(mut report: Report, move issue: Issue) {
+    report.total += 1
+    if report.issues.len() < MOST_ISSUES { report.issues.push(issue) }
+}
+
+fn Report.note(mut report: Report, part: str, place: Place, reason: str, move repairs: Vec<Repair>) {
+    let text = "${place.line}:${place.column} $part bar ${place.bar} tick ${place.tick}: $reason"
+    report.add(Issue { place, text, repairs })
+}
+
+pub fn Report.is_clean(report: Report) -> bool { report.total == 0 }
+
+pub fn Report.message(report: Report) -> str {
+    let out = "${report.total} staff violations"
+    for issue in report.issues { out.push("\n${issue.text}") }
+    if report.total > report.issues.len() { out.push("\nshowing first $MOST_ISSUES diagnostics") }
+    out
+}
+
+pub fn Report.position(report: Report) -> Option<soundloom.Position> {
+    let first = report.issues.get_view(0)?
+    .Some(soundloom.Position { line: first.place.line, column: first.place.column })
+}

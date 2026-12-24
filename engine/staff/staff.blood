@@ -1,0 +1,182 @@
+namespace staff
+
+pub const LARGEST_SOURCE: u64 = 1_048_576
+const MOST_PARTS: u64 = 64
+const MOST_RULES: u64 = 128
+
+pub struct Row {
+    pub line: u64
+    pub text: str
+}
+
+pub fn Row.words_after(row: Row, mark: str) -> Vec<(u64, str)> {
+    let start = (row.text.find(mark) ?? 0) + mark.len()
+    let column = start + 1
+    let out: Vec<(u64, str)> = []
+    for word in row.text[start..].clone().split(" ") {
+        if !word.trim().is_empty() { out.push((column, word.trim())) }
+        column += word.len() + 1
+    }
+    out
+}
+
+pub struct Part {
+    pub name: str
+    pub line: u64
+    pub low: pitch.Key
+    pub high: pitch.Key
+    pub voices: u64
+    pub sound: score.Track
+    pub instrument: str
+    pub bars: Vec<Row> = []
+}
+
+@derive(Copy, Eq, std.Enum)
+pub enum Reading { Hold, Anchor, Broken, Chart }
+
+pub struct Harmony {
+    pub line: u64
+    pub reading: Reading
+    pub parts: Vec<u64> = []
+}
+
+pub struct Staff {
+    pub scale: pitch.Scale
+    pub meter: Meter
+    pub parts: Vec<Part> = []
+    pub rules: Vec<WrittenRule> = []
+    pub harmony: Option<Harmony> = .None
+    pub chords: Vec<Row> = []
+    pub score: score.Reader = score.Reader.new()
+    pub prelude: str = ""
+}
+
+pub fn Staff.bar_count(staff: Staff) -> u64 { if staff.parts.is_empty() { 0 } else { staff.parts[0].bars.len() } }
+
+pub fn Staff.bar_start(staff: Staff, bar: u64) -> u64 { staff.meter.bar_start(bar, staff.bar_count()) }
+
+struct Reader {
+    scale: Option<pitch.Scale> = .None
+    meter: Option<Meter> = .None
+    parts: Vec<Part> = []
+    rules: Vec<Row> = []
+    harmony: Option<Row> = .None
+    chords: Vec<Row> = []
+    score: score.Reader = score.Reader.new()
+    prelude: str = ""
+}
+
+pub fn Staff.read(text: str) -> Staff fails { soundloom.Error } {
+    if text.len() > LARGEST_SOURCE { fail .Refused("staff exceeds 1 MiB") }
+    let reader = Reader {}
+    let line: u64 = 0
+    for raw in text.split("\n") {
+        line += 1
+        let trimmed = raw.trim()
+        if trimmed.is_empty() || trimmed.starts_with(";") { continue }
+        try { reader.read(raw, trimmed, line)? } catch { error => fail .AtLine { line, error } }
+    }
+    reader.finish()?
+}
+
+fn Reader.read(mut reader: Reader, raw: str, text: str, line: u64) fails { soundloom.Error } {
+    let words = parse.words(text)
+    if text.starts_with("| ") {
+        if reader.parts.is_empty() { fail .Refused("declare a part before its first bar") }
+        reader.parts[reader.parts.len() - 1].bars.push(Row { line, text: raw.clone() })
+        return
+    }
+    if words[0] == "part" {
+        reader.read_part(words, line)?
+        return
+    }
+    if !reader.parts.is_empty() { fail .Refused("start a new part or write | followed by one bar of music") }
+    match words[0] {
+        "harmony" => {
+            if reader.harmony.is_some() { fail .Refused("declare one harmony group") }
+            reader.harmony = .Some(Row { line, text: text.clone() })
+        },
+        "chords" => reader.chords.push(Row { line, text: raw.clone() }),
+        "rule" => {
+            if reader.rules.len() == MOST_RULES { fail .Refused("at most $MOST_RULES voice rules") }
+            reader.rules.push(Row { line, text: text.clone() })
+        },
+        "key" => {
+            if reader.scale.is_some() || words.len() != 3 { fail .Refused("declare one key such as key F major") }
+            reader.scale = .Some(pitch.Scale.parse(words[1], words[2])?)
+        },
+        "meter" => {
+            if reader.meter.is_some() { fail .Refused("declare one meter") }
+            reader.meter = .Some(read_meter(words)?)
+        },
+        "tempo" | "rate" | "at" | "patch" | "pattern" | "let" | "def" => {
+            reader.score.read(text)?
+            reader.prelude.push("$text\n")
+        },
+        _ => fail .Refused("use a named part instead of $text"),
+    }
+}
+
+fn read_meter(words: Vec<str>) -> Meter fails { soundloom.Error } {
+    if words.len() != 2 && words.len() != 4 { fail .Refused("expected meter N/D [pickup TICKS]") }
+    let meter = Meter.parse(words[1])?
+    if words.len() == 2 { return meter }
+    if words[2] != "pickup" { fail .Refused("expected pickup TICKS") }
+    Meter { pickup: parse.number(words[3], 1, meter.ticks() - 1)?, ..meter }
+}
+
+fn Reader.read_part(mut reader: Reader, words: Vec<str>, line: u64) fails { soundloom.Error } {
+    if reader.scale.is_none() || reader.meter.is_none() || !reader.score.has_tempo() {
+        fail .Refused("declare tempo, key and meter before the first part")
+    }
+    if reader.parts.len() >= MOST_PARTS { fail .Refused("at most $MOST_PARTS parts") }
+    if words.len() != 7 { fail .Refused("expected part NAME (mono | VOICES) LOW HIGH INSTRUMENT LEVEL") }
+    let name = parse.name(words[1], 48)?
+    if reader.parts.any({ part => part.name == name }) { fail .Duplicate { what: "part", name } }
+    let voices = if words[2] == "mono" { 1 } else { parse.number(words[2], 1, 8)? }
+    let low = pitch.Key.parse(words[3]) ?? pitch.HIGHEST
+    let high = pitch.Key.parse(words[4]) ?? pitch.LOWEST
+    if low > high { fail .Refused("write low and high pitches in ascending order, e.g. C3 G5") }
+    let sound = reader.score.library.sound(words[5], words[6])?
+    if sound.voice == .Drums { fail .Refused("use pitched instruments in a staff and arrange percussion separately") }
+    if words[6].contains("@") { reader.score.song.stereo = true }
+    reader.parts.push(Part { name, line, low, high, voices, sound, instrument: "${words[5]} ${words[6]}" })
+}
+
+fn Reader.finish(move reader: Reader) -> Staff fails { soundloom.Error } {
+    if reader.parts.is_empty() { fail .Refused("declare at least one named part") }
+    for part in reader.parts {
+        if part.bars.is_empty() { fail .AtLine { line: part.line, error: .Refused("add a bar after part ${part.name}") } }
+    }
+    let scale = reader.scale ?? fail .Refused("declare one key such as key F major")
+    let meter = reader.meter ?? fail .Refused("declare one meter")
+    let staff = Staff {
+        scale, meter, parts: move reader.parts, chords: move reader.chords, score: move reader.score, prelude: move reader.prelude,
+    }
+    for row in reader.rules {
+        let rule = try { staff.read_rule(parse.words(row.text))? } catch { error => fail .AtLine { line: row.line, error } }
+        staff.rules.push(WrittenRule { line: row.line, rule })
+    }
+    if reader.harmony is .Some(row) {
+        let harmony = try { staff.read_harmony(row)? } catch { error => fail .AtLine { line: row.line, error } }
+        staff.harmony = .Some(harmony)
+    } else if !staff.chords.is_empty() {
+        fail .AtLine { line: staff.chords[0].line, error: .Refused("declare harmony MODE PART before writing chords") }
+    }
+    staff
+}
+
+fn Staff.read_harmony(staff: Staff, row: Row) -> Harmony fails { soundloom.Error } {
+    let words = parse.words(row.text)
+    if words.len() == 2 && words[1] == "chart" { return Harmony { line: row.line, reading: .Chart } }
+    if words.len() < 3 { fail .Refused("write harmony MODE PART [PART ...] before the chord chart") }
+    let reading = Reading.from_name(words[1]) ?? Reading.Chart
+    if reading == .Chart { fail .Refused("choose hold, anchor or broken") }
+    let parts: Vec<u64> = []
+    for i in 2..words.len() {
+        let part = staff.part_number(words[i])?
+        if parts.contains(part) { fail .Duplicate { what: "part", name: words[i].clone() } }
+        parts.push(part)
+    }
+    Harmony { line: row.line, reading, parts }
+}

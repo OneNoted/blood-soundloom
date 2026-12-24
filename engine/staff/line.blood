@@ -1,0 +1,140 @@
+namespace staff
+
+pub struct Head {
+    pub key: pitch.Key
+    pub written: pitch.Written
+    pub place: Place
+    pub note: u64
+    pub velocity: u64
+    pub from_pattern: bool
+}
+
+pub struct Event {
+    pub start: u64
+    pub end: u64
+    pub heads: Vec<Head> = []
+    pub tie_in: bool = false
+    pub tie_out: bool = false
+    pub rest: Option<Place> = .None
+}
+
+@derive(Copy)
+pub struct Bar {
+    pub start: u64
+    pub end: u64
+    pub first: u64
+    pub limit: u64
+}
+
+pub struct Line {
+    pub part: u64
+    pub name: str
+    pub events: Vec<Event> = []
+    pub bars: Vec<Bar> = []
+}
+
+pub fn Event.ticks(event: Event) -> u64 { event.end - event.start }
+
+pub fn Event.repeats(event: Event, before: Event) -> bool {
+    if before.end != event.start || event.heads.is_empty() || before.heads.len() != event.heads.len() { return false }
+    for head in before.heads { if !event.heads.any({ other => other.key == head.key }) { return false } }
+    true
+}
+
+@derive(Copy)
+struct Segment {
+    start: u64
+    end: u64
+    note: u64
+    place: Place
+}
+
+fn segments(notes: [score.Note], written: Written) -> Vec<Segment> fails { soundloom.Error } {
+    let out: Vec<Segment> = []
+    let next: u64 = 0
+    let first: u64 = 0
+    while first < notes.len() {
+        let start = notes[first].start
+        let last = first
+        while last < notes.len() && notes[last].start == start { last += 1 }
+        let held: u64 = 0
+        let limit = next
+        while limit < written.holds.len() && written.holds[limit].after == last {
+            held += written.holds[limit].ticks
+            limit += 1
+        }
+        if held >= notes[first].end - start { fail .Refused("tie extends beyond its attack") }
+        let end = notes[first].end - held
+        for note in first..last {
+            if notes[note].end != notes[first].end { fail .Refused("chord has independent releases") }
+            out.push(Segment { start, end, note, place: written.places[note] })
+        }
+        for hold in next..limit {
+            let ticks = written.holds[hold].ticks
+            for note in first..last { out.push(Segment { start: end, end: end + ticks, note, place: written.holds[hold].place }) }
+            end += ticks
+        }
+        next = limit
+        first = last
+    }
+    if next != written.holds.len() { fail .Refused("unmatched written tie") }
+    out
+}
+
+struct Printer {
+    line: Line
+    rests: Vec<WrittenRest>
+    next_rest: u64 = 0
+}
+
+fn Printer.gap(mut printer: Printer, bar: u64, origin: u64, start: u64, end: u64) {
+    let at = start
+    while printer.next_rest < printer.rests.len() {
+        let rest = printer.rests[printer.next_rest]
+        let begin = origin + rest.place.tick
+        if rest.place.bar != bar || begin >= end { break }
+        if begin > at { printer.line.events.push(Event { start: at, end: begin }) }
+        at = begin + rest.ticks
+        printer.line.events.push(Event { start: begin, end: at, rest: .Some(rest.place) })
+        printer.next_rest += 1
+    }
+    if at < end { printer.line.events.push(Event { start: at, end }) }
+}
+
+pub fn Checked.line(checked: Checked, number: u64) -> Line fails { soundloom.Error } {
+    let part = checked.staff.parts[number]
+    let notes = checked.notes(number)
+    let pieces = segments(notes, checked.written[number])?
+    let printer = Printer { line: Line { part: number, name: part.name.clone() }, rests: checked.written[number].rests.clone() }
+    let next: u64 = 0
+    for bar in 0..part.bars.len() {
+        let start = checked.staff.bar_start(bar)
+        let end = checked.staff.bar_start(bar + 1)
+        let first = printer.line.events.len()
+        let at = start
+        while next < pieces.len() && pieces[next].start < end {
+            let piece = pieces[next]
+            if piece.start < at || piece.end > end { fail .Refused("overlap across written event boundaries") }
+            if at < piece.start { printer.gap(bar + 1, start, at, piece.start) }
+            let attack = notes[piece.note]
+            let event = Event { start: piece.start, end: piece.end, tie_in: piece.start > attack.start, tie_out: piece.end < attack.end }
+            while next < pieces.len() && pieces[next].start == piece.start {
+                event.heads.push(checked.head(part, bar, notes, pieces[next]))
+                next += 1
+            }
+            printer.line.events.push(event)
+            at = piece.end
+        }
+        if at < end { printer.gap(bar + 1, start, at, end) }
+        printer.line.bars.push(Bar { start, end, first, limit: printer.line.events.len() })
+    }
+    printer.line
+}
+
+fn Checked.head(checked: Checked, part: Part, bar: u64, notes: [score.Note], piece: Segment) -> Head {
+    let note = notes[piece.note]
+    Head {
+        key: note.key, written: checked.staff.scale.spell(note.key), place: piece.place, note: piece.note, velocity: note.velocity,
+        from_pattern: part.bars[bar].text.byte(piece.place.column - 1) == '@',
+    }
+}

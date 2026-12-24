@@ -1,0 +1,287 @@
+namespace staff
+
+const VOICES: u64 = 4
+const MOST_CHANGES: u64 = 512
+const MOST_LINKS: u64 = 500_000
+const WIDEST_PART: i64 = 24
+const LEAP_WEIGHT: i64 = 4
+
+@derive(Copy)
+struct Goal {
+    mark: u64
+    high: u64
+    low: u64
+    style: Cadence
+}
+
+struct Limits {
+    least: [[i64; 4]; 4] = [[1; 4]; 4]
+    most: [[i64; 4]; 4] = [[95; 4]; 4]
+    leaps: [u64; 4] = [95; 4]
+    leading: [bool; 4] = [false; 4]
+    parallel: [[bool; 4]; 4] = [[false; 4]; 4]
+    goals: Vec<Goal> = []
+}
+
+struct Search {
+    scale: pitch.Scale
+    parts: Vec<u64>
+    ranges: Vec<(pitch.Key, pitch.Key)>
+    chart: Vec<Mark>
+    pins: Vec<[Option<pitch.Key>; 4]>
+    limits: Limits
+}
+
+@derive(Copy)
+struct Voicing {
+    keys: Option<[pitch.Key; 4]>
+    cost: u64 = 0
+    before: u64 = 0
+}
+
+pub struct Voiced {
+    pub text: str
+    pub changes: u64
+    pub cost: u64
+    pub links: u64
+}
+
+const SILENT: Voicing = Voicing { keys: .None }
+
+fn Search.read_pin(search: Search, part: Part, word: str, mark: Mark, bass: bool) -> Option<pitch.Key> fails { soundloom.Error } {
+    if word == "*" || (word == "-" && mark.chord.is_none()) { return .None }
+    let name = mark.name()
+    let key = pitch.Key.parse(word) ?? fail .Refused("write * or one pitch without a duration for $name")
+    if key < part.low || key > part.high { fail .Refused("$word outside ${part.low.name()}..${part.high.name()}") }
+    if !mark.tones().contains(key.class()) { fail .Refused("$word is not in $name") }
+    if bass && mark.chord is .Some(chord) && chord.lowest().class() != key.class() {
+        fail .Refused("use bass ${class_name(search.scale, chord.lowest().class())} under $name")
+    }
+    .Some(key)
+}
+
+fn Search.read_pins(mut search: Search, part: Part, rank: u64, bars: u64) fails { soundloom.Error } {
+    if part.voices != 1 { fail .Refused("declare ${part.name} mono for voicing") }
+    if part.high.above(part.low) > WIDEST_PART { fail .Refused("narrow ${part.name} to two octaves or less") }
+    search.ranges.push((part.low, part.high))
+    if part.bars.len() == 1 && part.bars[0].text.trim() == "| *" { return }
+    if part.bars.len() != bars { fail .Refused("${part.name} needs $bars rows or a single | *") }
+    for bar in 0..bars {
+        let row = part.bars[bar]
+        let words = row.words_after("|")
+        let marks = [i for i in 0..search.chart.len() if search.chart[i].place.bar == bar + 1]
+        if words.len() == 1 && words[0].1 == "*" { continue }
+        if words.len() != marks.len() {
+            fail .AtLine { line: row.line, error: .Refused("${part.name}: supply one pitch or * per chord") }
+        }
+        for i in 0..marks.len() {
+            let pin = try { search.read_pin(part, words[i].1, search.chart[marks[i]], rank == 0)? } catch {
+                error => fail .AtLine { line: row.line, error: .In { name: part.name.clone(), error } },
+            }
+            search.pins[marks[i]][rank] = pin
+        }
+    }
+}
+
+fn Staff.search(staff: Staff) -> Search fails { soundloom.Error } {
+    let harmony = staff.harmony ?? fail .Refused("write harmony MODE PART [PART ...] before the chord chart")
+    if harmony.parts.len() != VOICES || harmony.reading != .Hold {
+        fail .Refused("use harmony hold with four monophonic parts from low to high")
+    }
+    if staff.chords.is_empty() { fail .Refused("add a chords row per bar") }
+    let bars = staff.chords.len()
+    let chart = progression(staff.chords, staff.meter, bars)?
+    if chart.len() > MOST_CHANGES { fail .Refused("voice at most $MOST_CHANGES changes at a time") }
+    if chart.any({ mark => mark.end - mark.start > score.LONGEST_EVENT }) { fail .Refused("split chords longer than ${score.LONGEST_EVENT} ticks") }
+    let free: [Option<pitch.Key>; 4] = [.None; 4]
+    let search = Search {
+        scale: staff.scale, parts: harmony.parts.clone(), ranges: [], pins: Vec.filled(chart.len(), free), chart, limits: Limits {},
+    }
+    for rank in 0..VOICES { search.read_pins(staff.parts[harmony.parts[rank]], rank, bars)? }
+    search.limits.most[1][0] = 19
+    search.limits.most[2][1] = 12
+    search.limits.most[3][2] = 12
+    for written in staff.rules {
+        try { search.restrict(written.rule, bars)? } catch { error => fail .AtLine { line: written.line, error } }
+    }
+    search
+}
+
+fn Search.rank(search: Search, part: u64) -> Option<u64> { search.parts.find_index { known => known == part } }
+
+fn Search.restrict(mut search: Search, rule: Rule, bars: u64) fails { soundloom.Error } {
+    match rule {
+        .Leading { part } => if search.rank(part) is .Some(rank) { search.limits.leading[rank] = true },
+        .Leap { part, most } => if search.rank(part) is .Some(rank) {
+            search.limits.leaps[rank] = std.num.min(search.limits.leaps[rank], most)
+        },
+        .Parallels { duet } => if search.rank(duet.upper) is .Some(a) && search.rank(duet.lower) is .Some(b) {
+            search.limits.parallel[a][b] = true
+            search.limits.parallel[b][a] = true
+        },
+        .Spacing { duet, least, most } => if search.rank(duet.upper) is .Some(a) && search.rank(duet.lower) is .Some(b) {
+            if a <= b { fail .Refused("put the higher part first in a spacing rule") }
+            search.limits.least[a][b] = std.num.max(search.limits.least[a][b], least)
+            search.limits.most[a][b] = std.num.min(search.limits.most[a][b], most)
+            if search.limits.least[a][b] > search.limits.most[a][b] {
+                fail .Refused("spacing contradicts an earlier rule or voicing limits")
+            }
+        },
+        .Cadence { duet, style, bar } => if search.rank(duet.upper) is .Some(high) && search.rank(duet.lower) is .Some(low) {
+            let last = bar ?? bars
+            let count = search.chart.view_of().partition_point { mark => mark.place.bar <= last }
+            search.limits.goals.push(Goal { mark: count - 1, high, low, style })
+        },
+        _ => {},
+    }
+}
+
+fn Search.place(search: Search, number: u64, rank: u64, tones: pitch.Classes, voicing: Voicing, keys: [pitch.Key; 4], mut out: Vec<Voicing>) {
+    let mark = search.chart[number]
+    if rank == VOICES {
+        if tones == mark.tones() { out.push(Voicing { keys: .Some(keys), ..voicing }) }
+        return
+    }
+    let (low, high) = search.ranges[rank]
+    let pin = search.pins[number][rank]
+    let bass = if mark.chord is .Some(chord) { chord.lowest().class() } else { 0 }
+    for midi in low.midi()..=high.midi() {
+        let key = pitch.Key.from_midi(midi.to_i64()) ?? continue
+        if pin is .Some(fixed) && key != fixed { continue }
+        if (rank == 0 && key.class() != bass) || !mark.tones().contains(key.class()) { continue }
+        if !search.limits.allows(keys, rank, key) { continue }
+        let heard = tones
+        heard.insert(key.class())
+        let placed = keys
+        placed[rank] = key
+        let off_centre = (key.above(low) - high.above(key)).unsigned_abs()
+        search.place(number, rank + 1, heard, Voicing { cost: voicing.cost + off_centre, ..voicing }, placed, mut out)
+    }
+}
+
+fn Limits.allows(limits: Limits, keys: [pitch.Key; 4], rank: u64, key: pitch.Key) -> bool {
+    for lower in 0..rank {
+        let gap = key.above(keys[lower])
+        if gap <= 0 || gap < limits.least[rank][lower] || gap > limits.most[rank][lower] { return false }
+    }
+    true
+}
+
+fn Search.choices(search: Search, number: u64) -> Vec<Voicing> {
+    if search.chart[number].chord.is_none() { return [SILENT] }
+    let out: Vec<Voicing> = []
+    search.place(number, 0, pitch.SILENCE, SILENT, [pitch.LOWEST; 4], mut out)
+    out
+}
+
+fn pair_of(keys: [pitch.Key; 4], high: u64, low: u64, at: u64) -> Pair {
+    Pair { upper: at, lower: at, start: at, end: at + 1, high: keys[high], low: keys[low] }
+}
+
+fn Search.step_cost(search: Search, from: Voicing, to: Voicing, number: u64) -> Option<u64> {
+    for goal in search.limits.goals {
+        if goal.mark != number { continue }
+        let before = pair_of(from.keys?, goal.high, goal.low, 0)
+        let after = pair_of(to.keys?, goal.high, goal.low, 1)
+        if cadence_fault(search.scale, goal.style, before, after).is_some() { return .None }
+    }
+    let .Some(old) = from.keys else { return .Some(0) }
+    let tonic = search.scale.tonic.class()
+    let cost: i64 = 0
+    for rank in 0..VOICES {
+        let unresolved = search.limits.leading[rank] && (old[rank].class() + 1) % 12 == tonic
+        let .Some(new) = to.keys else {
+            if unresolved { return .None }
+            continue
+        }
+        let jump = new[rank].above(old[rank])
+        if (unresolved && jump != 1) || jump.unsigned_abs() > search.limits.leaps[rank] { return .None }
+        cost += LEAP_WEIGHT * jump * jump
+        for lower in 0..rank {
+            if !search.limits.parallel[rank][lower] { continue }
+            if pair_of(new, rank, lower, 1).is_parallel_perfect(pair_of(old, rank, lower, 0)) { return .None }
+        }
+    }
+    .Some(cost.to_u64())
+}
+
+fn Search.connect(search: Search, before: Vec<Voicing>, choices: Vec<Voicing>, number: u64) -> Vec<Voicing> {
+    let last = number + 1 == search.chart.len()
+    let out: Vec<Voicing> = []
+    for choice in choices {
+        if last && search.step_cost(choice, SILENT, number + 1).is_none() { continue }
+        let best: Option<Voicing> = .None
+        for i in 0..before.len() {
+            let base = before[i].cost + choice.cost
+            if best is .Some(known) && base >= known.cost { continue }
+            let step = search.step_cost(before[i], choice, number) ?? continue
+            if best is .Some(known) && base + step >= known.cost { continue }
+            best = .Some(Voicing { cost: base + step, before: i, ..choice })
+        }
+        if best is .Some(found) { out.push(found) }
+    }
+    out
+}
+
+fn Search.solve(search: Search) -> (Vec<Voicing>, u64) fails { soundloom.Error } {
+    let layers: Vec<Vec<Voicing>> = []
+    let before: Vec<Voicing> = [SILENT]
+    let links: u64 = 0
+    for number in 0..search.chart.len() {
+        let mark = search.chart[number]
+        let site = "line ${mark.place.line} bar ${mark.place.bar} ${mark.name()}"
+        let choices = search.choices(number)
+        if choices.is_empty() { fail .Refused("$site: no placement, check chord size, ranges, bass, spacing and pins") }
+        links += before.len() * choices.len()
+        if links > MOST_LINKS { fail .Refused("$site: search exceeds $MOST_LINKS links, narrow the ranges or pin more pitches") }
+        let reached = search.connect(before, choices, number)
+        if reached.is_empty() { fail .Refused("$site: no legal transition, check voice motion, pinned pitches and cadence targets") }
+        layers.push(reached.clone())
+        before = reached
+    }
+    let at: u64 = 0
+    for i in 1..before.len() { if before[i].cost < before[at].cost { at = i } }
+    let path: Vec<Voicing> = []
+    while layers.try_pop() is .Some(layer) {
+        path.push(layer[at])
+        at = layer[at].before
+    }
+    path.reverse()
+    (path, links)
+}
+
+fn Search.bar_text(search: Search, path: Vec<Voicing>, rank: u64, bar: u64) -> str {
+    let out = "|"
+    for i in 0..path.len() {
+        let mark = search.chart[i]
+        if mark.place.bar != bar { continue }
+        let ticks = mark.end - mark.start
+        let .Some(keys) = path[i].keys else {
+            out.push(" -:$ticks")
+            continue
+        }
+        let key = keys[rank]
+        out.push(" ${if search.scale.contains(key) { "" } else { "?" }}${search.scale.spell(key).name()}:$ticks")
+    }
+    out
+}
+
+pub fn voice(source: str) -> Voiced fails { soundloom.Error } {
+    let staff = Staff.read(source)?
+    let search = staff.search()?
+    let (path, links) = search.solve()?
+    let bars = staff.chords.len()
+    let rows = source.split("\n")
+    for rank in 0..VOICES {
+        let part = staff.parts[search.parts[rank]]
+        let texts = [search.bar_text(path, rank, bar) for bar in 1..=bars]
+        if part.bars.len() == 1 { rows[part.bars[0].line - 1] = std.text.join(texts, "\n") } else {
+            for bar in 0..bars { rows[part.bars[bar].line - 1] = texts[bar].clone() }
+        }
+    }
+    let text = std.text.join(rows, "\n")
+    try { let _ = check(text)? } catch {
+        error => fail .In { name: "realized staff failed its final check", error },
+    }
+    Voiced { text, changes: search.chart.len(), cost: path[path.len() - 1].cost, links }
+}

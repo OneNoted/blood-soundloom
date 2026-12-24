@@ -1,0 +1,213 @@
+namespace staff
+
+@derive(Copy)
+struct Spot {
+    start: u64
+    end: u64
+}
+
+fn line_start(source: str, line: u64) -> u64 {
+    source.split("\n").slice(0, line - 1).fold(0) { sum, row => sum + row.len() + 1 }
+}
+
+fn find_word(source: str, line: u64, column: u64) -> Spot fails { soundloom.Error } {
+    let rows = source.split("\n")
+    if line == 0 || line > rows.len() || column < 3 { fail .Refused("select a written note or pattern first") }
+    let row = rows[line - 1]
+    let start = column - 1
+    if !row.trim().starts_with("| ") || start >= row.len() || row.byte(start - 1) != ' ' || row.byte(start) <= 32 || row.byte(start) == '|' {
+        fail .Refused("select the start of an event on a bar line")
+    }
+    let end = start
+    while end < row.len() && row.byte(end) > 32 { end += 1 }
+    let offset = line_start(source, line)
+    Spot { start: offset + start, end: offset + end }
+}
+
+fn replaced(source: str, spot: Spot, text: str) -> str fails { soundloom.Error } {
+    let out = "${source[..spot.start]}$text${source[spot.end..]}"
+    if out.len() > LARGEST_SOURCE { fail .Refused("result exceeds 1 MiB") }
+    out
+}
+
+fn read_tone(text: str) -> score.Tone fails { soundloom.Error } {
+    score.Tone.parse(text) ?? fail .Refused("choose a pitch such as C4 or ?F#4")
+}
+
+struct Chord {
+    tones: Vec<score.Tone>
+    ticks: Option<u64>
+    velocity: Option<u64>
+}
+
+fn Chord.of(token: score.Token) -> Chord fails { soundloom.Error } {
+    match token {
+        .Tones { tones, ticks, velocity } => Chord { tones: tones.clone(), ticks, velocity },
+        .Rest { ticks } => Chord { tones: [], ticks, velocity: .None },
+        _ => fail .Refused("expand this pattern call before editing one of its notes"),
+    }
+}
+
+fn Chord.text(chord: Chord) -> str {
+    let ticks = chord.ticks
+    if chord.tones.is_empty() { return score.Token.Rest { ticks }.text() }
+    score.Token.Tones { tones: chord.tones.clone(), ticks, velocity: chord.velocity }.text()
+}
+
+fn check_ticks(ticks: u64, most: u64) fails { soundloom.Error } {
+    if ticks < 1 || ticks > most { fail .OutOfRange { text: "$ticks", low: 1, high: most } }
+}
+
+fn revised(token: score.Token, key: Option<pitch.Key>, scale: pitch.Scale, change: Change) -> str fails { soundloom.Error } {
+    let chord = Chord.of(token)?
+    let index: u64 = 0
+    if key is .Some(selected) {
+        index = chord.tones.find_index({ tone => tone.key == selected }) ?? fail .Refused("the selected pitch changed, choose its note again")
+    } else if !chord.tones.is_empty() { fail .Refused("the selected pitch changed, choose its note again") }
+    match change {
+        .Duration { ticks } => {
+            check_ticks(ticks, score.LONGEST_EVENT)?
+            chord.ticks = .Some(ticks)
+        },
+        .Velocity { percent } => {
+            if chord.tones.is_empty() { fail .Refused("a rest has no velocity") }
+            check_ticks(percent, 100)?
+            chord.velocity = if percent == 100 { .None } else { .Some(percent) }
+        },
+        .Split { ticks } => {
+            let whole = chord.ticks ?? score.BEAT
+            if whole < 2 { fail .Refused("split a note lasting two ticks or more") }
+            check_ticks(ticks, whole - 1)?
+            let second = Chord { ticks: .Some(whole - ticks), ..chord.clone() }
+            chord.ticks = .Some(ticks)
+            return "${chord.text()} ${second.text()}"
+        },
+        .Pitch { to } => {
+            let tone = read_tone(to)?
+            if chord.tones.is_empty() { chord.tones.push(tone) } else { chord.tones[index] = tone }
+        },
+        .Add { pitch } => chord.tones.push(read_tone(pitch)?),
+        .Shift { semitones } => {
+            let selected = key ?? fail .Refused("give the rest a pitch first")
+            let moved = selected.moved(semitones) ?? fail .Refused("transposition exceeds C0 to B7")
+            chord.tones[index] = score.Tone { written: scale.spell(moved), key: moved }
+        },
+        .Borrow => {
+            if key.is_none() { fail .Refused("unsupported pitch edit") }
+            chord.tones[index].borrowed = !chord.tones[index].borrowed
+        },
+        .Remove => if !chord.tones.is_empty() { let _ = chord.tones.try_remove(index) },
+        .Rest => chord.tones.clear(),
+        _ => fail .Refused("unsupported pitch edit"),
+    }
+    let text = chord.text()
+    let _ = parse_event(text)?
+    text
+}
+
+fn unfolded(token: score.Token, staff: Staff) -> str fails { soundloom.Error } {
+    if !(token is .Call { .. }) { fail .Refused("choose a pattern call to expand") }
+    let phrase = score.Phrase {}
+    staff.score.library.play(mut phrase, token, 0)?
+    let out = ""
+    let written: u64 = 0
+    let first: u64 = 0
+    while first < phrase.notes.len() {
+        let note = phrase.notes[first]
+        let last = first
+        let names: Vec<str> = []
+        while last < phrase.notes.len() && phrase.notes[last].start == note.start {
+            let tone = phrase.notes[last]
+            if tone.velocity != note.velocity || tone.end != note.end { fail .Refused("cannot spell independent chord dynamics") }
+            names.push(staff.scale.spell(tone.key).name())
+            last += 1
+        }
+        let ticks = std.num.min(note.end - note.start, score.LONGEST_EVENT)
+        out.push("${score.rests(note.start - written)} ${std.text.join(names, "+")}:$ticks")
+        if note.velocity != 100 { out.push("!${note.velocity}") }
+        out.push(score.holds(note.end - note.start - ticks))
+        written = note.end
+        first = last
+    }
+    out.push(score.rests(phrase.ticks - written))
+    out.trim()
+}
+
+fn Staff.length(staff: Staff, word: str) -> u64 fails { soundloom.Error } {
+    let token = parse_event(word)?
+    if token is .Hold { ticks } { return ticks ?? score.BEAT }
+    let phrase = score.Phrase {}
+    staff.score.library.play(mut phrase, token, 0)?
+    phrase.ticks
+}
+
+fn filled(source: str, staff: Staff, line: u64) -> str fails { soundloom.Error } {
+    for part in staff.parts {
+        for bar in 0..part.bars.len() {
+            if part.bars[bar].line != line { continue }
+            let ticks: u64 = 0
+            let end: u64 = 0
+            for (column, word) in part.bars[bar].words_after("|") {
+                ticks += staff.length(word)?
+                end = column - 1 + word.len()
+            }
+            let target = staff.meter.bar_ticks(bar, part.bars.len())?
+            if ticks >= target { fail .Refused("bar already reaches or exceeds the target length") }
+            end += line_start(source, line)
+            return replaced(source, Spot { start: end, end }, score.rests(target - ticks))?
+        }
+    }
+    fail .Refused("choose a short bar")
+}
+
+fn reattacked(event: Event, scale: pitch.Scale) -> str {
+    let tones = [score.Tone { written: head.written, key: head.key, borrowed: !scale.contains(head.key) } for head in event.heads]
+    let velocity = event.heads[0].velocity
+    score.Token.Tones {
+        tones, ticks: .Some(event.ticks()), velocity: if velocity == 100 { .None } else { .Some(velocity) },
+    }.text()
+}
+
+fn Checked.retied(checked: Checked, place: soundloom.Position, key: pitch.Key, token: score.Token, change: Change) -> str fails { soundloom.Error } {
+    if token is .Call { .. } { fail .Refused("expand this pattern call first") }
+    let part = checked.staff.parts.find_index { part => part.bars.any { row => row.line == place.line } }
+    let line = checked.line(part ?? fail .Refused("select a written note or chord"))?
+    let at = line.events.find_index { event =>
+        event.heads.len() > 0 && event.heads[0].place.line == place.line && event.heads[0].place.column == place.column
+    } ?? fail .Refused("select a written note or chord")
+    let event = line.events[at]
+    if !event.heads.any({ head => head.key == key }) { fail .Refused("selected pitch changed") }
+    let ticks = event.ticks()
+    match change {
+        .Tie => {
+            if event.tie_in || at == 0 || !event.repeats(line.events[at - 1]) { fail .Refused("tie two consecutive notes with the same pitches") }
+            "~:$ticks"
+        },
+        .Detach if event.tie_in => reattacked(event, checked.staff.scale),
+        .Divide { ticks: left } if ticks > 1 => {
+            check_ticks(left, ticks - 1)?
+            let head = if event.tie_in { "~:$left" } else { revised(token, .Some(key), checked.staff.scale, .Duration { ticks: left })? }
+            "$head ~:${ticks - left}"
+        },
+        .Duration { ticks: length } if event.tie_in => {
+            check_ticks(length, score.LONGEST_EVENT)?
+            "~:$length"
+        },
+        _ => fail .Refused("detach a continuation before changing its pitches or velocity"),
+    }
+}
+
+pub fn revise(source: str, place: soundloom.Position, key: Option<pitch.Key>, change: Change) -> str fails { soundloom.Error } {
+    let staff = Staff.read(source)?
+    if change == .Fill { return filled(source, staff, place.line)? }
+    let spot = find_word(source, place.line, place.column)?
+    let token = parse_event(source[spot.start..spot.end])?
+    let text = if change == .Unfold { unfolded(token, staff)? } else {
+        let tied = token is .Hold { .. } || change is .Tie | .Detach | .Divide { .. }
+        if tied {
+            let selected = key ?? fail .Refused("selected pitch changed")
+            review(source)?.score.retied(place, selected, token, change)?
+        } else { revised(token, key, staff.scale, change)? }
+    }
+    replaced(source, spot, text)?
+}

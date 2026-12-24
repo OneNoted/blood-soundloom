@@ -1,0 +1,260 @@
+namespace staff
+
+@derive(Copy)
+pub struct Room {
+    pub played: Option<(pitch.Key, pitch.Key)>
+    pub down: i64
+    pub up: i64
+}
+
+@derive(Copy)
+struct Bond {
+    upper: u64
+    lower: u64
+    line: u64
+}
+
+pub struct Registers {
+    pub rooms: Vec<Room> = []
+    priv bonds: Vec<Bond> = []
+}
+
+@derive(Copy, Eq, std.Enum)
+pub enum Policy { Together, Fit, Up, Down }
+
+pub struct Move {
+    pub scale: pitch.Scale
+    pub steps: i64
+    pub shifts: Vec<i64>
+}
+
+fn Room.fits(room: Room, shift: i64) -> bool { shift >= room.down && shift <= room.up }
+
+pub fn Checked.room(checked: Checked, part: u64) -> Room {
+    let notes = checked.notes(part)
+    if notes.is_empty() { return Room { played: .None, down: -95, up: 95 } }
+    let low = notes[0].key
+    let high = low
+    for note in notes {
+        low = std.num.min(low, note.key)
+        high = std.num.max(high, note.key)
+    }
+    let range = checked.staff.parts[part]
+    Room { played: .Some((low, high)), down: range.low.above(low), up: range.high.above(high) }
+}
+
+fn Checked.bind(checked: Checked, mut registers: Registers, duet: Duet, least: i64, most: i64, line: u64) fails { soundloom.Error } {
+    let distances = [pair.distance() for pair in checked.pairs(duet)?]
+    if distances.any({ distance => distance - 12 < least }) { registers.bonds.push(Bond { upper: duet.upper, lower: duet.lower, line }) }
+    if distances.any({ distance => distance + 12 > most }) { registers.bonds.push(Bond { upper: duet.lower, lower: duet.upper, line }) }
+}
+
+pub fn Checked.registers(checked: Checked) -> Registers fails { soundloom.Error } {
+    let registers = Registers { rooms: [checked.room(part) for part in 0..checked.staff.parts.len()] }
+    for written in checked.staff.rules {
+        match written.rule {
+            .Spacing { duet, least, most } => checked.bind(mut registers, duet, least, most, written.line)?,
+            .Parallels { duet } | .Consonance { duet, .. } | .Dissonance { duet, .. } | .Cadence { duet, .. } => {
+                checked.keep_order(mut registers, duet, written.line)?
+            },
+            _ => {},
+        }
+    }
+    let .Some(harmony) = checked.staff.harmony else { return registers }
+    for i in 1..harmony.parts.len() {
+        registers.bonds.push(Bond { upper: harmony.parts[0], lower: harmony.parts[i], line: harmony.line })
+        registers.bonds.push(Bond { upper: harmony.parts[i], lower: harmony.parts[0], line: harmony.line })
+    }
+    registers
+}
+
+fn Checked.keep_order(checked: Checked, mut registers: Registers, duet: Duet, line: u64) fails { soundloom.Error } {
+    let distances = [pair.distance() for pair in checked.pairs(duet)?]
+    if distances.any({ distance => distance >= 0 && distance < 12 }) {
+        registers.bonds.push(Bond { upper: duet.upper, lower: duet.lower, line })
+    }
+    if distances.any({ distance => distance <= 0 && distance > -12 }) {
+        registers.bonds.push(Bond { upper: duet.lower, lower: duet.upper, line })
+    }
+}
+
+fn Checked.blocked(checked: Checked, registers: Registers, part: u64) -> str {
+    let room = registers.rooms[part]
+    let name = checked.staff.parts[part].name
+    let played = if room.played is .Some((low, high)) { "${low.name()}..${high.name()}" } else { ".." }
+    "$name plays $played, keep its shift within ${room.down}..${room.up} semitones"
+}
+
+fn nearest_steps(from: pitch.Scale, to: pitch.Scale) -> (i64, i64) {
+    let up = from.above_tonic(to.tonic.class()).to_i64()
+    if up == 0 { (0, 0) } else if up > 6 { (up - 12, up) } else { (up, up - 12) }
+}
+
+pub fn Checked.plan(checked: Checked, registers: Registers, scale: pitch.Scale, policy: Policy) -> Move fails { soundloom.Error } {
+    let (near, far) = nearest_steps(checked.staff.scale, scale)
+    let shift = match policy {
+        .Fit => return checked.fit(registers, scale, near, far)?,
+        .Together => if registers.rooms.all({ room => room.fits(near) }) { near } else { far },
+        .Up => std.num.max(near, far),
+        .Down => std.num.min(near, far),
+    }
+    for part in 0..registers.rooms.len() {
+        if !registers.rooms[part].fits(shift) { fail .Refused("${checked.blocked(registers, part)} for ${scale.name()}") }
+    }
+    Move { scale, steps: near, shifts: Vec.filled(registers.rooms.len(), shift) }
+}
+
+fn Checked.fit(checked: Checked, registers: Registers, scale: pitch.Scale, near: i64, far: i64) -> Move fails { soundloom.Error } {
+    let shifts = Vec.filled(registers.rooms.len(), near)
+    let forced: Vec<u64> = []
+    for part in 0..shifts.len() {
+        if registers.rooms[part].fits(near) { continue }
+        if !registers.rooms[part].fits(far) { fail .Refused(checked.blocked(registers, part)) }
+        shifts[part] = far
+        forced.push(part)
+    }
+    let next: u64 = 0
+    while next < forced.len() {
+        let changed = forced[next]
+        next += 1
+        for bond in registers.bonds {
+            let (from, to) = if near > far { (bond.upper, bond.lower) } else { (bond.lower, bond.upper) }
+            if from != changed || shifts[to] == far { continue }
+            if !registers.rooms[to].fits(far) {
+                let names = "${checked.staff.parts[from].name} and ${checked.staff.parts[to].name}"
+                fail .AtLine { line: bond.line, error: .Refused("this links $names. ${checked.blocked(registers, to)}") }
+            }
+            shifts[to] = far
+            forced.push(to)
+        }
+    }
+    Move { scale, steps: near, shifts }
+}
+
+fn span(scale: pitch.Scale, room: Room, shift: i64) -> str {
+    let .Some((low, high)) = room.played else { return "," }
+    let from = low.moved(shift) ?? low
+    let to = high.moved(shift) ?? high
+    "${scale.spell_borrowed(from).name()},${scale.spell_borrowed(to).name()}"
+}
+
+pub fn Checked.keys(checked: Checked, policy: Policy) -> str fails { soundloom.Error } {
+    let registers = checked.registers()?
+    let base = checked.staff.scale
+    let out = "source,mode,target,policy,part,lower,upper,played_low,played_high,shift,new_low,new_high,reason\n"
+    for i in 0..12 {
+        let target = if i == 0 { base } else { base.at_tonic((i + base.tonic.class()) % 12)? }
+        let plan = try checked.plan(registers, target, policy)
+        for part in 0..registers.rooms.len() {
+            let room = registers.rooms[part]
+            let range = checked.staff.parts[part]
+            out.push("${base.tonic.name()},${base.mode.name()},${target.tonic.name()},${policy.name()},${range.name},")
+            out.push("${range.low.name()},${range.high.name()},${span(base, room, 0)}")
+            match plan {
+                .Ok(found) => out.push(",${found.shifts[part]},${span(target, room, found.shifts[part])},\n"),
+                .Err(error) => out.push(",,,,\"${error.message()}\"\n"),
+            }
+        }
+    }
+    out
+}
+
+fn rewritten(row: str, change: (u64, str) -> str fails E) -> str fails E {
+    let out = ""
+    let index: u64 = 0
+    let at: u64 = 0
+    while at < row.len() {
+        let start = at
+        while at < row.len() && row.byte(at) <= 32 { at += 1 }
+        out.push(row[start..at])
+        let first = at
+        while at < row.len() && row.byte(at) > 32 { at += 1 }
+        if first == at { break }
+        let word = row[first..at].clone()
+        out.push(if index == 0 { word } else { change(index, word)? })
+        index += 1
+    }
+    out
+}
+
+fn moved_event(word: str, scale: pitch.Scale, shift: i64) -> str fails { soundloom.Error } {
+    let token = score.Token.parse(word)?
+    match token {
+        .Call { pattern, shift: known } => score.Token.Call { pattern: pattern.clone(), shift: known + shift }.text(),
+        .Tones { tones, ticks, velocity } => {
+            let moved: Vec<score.Tone> = []
+            for tone in tones {
+                let key = tone.key.moved(shift) ?? fail .Refused("${tone.written.name()} leaves C0..B7")
+                moved.push(score.Tone { written: scale.spell_borrowed(key), key, borrowed: tone.borrowed })
+            }
+            score.Token.Tones { tones: moved, ticks, velocity }.text()
+        },
+        _ => word.clone(),
+    }
+}
+
+fn moved_spelling(scale: pitch.Scale, spelling: pitch.Spelling, steps: i64) -> pitch.Spelling {
+    let class = (spelling.class().to_i64() + 120 + steps).to_u64() % 12
+    pitch.Spelling.parse(class_name(scale, class)) ?? spelling
+}
+
+fn moved_chord(word: str, to: Move) -> str fails { soundloom.Error } {
+    if word.starts_with("-") { return word.clone() }
+    let name = word.split(":")[0].clone()
+    let chord = pitch.Chord.parse(name)?
+    let bass: Option<pitch.Spelling> = .None
+    if chord.bass is .Some(low) { bass = .Some(moved_spelling(to.scale, low, to.steps)) }
+    let moved = pitch.Chord { root: moved_spelling(to.scale, chord.root, to.steps), quality: chord.quality, bass }
+    "${moved.name()}${word[name.len()..]}"
+}
+
+fn Checked.rewrite(checked: Checked, source: str, to: Move) -> str fails { soundloom.Error } {
+    let rows: Vec<str> = []
+    let part: u64 = 0
+    let rekeyed = to.scale != checked.staff.scale
+    for row in source.split("\n") {
+        let line = row.trim()
+        if line.starts_with("part ") { part += 1 }
+        if line.starts_with("| ") && (rekeyed || to.shifts[part - 1] != 0) {
+            let shift = to.shifts[part - 1]
+            rows.push(rewritten(row) { _, word => moved_event(word, to.scale, shift)? }?)
+        } else if rekeyed && line.starts_with("key ") {
+            rows.push(rewritten(row) { index, word => if index == 1 { to.scale.tonic.name() } else { word.clone() } })
+        } else if rekeyed && line.starts_with("chords ") {
+            rows.push(rewritten(row) { _, word => moved_chord(word, to)? }?)
+        } else { rows.push(row.clone()) }
+    }
+    let text = std.text.join(rows, "\n")
+    checked.verify(check(text)?, to)?
+    text
+}
+
+fn Checked.verify(before: Checked, after: Checked, to: Move) fails { soundloom.Error } {
+    if before.staff.parts.len() != after.staff.parts.len() || before.song.ticks != after.song.ticks {
+        fail .Refused("transposition changed the score structure")
+    }
+    for part in 0..before.staff.parts.len() {
+        let expected: Vec<score.Note> = []
+        for note in before.notes(part) {
+            expected.push(score.Note { key: note.key.moved(to.shifts[part]) ?? fail .Refused("transposition exceeds C0 to B7"), ..note })
+        }
+        if expected != after.song.tracks[part].phrase.notes { fail .Refused("transposed event mismatch in part ${part + 1}") }
+    }
+}
+
+pub fn rekey(source: str, tonic: str, policy: Policy) -> str fails { soundloom.Error } {
+    let checked = check(source)?
+    let scale = pitch.Scale.parse(tonic, checked.staff.scale.mode.name())?
+    checked.rewrite(source, checked.plan(checked.registers()?, scale, policy)?)?
+}
+
+pub fn change_register(source: str, name: str, octaves: i64) -> str fails { soundloom.Error } {
+    if octaves < -7 || octaves > 7 || octaves == 0 { fail .Refused("choose one to seven octaves up or down") }
+    let checked = check(source)?
+    let part = checked.staff.part_number(name)?
+    let shifts = Vec.filled(checked.staff.parts.len(), 0i64)
+    shifts[part] = octaves * 12
+    let registers = checked.registers()?
+    if !registers.rooms[part].fits(shifts[part]) { fail .Refused(checked.blocked(registers, part)) }
+    checked.rewrite(source, Move { scale: checked.staff.scale, steps: 0, shifts })?
+}

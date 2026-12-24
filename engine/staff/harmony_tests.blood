@@ -1,0 +1,103 @@
+namespace staff
+
+fn charted(text: str, meter: str) -> Vec<Mark> fails { soundloom.Error } { progression([Row { line: 3, text: text.clone() }], Meter.parse(meter)?, 1)? }
+
+fn heard(text: str, parts: Vec<u64>) -> Vec<Sonority> fails { soundloom.Error } { sonorities(score.parse(text)?, parts) }
+
+fn tones(name: str) -> pitch.Classes fails { soundloom.Error } { pitch.Chord.parse(name)?.tones() }
+
+test "chords fill their bar, also around a pickup" {
+    let rows: Vec<Row> = [Row { line: 5, text: "chords -" }, Row { line: 6, text: "  chords Gm7:24   A7/C#" }, Row { line: 7, text: "chords Dm" }]
+    let marks = progression(rows, Meter { pickup: 12, ..Meter.parse("6/8")? }, 3)?
+    assert [mark.start for mark in marks] == [0, 12, 36, 84] && marks[3].end == 144 && marks[2].name() == "A7/C#"
+    assert marks[2].place == Place { line: 6, column: 19, bar: 2, tick: 24 }
+}
+
+test "chord lengths neither spill nor leave a gap" {
+    for text in ["chords", "chords C G", "chords C:72 Dm:48", "chords F:48", "chords G:96 C", "chords C:0 F", "chords C:12:8"] {
+        let message = try { let _ = charted(text, "4/4")?; "" } catch { error => error.message() }
+        assert message.starts_with("line 3")
+    }
+    let missing = try { let _ = progression([], Meter.parse("4/4")?, 4)?; "" } catch { error => error.message() }
+    assert missing.contains("4 chords lines")
+}
+
+test "the sweep follows overlapping unisons and inversions" {
+    let sounds = heard("tempo 120\norgan 10 C3+G3:48 E3+G3:24 -\nsine 12 C3 E4:48 -", [0, 1])?
+    assert sounds.len() == 4 && sounds[0].end == 24 && sounds[0].tones == tones("C5")? && sounds[1].tones == tones("C")?
+    assert sounds[1].lowest == pitch.Key.parse("C3") && sounds[2].lowest == pitch.Key.parse("E3")
+    assert sounds[2].tones == pitch.Classes.of([4, 7], 0) && sounds[3].lowest.is_none() && sounds[3].end == 96
+}
+
+test "a melody outside the group is not heard" {
+    let sounds = heard("tempo 120\norgan 10 - C4+E4+G4 x2\nsine 12 F#4:120", [0])?
+    assert sounds.len() == 5 && sounds[0].tones.is_empty() && sounds[1].tones == tones("C")? && sounds[4].start == 96 && sounds[4].end == 120
+}
+
+test "a held reading misses a tone that an anchored one allows" {
+    let sounds = heard("tempo 120\norgan 10 C3+E3+G3:24 C3+G3:72", [0])?
+    let chart = charted("chords C", "4/4")?
+    assert mismatches(chart, sounds, .Anchor).is_empty()
+    let bad = mismatches(chart, sounds, .Hold)
+    assert bad.len() == 1 && bad[0].tick == 24 && bad[0].missing.each() == [4]
+}
+
+test "a broken chord gathers its tones and its lowest note" {
+    let sounds = heard("tempo 120\norgan 10 E3 G3 C4 G3", [0])?
+    assert mismatches(charted("chords C/E", "4/4")?, sounds, .Broken).is_empty()
+    let bad = mismatches(charted("chords C", "4/4")?, sounds, .Broken)
+    assert bad.len() == 1 && bad[0].bass == pitch.Key.parse("E3")
+}
+
+test "silence and a new chord look at notes that are still held" {
+    let sounds = heard("tempo 120\norgan 10 -:12 C3+E3+G3:84", [0])?
+    let bad = mismatches(charted("chords -:24 C:36 Cm", "4/4")?, sounds, .Anchor)
+    assert bad.len() == 2 && bad[0].tick == 12 && bad[1].tick == 60 && bad[1].extra.each() == [4] && bad[1].missing.each() == [3]
+}
+
+test "the chosen group carries the chord, the melody is free" {
+    let source = "tempo 108\nkey C major\nmeter 2/4\nharmony hold Bass Keys\nchords C/E\npart Bass mono C2 C4 pluck 30\n| E2:48\npart Keys 2 C3 G5 organ 15\n| C4+G4:48\npart Solo mono C4 A5 sine 20\n| D4 B4"
+    let checked = check(source)?
+    assert checked.chart.len() == 1 && checked.chart[0].name() == "C/E"
+}
+
+test "a wrong bass and a stray tone name the note and the chord" {
+    let message = complaint("tempo 108\nkey C major\nmeter 2/4\nharmony hold Bass Keys\nchords C:24 F\npart Bass mono C2 C4 pluck 30\n| E2 F2\npart Keys 3 C3 G5 organ 15\n| C4+G4 A3+D4")
+    for text in ["5:8 C bar 1 tick 0", "Bass at 7:3", "put C below", "Keys at 9:9", "remove D", "add C"] { assert message.contains(text) }
+}
+
+test "a chord plan skips no bar, part or declaration" {
+    let plans = [
+        "harmony hold Missing\nchords C", "harmony broken Air Air\nchords C", "chords C", "harmony anchor Air",
+        "harmony hold Air\nharmony broken Air\nchords C", "harmony other Air\nchords C", "harmony chart Air\nchords C",
+    ]
+    for plan in plans { assert !complaint("$HEAD$plan\npart Air mono C3 G6 sine 30\n| G4 C4").is_empty() }
+}
+
+test "the chart table follows tempo and keeps written symbols" {
+    let source = "tempo 120\nrate 24000\nat 24 60\nkey F major\nmeter 2/4\nharmony hold Keys\nchords -:24 Bb/D\npart Keys 3 C3 F5 organ 15\n| - D3+F3+Bb3"
+    let table = check(source)?.chart_table()?
+    assert table.contains("1,0,0,24,0,12000,-,,,7,8") && table.contains("1,24,24,48,12000,36000,Bb/D,D,D F A#,7,13")
+    assert (try check("tempo 120\nkey C major\nmeter 1/4\npart Air mono C4 C6 sine 20\n| A4")?.chart_table()).is_err()
+}
+
+test "a chart can guide a soloist without judging passing tones" {
+    let head = "tempo 108\nkey C major\nmeter 4/4\nharmony chart\nchords "
+    let checked = check("${head}Cmaj7:48 G7/B\npart Air mono C4 G5 sine 20\n| D4 E4 F4 G4")?
+    assert checked.chart.len() == 2 && checked.chart[1].name() == "G7/B" && checked.chart[1].start == 48
+    for cue in ["C:100", "Dm:24 F:24", "X9", "F/A#"] { assert !complaint("$head$cue\npart Air mono C4 G5 sine 20\n| C4:96").is_empty() }
+}
+
+test "flats read the same in reports as on the staff" {
+    let source = "tempo 108\nkey Eb major\nmeter 3/4\nrule leap Tune 7\nrule leading Tune\nharmony hold Keys\nchords Gm7\npart Tune mono C4 G5 sine 20\n| Eb4 D5 F5\npart Keys 4 C3 F5 bell 20\n| G3+Bb3+D4+Eb4:72"
+    let issues = review(source)?.report.issues
+    assert issues[0].text.contains("Eb4 to D5") && issues[1].text.contains("resolve D5 to Eb5")
+    assert issues[2].text.contains("Eb4") && issues[2].text.contains("remove Eb add F")
+}
+
+test "melody and harmony faults are reported together" {
+    let source = "tempo 120\nkey C major\nmeter 2/4\nrule leap Tune 3\nharmony hold Chord\nchords C\npart Tune mono C4 G5 sine 22\n| C4 G4\npart Chord 3 C3 C5 bell 20\n| C3+E3+A3:48"
+    let report = review(source)?.report
+    assert report.total == 2 && report.issues[0].rule == .Some(4) && report.issues[1].rule == .Some(5) && report.issues[1].place.line == 6
+    assert complaint(source).starts_with("2 staff violations")
+}

@@ -9,6 +9,7 @@ pub enum Error {
     AtLine { line: u64, error: Error }
     AtColumn { line: u64, column: u64, place: str, error: Error }
     In { name: str, error: Error }
+    Breaks(staff.Report)
 }
 
 pub fn Error.message(error: Error) -> str {
@@ -21,6 +22,7 @@ pub fn Error.message(error: Error) -> str {
         .AtLine { line, error } => "line $line: ${error.message()}",
         .AtColumn { line, column, place, error } => "$line:$column $place: ${error.message()}",
         .In { name, error } => "$name: ${error.message()}",
+        .Breaks(report) => report.message(),
     }
 }
 
@@ -35,6 +37,7 @@ pub fn Error.position(error: Error) -> Option<Position> {
         .AtLine { line, .. } => .Some(Position { line }),
         .AtColumn { line, column, .. } => .Some(Position { line, column }),
         .In { error, .. } => error.position(),
+        .Breaks(report) => report.position(),
         _ => .None,
     }
 }

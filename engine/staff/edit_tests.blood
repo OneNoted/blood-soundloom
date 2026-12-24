@@ -1,0 +1,161 @@
+namespace staff
+
+const EXERCISE: str = "tempo 96\nkey C major\nmeter 4/4\nrule parallels Reed Bow\nrule leading Reed\nrule cadence Reed Bow authentic\npart Reed mono C4 E5 organ 25\n| G4 A4 B4 A4\npart Bow mono C2 C4 triangle 26\n| C3 D3 G3 C3"
+
+fn at(line: u64, column: u64) -> soundloom.Position { soundloom.Position { line, column } }
+
+fn changed(token: str, name: str, scale: pitch.Scale, change: Change) -> str fails { soundloom.Error } {
+    revised(parse_event(token)?, pitch.Key.parse(name), scale, change)?
+}
+
+fn first_issues(text: str) -> Report {
+    try { review(text)?.report } catch { error => if error is .Breaks(report) { report.clone() } else { Report {} } }
+}
+
+test "a note is found by line and byte column" {
+    let source = "; Étude\r\ntempo 90\r\n  |  C4+?F#4:12!70   D4  \r\n"
+    let spot = find_word(source, 3, 6)?
+    assert source[spot.start..spot.end] == "C4+?F#4:12!70"
+    assert replaced(source, spot, "C4+G4:12!70")? == "; Étude\r\ntempo 90\r\n  |  C4+G4:12!70   D4  \r\n"
+    let text = "tempo 110\n| C4   D4\n| @café"
+    for column in [0u64, 1, 2, 4, 6, 10, 16] { assert (try find_word(text, 2, column)).is_err() }
+    assert (try find_word(text, 1, 7)).is_err() && (try find_word(text, 3, 8)).is_err() && (try find_word(text, 9, 3)).is_err()
+}
+
+test "a pitch changes without touching its chord" {
+    let scale = pitch.Scale.parse("D", "minor")?
+    let chord = "D4+?F#4+A4:36!75"
+    assert changed(chord, "F#4", scale, .Pitch { to: "F4" })? == "D4+F4+A4:36!75"
+    assert changed(chord, "A4", scale, .Shift { semitones: 1 })? == "D4+?F#4+Bb4:36!75"
+    assert changed(chord, "A4", scale, .Remove)? == "D4+?F#4:36!75" && changed(chord, "F#4", scale, .Borrow)? == "D4+F#4+A4:36!75"
+    assert changed("A4", "A4", scale, .Borrow)? == "?A4" && changed("A4:36!75", "A4", scale, .Remove)? == "-:36"
+    assert changed("-:36", "", scale, .Pitch { to: "Bb3" })? == "Bb3:36" && changed("F4:6", "F4", scale, .Add { pitch: "A4" })? == "F4+A4:6"
+}
+
+test "lengths and velocities stay explicit" {
+    let scale = pitch.Scale.parse("C", "major")?
+    assert changed("C4!55", "C4", scale, .Duration { ticks: 18 })? == "C4:18!55"
+    assert changed("C4:12!55", "C4", scale, .Velocity { percent: 100 })? == "C4:12"
+    assert changed("C4:13!55", "C4", scale, .Split { ticks: 6 })? == "C4:6!55 C4:7!55" && changed("C4:13!55", "C4", scale, .Rest)? == "-:13"
+    let bad: Vec<Change> = [
+        .Pitch { to: "0!" }, .Add { pitch: "0!" }, .Duration { ticks: 0 }, .Split { ticks: 24 }, .Velocity { percent: 101 }, .Shift { semitones: 90 }, .Tie,
+    ]
+    for change in bad { assert (try changed("C4+E4", "C4", scale, change)).is_err() }
+    assert (try changed("Db4+E4", "E4", scale, .Pitch { to: "C#4" })).is_err() && (try changed("C4", "D4", scale, .Rest)).is_err()
+}
+
+test "one call of a pattern can be written out" {
+    let source = "tempo 110\nkey C major\nmeter 3/4\npattern cell E4+G4:36!80 -:12 A4\npart Air 2 C4 C6 sine 20\n| @cell\n| @cell"
+    let text = revise(source, at(6, 3), pitch.Key.parse("E4"), .Unfold)?
+    assert text.contains("| E4+G4:36!80 -:12 A4:24\n| @cell") && check(source)?.song.events() == check(text)?.song.events()
+    assert revise(text, at(6, 3), pitch.Key.parse("G4"), .Shift { semitones: 2 })?.contains("E4+A4:36!80")
+    let long = "tempo 110\nkey C major\nmeter 12/1\npattern held C4:960!78 ~:192\npart Air mono C4 C6 sine 20\n| @held"
+    assert revise(long, at(6, 3), pitch.Key.parse("C4"), .Unfold)?.ends_with("| C4:960!78 ~:192")
+}
+
+test "a short bar is filled where it ends" {
+    let source = "tempo 110\nkey C major\nmeter 3/4\npart Air mono C4 C6 sine 20\n  | C4 D4   \r\n| G4:72"
+    let text = revise(source, at(5, 3), .None, .Fill)?
+    assert text.contains("  | C4 D4 -:24   \r\n") && check(text)?.song.ticks == 144 && (try revise(text, at(5, 3), .None, .Fill)).is_err()
+    let tied = "tempo 108\nkey D minor\nmeter 4/4\npart Air mono C4 C5 sine 20\n| ?C#4:96\n| ~:24"
+    let fixed = revise(tied, at(6, 1), .None, .Fill)?
+    assert fixed.ends_with("~:24 -:72") && check(fixed)?.song.notes == 1
+}
+
+test "the checker offers edits that repair the score" {
+    let source = "tempo 110\nkey C major\nmeter 2/4\npart Air mono C4 C6 sine 20\n| C#4 D4:12\n| G4+A4 G4"
+    let issues = first_issues(source).issues
+    assert issues.len() == 3 && issues[0].repairs[0].change == .Pitch { to: "C4" } && issues[0].repairs[1].change == .Borrow
+    assert issues[1].repairs[0].change == .Fill && issues[2].repairs[0].change == .Remove && issues[2].repairs[0].key == pitch.Key.parse("A4")
+    let text = source.clone()
+    for i in [2u64, 1, 0] {
+        let place = issues[i].place
+        let repair = issues[i].repairs[0]
+        text = revise(text, at(place.line, place.column), repair.key, repair.change)?
+    }
+    assert check(text)?.song.ticks == 96
+}
+
+test "a fault inside a pattern offers to write it out" {
+    let issues = first_issues("tempo 110\nkey C major\nmeter 1/4\npattern cell F#4\npart Air mono C4 C6 sine 20\n| @cell").issues
+    assert issues[0].repairs.len() == 1 && issues[0].repairs[0].change == .Unfold
+    let ruled = first_issues("tempo 110\nkey C major\nmeter 2/4\nrule leap A 3\npart A mono C4 C6 sine 20\n| C4 G4").issues
+    assert ruled[0].place.line == 6 && ruled[0].place.column == 6 && ruled[0].repairs.is_empty()
+}
+
+test "ties join equal chords and detach with their velocity" {
+    let source = "tempo 110\nkey C major\nmeter 4/4\npart Air 2 C4 C6 sine 20\n| C4+?D#4:96!58\n| ?D#4+C4:24 G4:72"
+    let tied = revise(source, at(6, 3), pitch.Key.parse("D#4"), .Tie)?
+    assert tied.ends_with("| ~:24 G4:72") && check(tied)?.song.notes == 3
+    let detached = revise(tied, at(6, 3), pitch.Key.parse("C4"), .Detach)?
+    assert detached.ends_with("| C4+?D#4:24!58 G4:72") && check(detached)?.song.notes == 5
+    assert (try revise(tied, at(6, 8), pitch.Key.parse("G4"), .Tie)).is_err()
+    let apart = "tempo 110\nkey C major\nmeter 4/4\npart Air mono C4 C6 sine 20\n| C4 - C4 G4"
+    for (column, name) in [(3u64, "C4"), (8, "C4"), (11, "G4")] { assert (try revise(apart, at(5, column), pitch.Key.parse(name), .Tie)).is_err() }
+}
+
+test "a tied division keeps one attack" {
+    let source = "tempo 110\nkey C major\nmeter 4/4\npart Air mono C4 C6 sine 20\n| C4:96!67"
+    let once = revise(source, at(5, 3), pitch.Key.parse("C4"), .Divide { ticks: 60 })?
+    assert once.ends_with("C4:60!67 ~:36")
+    let twice = revise(once, at(5, 12), pitch.Key.parse("C4"), .Divide { ticks: 12 })?
+    let checked = check(twice)?
+    let notes = checked.notes(0)
+    assert twice.ends_with("C4:60!67 ~:12 ~:24") && notes.len() == 1 && notes[0].end == 96 && notes[0].velocity == 67
+}
+
+test "a tie can make room for a passing note" {
+    let source = "tempo 108\nkey C major\nmeter 3/4\nrule leap Tune 4\npart Tune mono C4 G5 sine 20\n| C4 ~:24 G4"
+    let detached = revise(source, at(6, 6), pitch.Key.parse("C4"), .Detach)?
+    let checked = check(revise(detached, at(6, 6), pitch.Key.parse("C4"), .Pitch { to: "E4" })?)?
+    assert checked.song.notes == 3 && checked.notes(0)[1].key == key("E4")?
+    assert revise(source, at(6, 6), pitch.Key.parse("C4"), .Divide { ticks: 12 })?.contains("C4 ~:12 ~:12 G4")
+    assert (try revise("$source G4", at(6, 6), pitch.Key.parse("C4"), .Detach)).is_err()
+}
+
+test "a playable draft keeps every broken rule and its place" {
+    let draft = review(EXERCISE)?
+    let issues = draft.report.issues
+    assert draft.score.song.notes == 8 && [issue.rule for issue in issues] == [.Some(4), .Some(5), .Some(6)]
+    assert issues[0].place.line == 8 && issues[2].place.column == 12 && (try check(EXERCISE)).is_err()
+    for bar in ["C4", "C4 C#4", "C4 C8", "~ C4", "C4+G4 C4"] {
+        assert (try review("tempo 100\nkey C major\nmeter 2/4\npart A mono C4 C6 sine 20\n| $bar")).is_err()
+    }
+}
+
+test "candidates lie around the fault in both parts" {
+    let draft = review(EXERCISE)?
+    let found = [draft.score.candidates(issue) for issue in draft.report.issues]
+    assert found[0].len() == 6 && found[0][0].part == 0 && found[0][0].note == 1
+    assert found[1][0].part == 0 && found[1][0].note == 3 && found[2].len() == 4 && found[2][0].note == 3
+    let keys = review("tempo 108\nkey C major\nmeter 4/4\nharmony hold Keys\nchords C:48 F\npart Keys 3 C3 C5 bell 20\n| C3+E3+G3:48 F3+B3+C4:48")?
+    let members = keys.score.candidates(keys.report.issues[0])
+    assert [member.note for member in members] == [3, 4, 5]
+    let pattern = review("tempo 108\nkey C major\nmeter 2/4\npattern pair C4 G4\nrule leap Tune 3\npart Tune mono C4 C6 sine 20\n| @pair")?
+    assert pattern.report.total == 1 && pattern.score.candidates(pattern.report.issues[0]).is_empty()
+}
+
+test "one edit can solve the leading tone and the ending" {
+    let choices = review(EXERCISE)?.suggest(2)?
+    assert !choices.is_empty() && choices.len() <= 3 && choices[0].part == "Reed" && choices[0].after == "C5" && choices[0].remaining == 1
+    let first = review(EXERCISE)?.suggest(1)?
+    assert first.len() == 3 && first.all { choice => choice.remaining < 3 }
+    let chord = review("tempo 108\nkey C major\nmeter 4/4\nharmony hold Keys\nchords C:48 F\npart Keys 3 C3 C5 bell 20\n| C3+E3+G3:48 F3+B3+C4:48")?.suggest(1)?
+    assert chord[0].before == "B3" && chord[0].after == "A3" && chord[0].remaining == 0
+}
+
+test "a fault that moved is not solved" {
+    let before = review(EXERCISE)?.report
+    let after = Report { total: 1, issues: [Issue { place: Place { tick: 36, ..before.issues[0].place }, text: "", rule: .Some(4) }] }
+    assert !after.improves(before, 1)
+    let fixed = "tempo 100\nkey C major\nmeter 2/4\nrule leap Tune 3\nharmony hold Tune Rest\nchords C:24 G\npart Tune mono C4 G4 sine 20\n| C4 G4\npart Rest 2 C4 E5 sine 20\n| E4+G4 B4+D5"
+    let stuck = review(fixed)?
+    assert stuck.report.total == 1 && stuck.suggest(1)?.is_empty()
+}
+
+test "resolving rewrites one word and checks again" {
+    assert suggestions(EXERCISE, 2)?.contains("2,1,Reed,1,72,8,12,69,A4,C5,1")
+    let next = resolve(EXERCISE, 2, 1)?
+    assert next.contains("| G4 A4 B4 C5\n") && review(next)?.report.total == 1 && check(resolve(next, 1, 1)?)?.song.notes == 8
+    for number in [0u64, 4] { assert (try suggestions(EXERCISE, number)).is_err() && (try resolve(EXERCISE, 1, number)).is_err() }
+}

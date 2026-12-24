@@ -3,6 +3,8 @@ namespace pitch
 @derive(Copy, Eq)
 pub struct Classes { priv bits: u16 = 0 }
 
+pub const SILENCE: Classes = Classes {}
+
 pub fn Classes.of(steps: [u64], root: u64) -> Classes {
     let set = Classes {}
     for step in steps { set.insert(step + root) }
@@ -23,7 +25,6 @@ pub fn Classes.each(set: Classes) -> Vec<u64> { [class for class in 0..12 if set
 
 @derive(Copy, Eq, std.Enum)
 pub enum Quality {
-    @std.Name(text: "")
     Major
     @std.Name(text: "m")
     Minor
@@ -63,6 +64,12 @@ pub enum Quality {
     MinorNinth
 }
 
+pub fn Quality.suffix(quality: Quality) -> str { if quality == .Major { "" } else { quality.name() } }
+
+fn Quality.from_suffix(suffix: str) -> Option<Quality> {
+    if suffix.is_empty() { .Some(.Major) } else { Quality.from_name(suffix).filter { quality => quality != .Major } }
+}
+
 pub fn Quality.steps(quality: Quality) -> Vec<u64> {
     match quality {
         .Major => [0, 4, 7],
@@ -99,7 +106,7 @@ pub fn Chord.parse(text: str) -> Chord fails { soundloom.Error } {
     let root = Spelling.starting(parts[0]) ?? fail .Refused("write a chord such as C or Dm/F")
     if parts.len() > 2 { fail .Refused("write a chord such as C or Dm/F") }
     let suffix = parts[0][root.width()..].clone()
-    let quality = Quality.from_name(suffix) ?? fail .Refused("unknown chord suffix '$suffix', try m, 7, maj7 or sus4")
+    let quality = Quality.from_suffix(suffix) ?? fail .Refused("unknown chord suffix '$suffix', try m, 7, maj7 or sus4")
     let chord = Chord { root, quality }
     if parts.len() == 1 { return chord }
     let tones = chord.tones()
@@ -110,7 +117,7 @@ pub fn Chord.parse(text: str) -> Chord fails { soundloom.Error } {
 }
 
 pub fn Chord.name(chord: Chord) -> str {
-    let name = "${chord.root.name()}${chord.quality.name()}"
+    let name = "${chord.root.name()}${chord.quality.suffix()}"
     if chord.bass is .Some(bass) { "$name/${bass.name()}" } else { name }
 }
 

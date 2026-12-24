@@ -1,0 +1,151 @@
+namespace staff
+
+const MOST_CANDIDATES: u64 = 16
+const MOST_NOTES: u64 = 2048
+const MOST_SUGGESTED_RULES: u64 = 32
+const MOST_CHOICES: u64 = 3
+const WIDEST_STEP: i64 = 12
+
+@derive(Copy)
+struct NoteAt {
+    part: u64
+    note: u64
+}
+
+pub struct Suggestion {
+    pub part: str
+    pub place: Place
+    pub from: pitch.Key
+    pub before: str
+    pub after: str
+    pub remaining: u64
+    priv cost: u64
+}
+
+fn Checked.add_near(checked: Checked, mut out: Vec<NoteAt>, part: u64, note: u64) {
+    let place = checked.written[part].places[note]
+    if checked.staff.parts[part].bars[place.bar - 1].text.byte(place.column - 1) != '@' { out.push(NoteAt { part, note }) }
+}
+
+fn Checked.near(checked: Checked, mut out: Vec<NoteAt>, part: u64, tick: u64, ahead: bool) {
+    let notes = checked.notes(part)
+    let at = notes.partition_point { note => note.end <= tick }
+    if at == notes.len() || notes[at].start > tick { return }
+    if ahead && follows(notes, at) { checked.add_near(mut out, part, at + 1) }
+    checked.add_near(mut out, part, at)
+    if at > 0 && follows(notes, at - 1) { checked.add_near(mut out, part, at - 1) }
+    if !ahead && follows(notes, at) { checked.add_near(mut out, part, at + 1) }
+}
+
+fn Rule.voices(rule: Rule) -> Vec<u64> {
+    match rule {
+        .Leap { part, .. } | .Recover { part, .. } | .Leading { part } => [part],
+        .Spacing { duet, .. } | .Parallels { duet } | .Consonance { duet, .. } | .Dissonance { duet, .. } | .Cadence { duet, .. } => {
+            [duet.upper, duet.lower]
+        },
+    }
+}
+
+fn Checked.candidates(checked: Checked, issue: Issue) -> Vec<NoteAt> {
+    let tick = checked.staff.bar_start(std.num.max(issue.place.bar, 1) - 1) + issue.place.tick
+    let out: Vec<NoteAt> = []
+    if checked.staff.harmony is .Some(harmony) && issue.rule == .Some(harmony.line) {
+        let mark = checked.chart.find { mark => mark.start == tick }
+        let end = if mark is .Some(change) { change.end } else { tick }
+        for part in harmony.parts {
+            let notes = checked.notes(part)
+            for i in 0..notes.len() {
+                if notes[i].start < end && notes[i].end > tick { checked.add_near(mut out, part, i) }
+            }
+        }
+        return out
+    }
+    for written in checked.staff.rules {
+        if issue.rule != .Some(written.line) { continue }
+        let ahead = written.rule is .Leading { .. } | .Recover { .. }
+        for part in written.rule.voices() { checked.near(mut out, part, tick, ahead) }
+    }
+    out
+}
+
+fn Issue.is_same(issue: Issue, other: Issue) -> bool {
+    issue.rule == other.rule && issue.place.line == other.place.line && issue.place.column == other.place.column
+        && issue.place.tick == other.place.tick
+}
+
+fn Report.improves(after: Report, before: Report, solved: u64) -> bool {
+    if after.total >= before.total { return false }
+    let open = before.issues.clone()
+    let target = open.try_remove(solved) ?? return false
+    for issue in after.issues {
+        if issue.is_same(target) { return false }
+        let at = open.find_index({ known => known.is_same(issue) }) ?? return false
+        let _ = open.try_remove(at)
+    }
+    true
+}
+
+fn collides(notes: [score.Note], at: u64, key: pitch.Key) -> bool {
+    notes.any { note => note.start == notes[at].start && note.key == key }
+}
+
+pub fn Review.suggest(review: Review, number: u64) -> Vec<Suggestion> fails { soundloom.Error } {
+    let checked = review.score.clone()
+    if number == 0 || number > review.report.issues.len() { fail .Refused("choose a current issue from the check report") }
+    let issue = number - 1
+    if review.report.total > MOST_ISSUES { fail .Refused("reduce the score to $MOST_ISSUES issues before requesting suggestions") }
+    let targets = checked.candidates(review.report.issues[issue])
+    if targets.len() > MOST_CANDIDATES || checked.song.notes > MOST_NOTES || checked.staff.rules.len() > MOST_SUGGESTED_RULES {
+        fail .Refused("try a shorter exercise or fewer simultaneous parts")
+    }
+    let out: Vec<Suggestion> = []
+    for i in 0..targets.len() {
+        let target = targets[i]
+        let from = checked.notes(target.part)[target.note].key
+        for step in 1..=WIDEST_STEP {
+            for semitones in [-step, step] {
+                let key = from.moved(semitones) ?? continue
+                if !checked.allows(target, key) { continue }
+                checked.song.tracks[target.part].phrase.notes[target.note].key = key
+                let report = Report {}
+                checked.judge(mut report)?
+                checked.song.tracks[target.part].phrase.notes[target.note].key = from
+                if !report.improves(review.report, issue) { continue }
+                let suggestion = Suggestion {
+                    part: checked.staff.parts[target.part].name.clone(), place: checked.written[target.part].places[target.note],
+                    from, before: checked.spell(from), after: checked.spell(key), remaining: report.total,
+                    cost: report.total * 1000 + step.to_u64() * 16 + i,
+                }
+                out.insert_top_k(suggestion, MOST_CHOICES) { a, b => a.cost < b.cost }
+            }
+        }
+    }
+    out
+}
+
+fn Checked.allows(checked: Checked, target: NoteAt, key: pitch.Key) -> bool {
+    let part = checked.staff.parts[target.part]
+    key >= part.low && key <= part.high && checked.staff.scale.contains(key) && !collides(checked.notes(target.part), target.note, key)
+}
+
+pub fn suggestions(source: str, issue: u64) -> str fails { soundloom.Error } {
+    let out = "issue,choice,part,bar,tick,line,column,key,before,after,remaining\n"
+    let found = review(source)?.suggest(issue)?
+    for i in 0..found.len() {
+        let item = found[i]
+        let place = item.place
+        out.push("$issue,${i + 1},${item.part},${place.bar},${place.tick},${place.line},${place.column},${item.from.midi()},")
+        out.push("${item.before},${item.after},${item.remaining}\n")
+    }
+    out
+}
+
+pub fn resolve(source: str, issue: u64, choice: u64) -> str fails { soundloom.Error } {
+    let found = review(source)?.suggest(issue)?
+    if choice == 0 || choice > found.len() { fail .Refused("choose an available pitch alternative") }
+    let item = found[choice - 1]
+    let place = soundloom.Position { line: item.place.line, column: item.place.column }
+    let text = revise(source, place, .Some(item.from), .Pitch { to: item.after.clone() })?
+    if review(text)?.report.total != item.remaining { fail .Refused("edited source differs from the preview") }
+    text
+}

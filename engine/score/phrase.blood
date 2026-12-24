@@ -32,15 +32,18 @@ pub fn Phrase.append(mut phrase: Phrase, other: Phrase, semitones: i64) fails { 
     phrase.ticks += other.ticks
 }
 
+pub fn Phrase.sounding(phrase: Phrase) -> u64 {
+    let count: u64 = 0
+    while count < phrase.notes.len() && phrase.notes[phrase.notes.len() - 1 - count].end == phrase.ticks { count += 1 }
+    count
+}
+
 pub fn Phrase.hold(mut phrase: Phrase, first: u64, ticks: u64) fails { soundloom.Error } {
     let end = phrase.ticks + ticks
     check_size(phrase.notes.len(), end)?
-    let at = phrase.notes.len()
-    while at > first && phrase.notes[at - 1].end == phrase.ticks {
-        at -= 1
-        phrase.notes[at].end = end
-    }
-    if at == phrase.notes.len() { fail .Refused("a tie needs a note or chord immediately before it in this phrase") }
+    let count = std.num.min(phrase.sounding(), phrase.notes.len() - first)
+    if count == 0 { fail .Refused("a tie needs a note or chord immediately before it in this phrase") }
+    for i in phrase.notes.len() - count..phrase.notes.len() { phrase.notes[i].end = end }
     phrase.ticks = end
 }
 

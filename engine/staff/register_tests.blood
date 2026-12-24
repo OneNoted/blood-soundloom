@@ -1,0 +1,101 @@
+namespace staff
+
+fn duo(rule: str) -> Checked fails { soundloom.Error } {
+    check("tempo 110\nkey C major\nmeter 4/4\n$rule\npart Air mono A3 G5 sine 20\n| E5:48 G5:48\npart Low mono G2 G4 sine 20\n| C4:48 G3:48")?
+}
+
+fn planned(checked: Checked, tonic: str, policy: Policy) -> Vec<i64> fails { soundloom.Error } {
+    checked.plan(checked.registers()?, pitch.Scale.parse(tonic, "major")?, policy)?.shifts
+}
+
+test "a register counts chord tones and borrowed notes" {
+    let checked = check("tempo 108\nkey D minor\nmeter 4/4\npart Air 2 G3 C6 sine 20\n| A3+E4:24 ~:24 ?C#5:48\npart Low mono C2 C4 pluck 20\n| -:96")?
+    let air = checked.room(0)
+    let low = checked.room(1)
+    assert air.played == .Some((key("A3")?, key("C#5")?)) && air.down == -2 && air.up == 11
+    assert low.played.is_none() && low.down == -95 && low.up == 95
+}
+
+test "a new key is reached the short way or the long way" {
+    let from = pitch.Scale.parse("D", "minor")?
+    assert nearest_steps(from, pitch.Scale.parse("F", "minor")?) == (3, -9)
+    assert nearest_steps(from, pitch.Scale.parse("B", "minor")?) == (-3, 9) && nearest_steps(from, from) == (0, 0)
+}
+
+test "spacing binds two parts as far as it must" {
+    let expected: Vec<(str, Vec<(u64, u64)>)> = [("8 26", [(0, 1), (1, 0)]), ("8 48", [(0, 1)]), ("2 32", [(1, 0)]), ("2 48", [])]
+    for (limits, bonds) in expected {
+        let registers = duo("rule spacing Air Low $limits")?.registers()?
+        assert [(bond.upper, bond.lower) for bond in registers.bonds] == bonds && registers.rooms[0].up == 0
+    }
+}
+
+test "a realized harmony moves as one, a chart does not" {
+    let checked = check("tempo 110\nkey C major\nmeter 4/4\nharmony hold Bass Keys\nchords C\npart Keys 2 C3 F5 organ 15\n| E4+G4:96\npart Bass mono C2 C4 sine 20\n| C3:96")?
+    assert checked.registers()?.bonds.len() == 2 && duo("harmony chart\nchords C")?.registers()?.bonds.is_empty()
+}
+
+test "fitting moves only the parts that have to" {
+    let free = duo("rule spacing Air Low 2 48")?
+    assert planned(free, "D", .Fit)? == [-10, 2] && planned(free, "D", .Together)? == [-10, -10]
+    assert planned(duo("rule spacing Air Low 8 26")?, "D", .Fit)? == [-10, -10]
+    let message = try { let _ = planned(free, "D", .Up)?; "" } catch { error => error.message() }
+    assert message == "Air plays E5..G5, keep its shift within -19..0 semitones for D major"
+}
+
+test "a blocked partner names the rule that binds it" {
+    let head = "tempo 120\nkey C major\nmeter 4/4\nrule spacing Air Low 6 24\npart Air mono C4 "
+    let low = " sine 20\n| C5:96\npart Low mono C4 D5 sine 20\n| C4:96"
+    let message = try { let _ = planned(check("${head}C5$low")?, "D", .Fit)?; "" } catch { error => error.message() }
+    assert message.contains("Low") && message.contains("line 4")
+    assert planned(check("${head}C6$low")?, "B", .Fit)? == [11, 11]
+}
+
+test "a moved event keeps its articulation and permissions" {
+    let scale = pitch.Scale.parse("Bb", "major")?
+    let events: Vec<(str, str)> = [
+        ("C4+E4+G4:36!78", "Bb3+D4+F4:36!78"), ("?C#5:6", "?B4:6"), ("-:36", "-:36"), ("~:12", "~:12"), ("@wave^2", "@wave"), ("@wave^-5", "@wave^-7"),
+    ]
+    for (from, to) in events { assert moved_event(from, scale, -2)? == to }
+    let sharp = pitch.Scale.parse("B", "major")?
+    assert (try moved_event("C0", sharp, -1)).is_err() && moved_event("G4+B4", sharp, -1)? == "F#4+A#4"
+}
+
+test "a moved chord keeps its quality and inversion" {
+    let to = Move { scale: pitch.Scale.parse("Bb", "major")?, steps: -2, shifts: [] }
+    let chords: Vec<(str, str)> = [
+        ("Cmaj7/E:48", "Bbmaj7/D:48"), ("Fadd9/A", "Ebadd9/G"), ("-", "-"), ("-:12", "-:12"), ("Bm7b5", "Am7b5"), ("Ab6/C", "Gb6/Bb"),
+    ]
+    for (from, moved) in chords { assert moved_chord(from, to)? == moved }
+}
+
+test "a new key keeps layout, comments and patterns" {
+    let source = "tempo 110\r\n; Study\r\nkey  C major\r\nmeter 4/4\r\npattern intro C4 E4\r\nharmony chart\r\nchords Cmaj7/E:48  G7\r\npart Air 2 G3 C6 sine:4 20@45\r\n  | @intro  G4+?C#5:24!67 ~:24  \r\n"
+    let text = rekey(source, "Bb", .Together)?
+    assert text.contains("; Study\r\nkey  Bb major\r\n") && text.contains("pattern intro C4 E4\r\n") && text.contains("chords Bbmaj7/D:48  F7\r\n")
+    assert text.ends_with("  | @intro^-2  F4+?B4:24!67 ~:24  \r\n")
+    let track = check(text)?.song.tracks[0]
+    assert track.phrase.notes[3].end == 96 && track.program == .Some(4) && track.pan == 45
+}
+
+test "one part changes octave if every rule still holds" {
+    let parts = "part Air mono A3 G6 sine 20\n| E5:96\npart Low mono G2 G4 sine 20\n| C4:96"
+    let bound = try { let _ = change_register("tempo 110\nkey C major\nmeter 4/4\nrule spacing Air Low 6 24\n$parts", "Air", -1)?; "" } catch { error => error.message() }
+    assert bound.contains("gap")
+    let free = change_register("tempo 110\nkey C major\nmeter 4/4\n$parts", "Air", -1)?
+    assert free.ends_with("| E4:96\npart Low mono G2 G4 sine 20\n| C4:96")
+}
+
+test "the same key changes nothing" {
+    let source = "tempo 110\nkey F major\nmeter 4/4\npart Air mono C4 C6 sine 20\n| A#4:96"
+    assert rekey(source, "F", .Fit)? == source
+}
+
+test "a key report covers every part in every key" {
+    let checked = duo("rule spacing Air Low 2 48")?
+    let table = checked.keys(.Fit)?
+    assert table.split("\n").len() == 26 && table.contains("C,major,D,fit,Air,A3,G5,E5,G5,-10,F#4,A4,")
+    assert table.contains("C,major,D,fit,Low,G2,G4,G3,C4,2,A3,D4,") && checked.keys(.Up)?.contains("Air plays E5..G5")
+    let silent = check("tempo 110\nkey F major\nmeter 4/4\npart Air mono A3 G5 sine 20\n| E5:96\npart Pause mono G2 G4 sine 20\n| -:96")?
+    assert silent.keys(.Together)?.contains("F,major,G,together,Pause,G2,G4,,,2,,,")
+}

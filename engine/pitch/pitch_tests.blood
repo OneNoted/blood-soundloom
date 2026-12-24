@@ -85,10 +85,10 @@ test "chord roots and inversions follow enharmonic equivalence" {
 
 test "every chord quality has its root and parses back" {
     for quality in Quality.values() {
-        let chord = Chord.parse("C${quality.name()}")?
+        let chord = Chord.parse("C${quality.suffix()}")?
         assert chord.quality == quality && chord.tones().contains(0) && chord.lowest().class() == 0
     }
-    for name in ["", "c", "C7/F#", "C#m/", "C/F/G", "Amaj", "Bbb", "C3", "♭", "/", "Bbmaj7/F4", "-7"] {
+    for name in ["", "c", "C7/F#", "C#m/", "C/F/G", "Amaj", "Bbb", "C3", "♭", "/", "Bbmaj7/F4", "-7", "Cmajor"] {
         assert (try Chord.parse(name)).is_err()
     }
 }

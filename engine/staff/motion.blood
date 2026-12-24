@@ -1,0 +1,122 @@
+namespace staff
+
+@derive(Copy, Eq)
+pub struct Pair {
+    pub upper: u64
+    pub lower: u64
+    pub start: u64
+    pub end: u64
+    pub high: pitch.Key
+    pub low: pitch.Key
+}
+
+@derive(Copy, Eq, std.Enum)
+pub enum Motion { Entry, Stationary, Oblique, Contrary, Parallel, Similar }
+
+@derive(Copy, Eq, std.Enum)
+pub enum Interval { Unison, Second, Third, Fourth, Tritone, Fifth, Sixth, Seventh, Octave }
+
+@derive(Copy, Eq, std.Enum)
+pub enum Figure { Consonant, Passing, Neighbor, Suspension, Unclassified }
+
+pub fn Pair.distance(pair: Pair) -> i64 { pair.high.above(pair.low) }
+
+fn pair_up(high: [score.Note], low: [score.Note]) -> Vec<Pair> {
+    let out: Vec<Pair> = []
+    let i: u64 = 0
+    let j: u64 = 0
+    while i < high.len() && j < low.len() {
+        let a = high[i]
+        let b = low[j]
+        let start = std.num.max(a.start, b.start)
+        let end = std.num.min(a.end, b.end)
+        if start < end { out.push(Pair { upper: i, lower: j, start, end, high: a.key, low: b.key }) }
+        if a.end <= b.end { i += 1 }
+        if b.end <= a.end { j += 1 }
+    }
+    out
+}
+
+pub fn Pair.motion(pair: Pair, before: Pair) -> Motion {
+    if before.end != pair.start { return .Entry }
+    if before.high == pair.high && before.low == pair.low { return .Stationary }
+    if before.high == pair.high || before.low == pair.low { return .Oblique }
+    if (before.high > pair.high) != (before.low > pair.low) { return .Contrary }
+    if before.distance() == pair.distance() { .Parallel } else { .Similar }
+}
+
+pub fn Pair.interval(pair: Pair) -> Interval {
+    let size = pair.distance().unsigned_abs()
+    match size % 12 {
+        0 => if size == 0 { .Unison } else { .Octave },
+        1 | 2 => .Second,
+        3 | 4 => .Third,
+        5 => .Fourth,
+        6 => .Tritone,
+        7 => .Fifth,
+        8 | 9 => .Sixth,
+        _ => .Seventh,
+    }
+}
+
+pub fn Pair.is_consonant(pair: Pair) -> bool { pair.interval() is .Unison | .Octave | .Third | .Fifth | .Sixth }
+
+fn Pair.is_parallel_perfect(pair: Pair, before: Pair) -> bool {
+    if !(pair.motion(before) is .Parallel | .Similar) { return false }
+    let size = pair.distance().unsigned_abs() % 12
+    before.distance().unsigned_abs() % 12 == size && (size == 0 || size == 7)
+}
+
+fn step_figure(a: pitch.Key, b: pitch.Key, c: pitch.Key) -> Figure {
+    let approach = b.above(a)
+    let departure = c.above(b)
+    if approach == 0 || departure == 0 || approach.abs() > 2 || departure.abs() > 2 { return .Unclassified }
+    if a == c { return .Neighbor }
+    if (approach < 0) == (departure < 0) { .Passing } else { .Unclassified }
+}
+
+fn steps_down(held: pitch.Key, next: pitch.Key) -> bool { next < held && held.above(next) <= 2 }
+
+pub fn figure(pairs: Vec<Pair>, at: u64) -> Figure {
+    let here = pairs[at]
+    if here.is_consonant() { return .Consonant }
+    if at == 0 || at + 1 == pairs.len() { return .Unclassified }
+    let before = pairs[at - 1]
+    let after = pairs[at + 1]
+    let connected = before.end == here.start && here.end == after.start
+    if !connected || !before.is_consonant() || !after.is_consonant() { return .Unclassified }
+    if before.lower == here.lower && here.lower == after.lower { return step_figure(before.high, here.high, after.high) }
+    if before.upper == here.upper && here.upper == after.upper { return step_figure(before.low, here.low, after.low) }
+    if before.upper == here.upper && here.lower == after.lower && steps_down(here.high, after.high) { return .Suspension }
+    if before.lower == here.lower && here.upper == after.upper && steps_down(here.low, after.low) { return .Suspension }
+    .Unclassified
+}
+
+pub fn Checked.single_line(checked: Checked, part: u64) -> [score.Note] from { checked } fails { soundloom.Error } {
+    let name = checked.staff.parts[part].name
+    if checked.staff.parts[part].voices != 1 { fail .Refused("declare $name mono to analyze a single voice") }
+    if checked.notes(part).is_empty() { fail .Refused("add a sounding note to $name") }
+    checked.notes(part)
+}
+
+pub fn Checked.pairs(checked: Checked, duet: Duet) -> Vec<Pair> fails { soundloom.Error } {
+    let out = pair_up(checked.single_line(duet.upper)?, checked.single_line(duet.lower)?)
+    if out.is_empty() { fail .Refused("these parts never sound together") }
+    out
+}
+
+pub fn Checked.motion(checked: Checked, upper: str, lower: str) -> str fails { soundloom.Error } {
+    let duet = Duet { upper: checked.staff.part_number(upper)?, lower: checked.staff.part_number(lower)? }
+    if duet.upper == duet.lower { fail .Refused("choose two distinct parts") }
+    let pairs = checked.pairs(duet)?
+    let out = "start,end,upper,lower,semitones,interval,motion,upper_line,upper_column,lower_line,lower_column,figure\n"
+    for i in 0..pairs.len() {
+        let pair = pairs[i]
+        let motion: Motion = if i == 0 { .Entry } else { pair.motion(pairs[i - 1]) }
+        let a = checked.written[duet.upper].places[pair.upper]
+        let b = checked.written[duet.lower].places[pair.lower]
+        out.push("${pair.start},${pair.end},${pair.high.name()},${pair.low.name()},${pair.distance()},${pair.interval().name()},")
+        out.push("${motion.name()},${a.line},${a.column},${b.line},${b.column},${figure(pairs, i).name()}\n")
+    }
+    out
+}

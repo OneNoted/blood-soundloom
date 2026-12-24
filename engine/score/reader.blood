@@ -10,6 +10,8 @@ pub struct Reader {
     priv rate: Option<u64> = .None
 }
 
+pub fn Reader.new() -> Reader { Reader {} }
+
 pub fn parse(text: str) -> Song fails { soundloom.Error } {
     let reader = Reader {}
     let number: u64 = 0

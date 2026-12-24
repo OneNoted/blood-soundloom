@@ -1,0 +1,164 @@
+namespace staff
+
+fn Checked.apply(checked: Checked, rule: Rule, line: u64, mut report: Report) fails { soundloom.Error } {
+    match rule {
+        .Leading { part } => checked.judge_leading(part, line, mut report)?,
+        .Leap { part, most } => checked.judge_leaps(part, most, line, mut report)?,
+        .Recover { part, from } => checked.judge_recovery(part, from, line, mut report)?,
+        .Cadence { duet, style, bar } => checked.judge_cadence(duet, style, bar ?? checked.staff.bar_count(), line, mut report)?,
+        .Spacing { duet, .. } | .Parallels { duet } | .Consonance { duet, .. } | .Dissonance { duet, .. } => {
+            let pairs = checked.pairs(duet)?
+            for i in 0..pairs.len() {
+                if checked.staff.fault(rule, pairs, i) is .Some(why) { checked.note_pair(duet, pairs[i], line, why, mut report) }
+            }
+        },
+    }
+}
+
+fn Checked.note(checked: Checked, part: u64, note: u64, line: u64, why: str, mut report: Report) {
+    report.note(checked.staff.parts[part].name, checked.written[part].places[note], "rule on line $line: $why", [])
+}
+
+fn Checked.spell(checked: Checked, key: pitch.Key) -> str { checked.staff.scale.spell(key).name() }
+
+pub fn follows(notes: [score.Note], at: u64) -> bool { at + 1 < notes.len() && notes[at].end == notes[at + 1].start }
+
+fn Checked.judge_leading(checked: Checked, part: u64, line: u64, mut report: Report) fails { soundloom.Error } {
+    let notes = checked.single_line(part)?
+    for i in 0..notes.len() {
+        let key = notes[i].key
+        if (key.class() + 1) % 12 != checked.staff.scale.tonic.class() { continue }
+        let goal = key.moved(1)
+        if follows(notes, i) && goal == .Some(notes[i + 1].key) { continue }
+        let target = if goal is .Some(tonic) { checked.spell(tonic) } else { "the tonic one semitone up in a lower register" }
+        checked.note(part, i, line, "resolve ${checked.spell(key)} to $target without a gap", mut report)
+    }
+}
+
+fn Checked.judge_leaps(checked: Checked, part: u64, most: u64, line: u64, mut report: Report) fails { soundloom.Error } {
+    let notes = checked.single_line(part)?
+    for i in 1..notes.len() {
+        let span = notes[i].key.above(notes[i - 1].key).unsigned_abs()
+        if !follows(notes, i - 1) || span <= most { continue }
+        let names = "${checked.spell(notes[i - 1].key)} to ${checked.spell(notes[i].key)}"
+        checked.note(part, i, line, "$names spans $span semitones, insert a passing tone or limit the leap to $most", mut report)
+    }
+}
+
+fn Checked.judge_recovery(checked: Checked, part: u64, from: u64, line: u64, mut report: Report) fails { soundloom.Error } {
+    let notes = checked.single_line(part)?
+    for i in 1..notes.len() {
+        let leap = notes[i].key.above(notes[i - 1].key)
+        if !follows(notes, i - 1) || leap.unsigned_abs() < from { continue }
+        let answer = if follows(notes, i) { notes[i + 1].key.above(notes[i].key) } else { 0 }
+        if answer != 0 && answer.abs() <= 2 && (answer < 0) == (leap > 0) { continue }
+        let direction = if leap > 0 { "down" } else { "up" }
+        checked.note(part, i, line, "recover after ${checked.spell(notes[i].key)} by stepping $direction one or two semitones", mut report)
+    }
+}
+
+fn first_accent(start: u64, step: u64, pickup: u64) -> u64 {
+    if start <= pickup { pickup } else { pickup + (start - pickup + step - 1) / step * step }
+}
+
+fn Staff.fault(staff: Staff, rule: Rule, pairs: Vec<Pair>, at: u64) -> Option<str> {
+    let pair = pairs[at]
+    let interval = pair.interval().name()
+    match rule {
+        .Spacing { least, most, .. } => {
+            let gap = pair.distance()
+            if gap >= least && gap <= most { return .None }
+            .Some("gap $gap semitones, keep upper voice $least..$most semitones above lower")
+        },
+        .Parallels { .. } => {
+            if at == 0 || !pair.is_parallel_perfect(pairs[at - 1]) { return .None }
+            let keys = "${staff.scale.spell(pair.high).name()} over ${staff.scale.spell(pair.low).name()}"
+            .Some("parallel $interval into $keys, hold one pitch or move in contrary motion")
+        },
+        .Consonance { step, .. } => {
+            let accent = first_accent(pair.start, step, staff.meter.pickup)
+            if accent >= pair.end || pair.is_consonant() { return .None }
+            .Some("$interval at absolute tick $accent, use a unison, third, fifth, sixth or octave on this accent")
+        },
+        .Dissonance { step, .. } => {
+            let accent = first_accent(pair.start, step, staff.meter.pickup)
+            let allowed = match figure(pairs, at) {
+                .Consonant => true,
+                .Suspension => accent == pair.start && pair.end <= accent + step,
+                .Passing | .Neighbor => accent >= pair.end,
+                .Unclassified => false,
+            }
+            if allowed { return .None }
+            let advice = "use a weak passing or neighbor tone or prepare a suspension and resolve down by step"
+            .Some("unresolved $interval at tick ${pair.start}, $advice")
+        },
+        _ => .None,
+    }
+}
+
+fn Checked.note_pair(checked: Checked, duet: Duet, pair: Pair, line: u64, why: str, mut report: Report) {
+    let upper = checked.written[duet.upper].places[pair.upper]
+    let lower = checked.written[duet.lower].places[pair.lower]
+    let low_is_newer = checked.notes(duet.lower)[pair.lower].start > checked.notes(duet.upper)[pair.upper].start
+    let (newer, here, other, there) = if low_is_newer { (duet.lower, lower, duet.upper, upper) } else { (duet.upper, upper, duet.lower, lower) }
+    let partner = "${checked.staff.parts[other].name} at ${there.line}:${there.column}"
+    report.note(checked.staff.parts[newer].name, here, "rule on line $line with $partner: $why", [])
+}
+
+fn Checked.judge_cadence(checked: Checked, duet: Duet, style: Cadence, bar: u64, line: u64, mut report: Report) fails { soundloom.Error } {
+    let staff = checked.staff
+    let boundary = staff.bar_start(bar)
+    let pairs = checked.pairs(duet)?
+    let at = pairs.find_index { pair => pair.end >= boundary } ?? pairs.len()
+    if at == pairs.len() || pairs[at].end != boundary {
+        let part = staff.parts[duet.upper]
+        let place = Place { line: part.bars[bar - 1].line, column: 1, bar, tick: 0 }
+        report.note(part.name, place, "rule on line $line: ${style.name()} ending requires both parts to sustain through bar $bar", [])
+        return
+    }
+    let arrival = pairs[at]
+    let issue: Option<str> = if at == 0 || pairs[at - 1].end != arrival.start {
+        .Some("write a connected approach in both parts before the last attack")
+    } else if pairs[at - 1].upper == arrival.upper || pairs[at - 1].lower == arrival.lower {
+        .Some("attack the last note together in both parts")
+    } else {
+        cadence_fault(staff.scale, style, pairs[at - 1], arrival)
+    }
+    if issue is .Some(why) { checked.note_pair(duet, arrival, line, "${style.name()} ending in bar $bar: $why", mut report) }
+}
+
+fn cadence_fault(scale: pitch.Scale, style: Cadence, before: Pair, last: Pair) -> Option<str> {
+    let bass = scale.above_tonic(before.low.class())
+    let target = scale.above_tonic(last.low.class())
+    let melody = scale.above_tonic(last.high.class())
+    let origin = scale.above_tonic(before.high.class())
+    let step = last.high.above(before.high)
+    let jump = last.low.above(before.low)
+    if last.distance() < 0 { return .Some("keep the upper part at or above the bass") }
+    match style {
+        .Authentic => {
+            if bass != 7 || target != 0 || (jump != 5 && jump != -7) {
+                return .Some("move the bass from the dominant up a fourth or down a fifth to the tonic")
+            }
+            if melody == 0 && (step == 1 || step == -2) { return .None }
+            .Some("approach the upper tonic from one semitone below or two above")
+        },
+        .Plagal => {
+            if bass != 5 || target != 0 || (jump != -5 && jump != 7) {
+                return .Some("move the bass from the subdominant down a fourth or up a fifth to the tonic")
+            }
+            let falls = step == -1 || step == -2
+            if melody == 0 && step == 0 { return .None }
+            if falls && origin == 5 && melody == scale.degree(2) { return .None }
+            if falls && origin == scale.degree(5) && melody == 7 { return .None }
+            .Some("repeat the tonic or step down from scale degree four to three or six to five")
+        },
+        .Half => {
+            if (bass != 0 && bass != 2 && bass != 5) || target != 7 {
+                return .Some("move the bass from the tonic, major second or perfect fourth to the dominant")
+            }
+            if melody == 7 || melody == 11 || melody == 2 { return .None }
+            .Some("end the upper voice on a tone of the major dominant triad")
+        },
+    }
+}

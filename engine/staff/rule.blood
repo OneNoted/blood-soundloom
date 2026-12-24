@@ -1,0 +1,74 @@
+namespace staff
+
+@derive(Copy, Eq, std.Enum)
+pub enum Cadence { Authentic, Plagal, Half }
+
+@derive(Copy, Eq)
+pub struct Duet {
+    pub upper: u64
+    pub lower: u64
+}
+
+@derive(Copy, Eq)
+pub enum Rule {
+    Leap { part: u64, most: u64 }
+    Recover { part: u64, from: u64 }
+    Leading { part: u64 }
+    Spacing { duet: Duet, least: i64, most: i64 }
+    Parallels { duet: Duet }
+    Consonance { duet: Duet, step: u64 }
+    Dissonance { duet: Duet, step: u64 }
+    Cadence { duet: Duet, style: Cadence, bar: Option<u64> }
+}
+
+@derive(Copy, Eq)
+pub struct WrittenRule {
+    pub line: u64
+    pub rule: Rule
+}
+
+fn Staff.part_number(staff: Staff, name: str) -> u64 fails { soundloom.Error } {
+    staff.parts.find_index({ part => part.name == name }) ?? fail .Unknown { what: "part", name: "$name" }
+}
+
+fn read_step(text: str, meter: Meter) -> u64 fails { soundloom.Error } {
+    let step = parse.number(text, 1, meter.ticks())?
+    if meter.ticks() % step != 0 { fail .Refused("choose a tick step dividing ${meter.ticks()}") }
+    step
+}
+
+fn Staff.read_rule(staff: Staff, words: Vec<str>) -> Rule fails { soundloom.Error } {
+    if words.len() < 3 { fail .Refused("expected rule NAME PART ...") }
+    let part = staff.part_number(words[2])?
+    match (words[1], words.len()) {
+        ("leading", 3) => return .Leading { part },
+        ("leap", 4) => return .Leap { part, most: parse.number(words[3], 1, 95)? },
+        ("recover", 4) => return .Recover { part, from: parse.number(words[3], 2, 95)? },
+        ("leap" | "recover" | "leading", _) => fail .Refused("use rule leap PART MAX, rule recover PART MIN or rule leading PART"),
+        _ => {},
+    }
+    if words.len() < 4 { fail .Refused("unknown rule ${words[1]} or missing part") }
+    let duet = Duet { upper: part, lower: staff.part_number(words[3])? }
+    if duet.upper == duet.lower { fail .Refused("choose two distinct parts") }
+    match (words[1], words.len()) {
+        ("parallels", 4) => .Parallels { duet },
+        ("spacing", 6) => {
+            let least = parse.number(words[4], 0, 95)?
+            .Spacing { duet, least: least.to_i64(), most: parse.number(words[5], least, 95)?.to_i64() }
+        },
+        ("consonance", 5) => .Consonance { duet, step: read_step(words[4], staff.meter)? },
+        ("dissonance", 5) => .Dissonance { duet, step: read_step(words[4], staff.meter)? },
+        ("cadence", 5) => .Cadence { duet, style: read_cadence(words[4])?, bar: .None },
+        ("cadence", 6) => {
+            let bar = parse.number(words[5], 1, std.num.max(staff.bar_count(), staff.chords.len()))?
+            .Cadence { duet, style: read_cadence(words[4])?, bar: .Some(bar) }
+        },
+        _ => fail .Refused(
+            "expected rule spacing UPPER LOWER MIN MAX, rule parallels UPPER LOWER, rule consonance UPPER LOWER TICKS, rule dissonance UPPER LOWER TICKS or rule cadence UPPER LOWER STYLE [BAR]"
+        ),
+    }
+}
+
+fn read_cadence(text: str) -> Cadence fails { soundloom.Error } {
+    Cadence.from_name(text) ?? fail .Refused("choose authentic, plagal or half")
+}

@@ -1,0 +1,108 @@
+namespace staff
+
+const HEAD: str = "tempo 110\nkey C major\nmeter 2/4\n"
+
+fn complaint(text: str) -> str { try { let _ = check(text)?; "" } catch { error => error.message() } }
+
+fn key(name: str) -> pitch.Key fails { NotFound } { pitch.Key.parse(name).get()? }
+
+test "a staff keeps its lines, sounds and computed patterns" {
+    let source = "tempo 110\nkey G major\nmeter 3/4\npatch soft sine 20 50 80 70\npattern cell G4 B4 D5\nlet reflection = reverse(cell)\npart Air mono G4 G5 soft 30@70\n  | @reflection\npart Bell 3 G3 D5 bell:12 15\n| G3+B3+D4:72"
+    let staff = Staff.read(source)?
+    assert staff.parts.len() == 2 && staff.parts[0].bars[0].line == 8 && staff.parts[0].bars[0].text == "  | @reflection"
+    assert staff.score.library.pattern("reflection")?.notes[0].key == key("D5")?
+    assert staff.scale.tonic.class() == 7 && staff.meter.ticks() == 72 && staff.parts[0].sound.pan == 70
+}
+
+test "a part has a name, a range and a number of voices" {
+    let head = "tempo 90\nkey C major\nmeter 2/4\npart "
+    let low = Staff.read("${head}Low mono Eb2 A3 organ:17 37@25\n| -:48")?.parts[0]
+    assert low.name == "Low" && low.voices == 1 && low.low.midi() == 39 && low.high.midi() == 57 && low.instrument == "organ:17 37@25"
+    let bad = ["1 4 A2 C3 bell 20", "K 0 A2 C3 bell 20", "K mono A3 C2 bell 20", "K 3 C9 D9 bell 20", "K 8 A2 C4 bell 20 G4", "K 1 C4 C5 drums 20"]
+    for text in bad { assert (try Staff.read("$head$text\n| C4")).is_err() }
+}
+
+test "incomplete declarations are refused" {
+    let part = "part Air mono C4 C6 sine 30\n| G4 C4"
+    let bad = [
+        "$HEAD| C4 C4", "$HEAD$part\n$part", "$HEAD$part\nrate 16000", "$HEAD$part\n|", "$HEAD$part\nsine 20 C4", "tempo 90\n$part", HEAD.clone(),
+        "${HEAD}part Air mono C4 F5 sine 50", "${HEAD}part Air mono C4 F5 wrong 50\n| C4 C4", "${HEAD}key C major\n$part", "${HEAD}meter 2/4\n$part",
+    ]
+    for text in bad { assert (try Staff.read(text)).is_err() }
+    for meter in ["3/6", "0/4", "4/4 pickup 96", "4/4 pickup 0", "3/4 extra"] {
+        assert (try Staff.read("tempo 90\nkey C major\nmeter $meter\n$part")).is_err()
+    }
+}
+
+test "every sounding note knows where it was written" {
+    let source = "tempo 110\nkey F major\nmeter 3/4 pickup 12\npattern cell F4 A4 C5\npart Air mono F4 C5 sine 30\n| G4:12\n  | @cell\n| ?B4:12 A4 F4\npart Low mono F2 F3 organ 18\n| -:12\n| F2:72\n| C3 F2:36"
+    let checked = check(source)?
+    assert checked.song.ticks == 144 && checked.song.notes == 10
+    assert checked.written[0].places[2] == Place { line: 7, column: 5, bar: 2, tick: 24 }
+    assert checked.written[0].places.len() == checked.notes(0).len()
+    let loom = checked.loom()
+    let played = score.parse(loom)?
+    assert !loom.contains("?") && loom.contains("@cell") && played.events() == checked.song.events()
+}
+
+test "origins list expanded patterns and chords in the order they sound" {
+    let source = "tempo 110\nkey G major\nmeter 2/4\npattern cell G4 B4\npart Air mono G4 G5 sine 30\n| @cell\npart Bell 3 G3 D5 bell:12 15\n| G3+B3+D4:48"
+    let checked = check(source)?
+    assert checked.origins().contains("Air,6,3,1,24,24,48,B4") && checked.origins().contains("Bell,8,3,1,0,0,48,D4")
+    assert checked.summary() == "checked G major, parts 2, bars per part 1, notes 5, ticks 48"
+}
+
+test "a permission covers one written pitch and never the range" {
+    let head = "tempo 90\nkey D minor\nmeter 1/8\npart Keys 3 D3 C6 bell 20\n| "
+    let first = complaint("${head}?C#4+E4+F#4:12!40")
+    assert first.contains("1 staff violations") && first.contains("5:3 Keys bar 1 tick 0: F#4 outside D minor") && first.contains("write ?F#4")
+    assert complaint("${head}?C#7:12").contains("outside D3..C6")
+}
+
+test "expanded patterns are checked for key, range and voices" {
+    let head = "tempo 90\nkey C major\nmeter 3/4\npattern test C4+E4 B4 C5\npart Lead mono C4 C5 bell 20\n| "
+    let message = complaint("$head@test^1")
+    assert message.contains("3 staff violations") && message.contains("C#4 outside C major in @test^1") && message.contains("spell out the pattern with ?C#4")
+    assert message.contains("too many simultaneous notes") && message.contains("C#5 in @test^1 outside C4..C5")
+    for token in ["?@test", "@test?", "?-:12", "A4:1?2", "x2", "C4 |"] { assert complaint("$head$token").starts_with("6:") }
+}
+
+test "each fault offers its own way out" {
+    let source = "tempo 120\nkey C major\nmeter 2/4\npart Air mono F4 F5 sine 20\n|   F#4 G4:12\n| F4:36 A4\npart Low mono C2 C4 pluck 12\n| C1:48"
+    let message = complaint(source)
+    for text in ["5:5 Air bar 1 tick 0", "try F4", "add -:12", "shorten by 12", "expected 2 bars", "C1 in C1:48 outside C2..C4"] {
+        assert message.contains(text)
+    }
+}
+
+test "ties keep one attack and every place it is written" {
+    let checked = tied_duet()?
+    assert checked.song.notes == 5 && checked.notes(0)[1].end == 168 && checked.notes(1)[0].end == 192
+    assert checked.written[0].places[2].line == 7 && checked.written[0].places[2].tick == 72
+    assert checked.written[0].holds[0].place.line == 7 && checked.written[1].holds[1].place.column == 8
+    assert score.parse(checked.loom())?.notes == 5 && checked.loom().contains("| ~:24 ~:72")
+    let line = checked.line(0)?
+    assert line.events.len() == 4 && line.events[1].tie_out && !line.events[1].tie_in
+    assert line.events[2].start == 96 && line.events[2].end == 168 && line.events[2].tie_in
+}
+
+fn tied_duet() -> Checked fails { soundloom.Error } {
+    check("tempo 120\nkey C major\nmeter 4/4\nrule leap Solo 5\npart Solo mono C4 C6 sine 20\n| C4:48 E4:48!62\n| ~:72 G4\npart Keys 2 C3 G5 organ 15\n| C3+G3:96\n| ~:24 ~:72")?
+}
+
+test "a tie does not reach over a rest" {
+    for before in ["-:96", "@gap"] {
+        let text = "tempo 108\nkey D minor\nmeter 4/4\npattern gap D4:72 -\npart Air mono C4 C5 sine 20\n| $before\n| ~:24 D4:72"
+        let error = try { let _ = check(text)?; Option<soundloom.Position>.None } catch { error => error.position() }
+        assert error == .Some(soundloom.Position { line: 7, column: 3 }) && complaint(text).contains("a tie needs a note")
+    }
+}
+
+test "rests keep their places after a gap in a pattern" {
+    let source = "tempo 110\nkey C major\nmeter 3/4\npattern call C4:12!75 -:12\npart Air mono C4 C6 sine 20\n| @call -:12 -:12 G4"
+    let events = check(source)?.line(0)?.events
+    assert events.len() == 5 && events[1].rest.is_none() && events[3].start == 36
+    let second = events[2].rest.get()?
+    let third = events[3].rest.get()?
+    assert second.line == 6 && second.column == 9 && third.column == 14
+}

@@ -1,0 +1,115 @@
+namespace staff
+
+const CHOIR: str = "tempo 110\nkey C major\nmeter 4/4\nharmony hold Bass Tenor Alto Lead\nchords C:48 G7/B\nchords C\npart Bass mono C2 C4 sine 15\n| *\npart Tenor mono G2 G4 sine 15\n| *\npart Alto mono C3 C5 organ 15\n| *\npart Lead mono G3 G5 bell 15\n"
+
+fn searched(text: str) -> Search fails { soundloom.Error } { Staff.read(text)?.search()? }
+
+fn keys_of(names: str) -> [pitch.Key; 4] {
+    let words = names.split(" ")
+    let out: [pitch.Key; 4] = [pitch.LOWEST; 4]
+    for i in 0..4 { out[i] = pitch.Key.parse(words[i]) ?? pitch.LOWEST }
+    out
+}
+
+fn chord(names: str) -> Voicing { Voicing { keys: .Some(keys_of(names)) } }
+
+fn message_of(text: str) -> str { try { let _ = voice(text)?; "" } catch { error => error.message() } }
+
+test "a template has one slot per chord" {
+    let search = searched("${CHOIR}| G4 *\n| C5")?
+    assert search.chart.len() == 3 && search.pins[0][3] == pitch.Key.parse("G4") && search.pins[1][3].is_none()
+    assert search.pins[2][3] == pitch.Key.parse("C5") && search.pins[2][0].is_none() && searched("${CHOIR}| *")?.pins[2][3].is_none()
+}
+
+test "a wrong pin is never replaced by a guess" {
+    for tail in ["| C5", "| G4 D4 E4\n| *", "| F4 *\n| *", "| C7 *\n| *", "| G4 D4\n| A4:96"] { assert message_of("$CHOIR$tail").contains("Lead") }
+    let bass = "tempo 100\nkey C major\nmeter 4/4\nharmony hold A B C D\nchords C/E\npart A mono C2 C4 sine 10\n| G2\npart B mono G2 G4 sine 10\n| *\npart C mono C3 C5 sine 10\n| *\npart D mono G3 G5 sine 10\n| *"
+    assert message_of(bass).contains("use bass E under C/E")
+}
+
+test "rules narrow the search together" {
+    let rules = "rule spacing Lead Bass 18 42\nrule spacing Lead Bass 12 33\nrule leap Tenor 7\nrule leap Tenor 5\nrule parallels Lead Bass\nrule leading Alto\nrule cadence Lead Bass authentic\n"
+    let limits = searched("$rules${CHOIR}| *")?.limits
+    assert limits.least[3][0] == 18 && limits.most[3][0] == 33 && limits.leaps[1] == 5 && limits.parallel[3][0] && limits.leading[2]
+    assert limits.goals.len() == 1 && limits.goals[0].mark == 2
+    for line in ["rule spacing Lead Alto 13 14", "rule spacing Tenor Lead 1 4", "rule spacing Alto Bass 20 24\nrule spacing Alto Bass 3 12"] {
+        assert message_of("$line\n${CHOIR}| *").starts_with("line ")
+    }
+}
+
+test "every placement holds the whole chord in order" {
+    let search = searched("${CHOIR}| G4 *\n| C5")?
+    for number in 0..2 {
+        let choices = search.choices(number)
+        assert !choices.is_empty()
+        for choice in choices {
+            let keys = choice.keys.get()?
+            let classes = [key.class() for key in keys]
+            assert pitch.Classes.of(classes, 0) == search.chart[number].tones()
+            assert keys[1].above(keys[0]) <= 19 && keys[2].above(keys[1]) <= 12 && keys[3].above(keys[2]) <= 12
+            assert keys[0] < keys[1] && keys[1] < keys[2] && keys[2] < keys[3]
+            assert keys[0].class() == if number == 0 { 0 } else { 11 }
+            assert number == 1 || keys[3] == key("G4")?
+        }
+    }
+}
+
+test "a ninth cannot be placed, silence always can" {
+    let search = searched("${CHOIR}| *")?
+    search.chart[0].chord = .Some(pitch.Chord.parse("C9")?)
+    assert search.choices(0).is_empty()
+    search.chart[0].chord = .None
+    let silence = search.choices(0)
+    assert silence.len() == 1 && silence[0].keys.is_none() && silence[0].cost == 0
+}
+
+test "a step costs its leaps and may be forbidden" {
+    let search = searched("${CHOIR}| *")?
+    let from = chord("C3 G3 E4 G4")
+    let to = chord("D3 A3 F4 A4")
+    assert search.step_cost(from, to, 1) == .Some(52)
+    search.limits.parallel[3][0] = true
+    assert search.step_cost(from, to, 1).is_none()
+    search.limits.parallel[3][0] = false
+    search.limits.leaps[1] = 1
+    assert search.step_cost(from, to, 1).is_none() && search.step_cost(from, SILENT, 1) == .Some(0)
+}
+
+test "a leading tone and an ending need a real step" {
+    let search = searched("${CHOIR}| *")?
+    let from = chord("G2 D3 G3 B3")
+    let to = chord("C3 E3 G3 C4")
+    search.limits.leading[3] = true
+    assert search.step_cost(from, SILENT, 1).is_none() && search.step_cost(from, to, 1).is_some()
+    search.limits.goals.push(Goal { mark: 1, high: 3, low: 0, style: .Authentic })
+    assert search.step_cost(from, to, 1).is_some() && search.step_cost(SILENT, to, 1).is_none()
+    assert search.step_cost(from, chord("E3 E3 G3 C4"), 1).is_none()
+}
+
+test "a dearer first chord can win" {
+    let search = searched("${CHOIR}| *")?
+    let first: Vec<Voicing> = [chord("C3 G3 C4 G4"), Voicing { cost: 5, ..chord("C3 G3 C4 A4") }]
+    let layer = search.connect(first, [chord("C3 G3 C4 C5")], 1)
+    assert layer.len() == 1 && layer[0].before == 1 && layer[0].cost == 41
+}
+
+test "the search tells a chord without place from one without way" {
+    let blocked = message_of("rule leap Lead 1\n${CHOIR}| G4 *\n| C5")
+    assert blocked.contains("no legal transition")
+    assert message_of("${CHOIR.replace("C:48", "C9:48")}| *").contains("C9: no placement")
+}
+
+test "voiced parts can be checked and other parts stay as written" {
+    let voiced = voice("${CHOIR}| G4 *\n| C5\npart Solo mono C4 C6 sine 10\n| C4 E4 F4 G4\n| C4:96")?
+    let checked = check(voiced.text)?
+    assert !voiced.text.contains("*") && voiced.text.contains("| G4:48") && voiced.text.contains("| C5:96") && voiced.changes == 3 && voiced.links > 0
+    assert voiced.text.contains("part Solo mono C4 C6 sine 10\n| C4 E4 F4 G4") && checked.song.notes == 17 && checked.chart.len() == 3
+}
+
+test "borrowed tones and silence stay visible" {
+    let parts = "part Bass mono C2 C4 sine 15\n| *\npart Tenor mono G2 G4 sine 15\n| *\npart Alto mono C3 C5 organ 15\n| *\npart Lead mono G3 G5 bell 15\n| - F#4"
+    let text = voice("tempo 110\nkey C major\nmeter 4/4\nharmony hold Bass Tenor Alto Lead\nchords -:24 D7\n$parts")?.text
+    assert text.contains("| -:24 ?F#4:72") && check(text)?.song.notes == 4
+    let broken = message_of("${CHOIR}| *\npart Solo mono C4 C6 sine 10\n| C4:24\n| C4:96")
+    assert broken.contains("Solo") && broken.contains("add -:72")
+}

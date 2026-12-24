@@ -1,0 +1,108 @@
+namespace staff
+
+fn line_of(text: str) -> Vec<score.Note> fails { soundloom.Error } { score.Library.new().phrase(text)?.notes }
+
+fn paired(high: str, low: str) -> Vec<Pair> fails { soundloom.Error } { pair_up(line_of(high)?, line_of(low)?) }
+
+test "a held voice is divided only where something changes" {
+    let found = paired("E4:36 F4:12 -:12 G4:12", "-:12 C3:12 D3:24 E3:24")?
+    assert [pair.start for pair in found] == [12, 24, 36, 60] && [pair.end for pair in found] == [24, 36, 48, 72]
+    assert found[1].upper == 0 && found[2].lower == 1
+    assert found[1].motion(found[0]) == .Oblique && found[3].motion(found[2]) == .Entry
+}
+
+test "motion and interval survive octaves and crossings" {
+    let found = paired("G4 A4 A4 C5 E5 F5", "C3 D3 D3 C3 F3 G3")?
+    assert found[0].distance() == 19 && found[0].interval() == .Fifth && found[3].interval() == .Octave
+    assert [found[i].motion(found[i - 1]) for i in 1..5] == [Motion.Parallel, .Stationary, .Contrary, .Similar]
+    assert !found[4].is_consonant() && !found[5].is_consonant()
+    let crossed = paired("C3", "G4")?
+    assert crossed[0].distance() == -19 && crossed[0].interval() == .Fifth
+}
+
+test "passing, neighbor and suspended notes are told apart" {
+    let found = paired("E4:12 F4:12 G4:24 E4:12 F4:12 E4:24 F4:36 E4:12", "C3:48 C3:48 D3 C3")?
+    assert figure(found, 1) == .Passing && figure(found, 4) == .Neighbor && figure(found, 7) == .Suspension
+    assert figure(paired("F4 F4:12 E4:12", "D3 C3")?, 1) == .Unclassified
+    assert figure(paired("C5:48", "C3:12 D3:12 E3")?, 1) == .Passing
+}
+
+test "a motion table names both written places" {
+    let checked = check("tempo 110\nkey G major\nmeter 2/4\npart Air mono G4 G5 sine 30\n| G4 A4\npart Low mono G2 D4 bell 15\n| C3:48")?
+    let table = checked.motion("Air", "Low")?
+    assert table.contains("0,24,G4,C3,19,fifth,entry,5,3,7,3") && table.contains("24,48,A4,C3,21,sixth,oblique,5,6,7,3")
+    assert (try checked.motion("Air", "Air")).is_err() && (try checked.motion("Air", "Missing")).is_err()
+    let chords = check("tempo 110\nkey G major\nmeter 2/4\npart Air 2 G4 G5 sine 30\n| G4 A4\npart Low mono G2 D4 bell 15\n| C3:48")?
+    assert (try chords.motion("Air", "Low")).is_err()
+}
+
+test "melody rules cross barlines and start again after a rest" {
+    let rules = "${HEAD}rule leap Air 7\nrule recover Air 5\nrule leading Air\npart Air mono C4 C6 sine 30\n"
+    assert check("$rules| C4 G4\n| F4 -\n| B4 C5")?.song.notes == 5
+    let message = complaint("$rules| C4 A4\n| B4 G4")
+    for text in ["8:6 Air", "9 semitones", "recover", "resolve B4 to C5"] { assert message.contains(text) }
+}
+
+test "a leading tone may not vanish into a rest or the end" {
+    let head = "tempo 110\nkey D minor\nmeter 2/4\nrule leading Air\npart Air mono C4 C6 sine 30\n"
+    for bars in ["| ?C#5 -", "| A4 ?C#5", "| ?C#5 D4"] { assert complaint("$head$bars").contains("resolve C#5 to D5") }
+    assert check("$head| ?C#5 D5")?.song.notes == 2
+}
+
+test "a malformed rule names its line" {
+    let bad = [
+        "leap Air 0", "recover Air 1", "leading missing", "jump Air", "leading Air extra", "spacing Air Air 1 2", "spacing Air Low 5 4",
+        "consonance Air Low 7", "cadence Air Low deceptive", "cadence Air Low half 9", "parallels Air", "leap", "waltz Air Low",
+    ]
+    for rule in bad {
+        let text = "${HEAD}rule $rule\npart Air mono A3 A5 sine 20\n| A4 D4\npart Low mono A2 A4 sine 20\n| D3 D3"
+        assert complaint(text).starts_with("line 4: ")
+    }
+}
+
+test "spacing names the note that crosses a held one" {
+    let message = complaint("${HEAD}rule spacing Air Low 1 16\npart Air mono C3 G5 sine 30\n| G4:48\npart Low mono G2 D5 bell 15\n| C4 A4")
+    assert message.contains("8:6 Low") && message.contains("Air at 6:3") && message.contains("gap -2 semitones")
+}
+
+test "parallel fifths and octaves differ from oblique and contrary motion" {
+    let head = "tempo 110\nkey C major\nmeter 4/4\nrule parallels Air Low\npart Air mono C3 G6 sine 30\n"
+    let low = "part Low mono G2 D5 bell 15\n| C3 D3 E3 F3"
+    let message = complaint("$head| G4 A4 E4 F4\n$low")
+    assert message.contains("2 staff violations") && message.contains("parallel fifth") && message.contains("parallel octave")
+    assert check("$head| G4 G4 A4:12 -:12 C5\n$low")?.song.ticks == 96
+}
+
+test "accents start after the pickup and look at held notes" {
+    let head = "tempo 110\nkey C major\nmeter 3/4 pickup 12\nrule consonance Air Low 36\npart Air mono C3 G6 sine 30\n"
+    let low = "part Low mono G2 D5 bell 15\n| C3:12\n| C3:72\n| C3:60"
+    let message = complaint("$head| D4:12\n| E4:24 D4:48\n| G4:60\n$low")
+    assert message.contains("1 staff violations") && message.contains("second at absolute tick 48")
+    assert check("$head| D4:12\n| E4:24 D4:12 E4:36\n| G4:60\n$low")?.song.ticks == 144
+}
+
+test "a dissonance is a weak passing tone or a prepared suspension" {
+    let head = "${HEAD}rule dissonance Air Low 24\npart Air mono C3 G6 sine 30\n"
+    let low = "part Low mono G2 D5 bell 15\n| C3:48\n| D3 C3"
+    assert check("$head| E4:12 F4:12 G4\n| F4:36 E4:12\n$low")?.song.ticks == 96
+    let message = complaint("$head| E4:12 F4:24 G4:12\n| F4 F4:12 E4:12\n$low")
+    assert message.contains("2 staff violations") && message.contains("weak passing") && message.contains("suspension")
+}
+
+test "an authentic ending needs its bass and its leading step" {
+    let head = "tempo 110\nkey D minor\nmeter 2/4\nrule cadence Air Low authentic\npart Air mono C4 G6 sine 30\n"
+    let low = "part Low mono G1 D5 bell 15\n| A2 D3"
+    for bar in ["?C#5 D5", "E5 D5"] { assert check("$head| $bar\n$low")?.song.notes == 4 }
+    for bar in ["C5 D5", "?C#5 F5", "- D5", "?C#5:12 D5:36", "?C#5 D5:12 -:12"] {
+        assert complaint("$head| $bar\n$low").contains("authentic")
+    }
+}
+
+test "a half ending may lead to a plagal one" {
+    let head = "${HEAD}rule cadence Air Low half 1\nrule cadence Air Low plagal\npart Air mono C4 G6 sine 30\n| C5 B4\n| F4 E4\npart Low mono G1 D5 bell 15\n"
+    assert check("$head| D3 G2\n| F2 C3")?.song.notes == 8
+    let message = complaint("$head| D3 A2\n| G2 C3")
+    assert message.contains("half ending in bar 1") && message.contains("plagal ending in bar 2")
+    let silent = "${HEAD}rule cadence Air Low authentic 2\npart Air mono C4 G6 sine 30\n| B4 C5\n| -:48\npart Low mono G1 D5 bell 15\n| G2 C3\n| -:48"
+    assert complaint(silent).contains("sustain through bar 2")
+}

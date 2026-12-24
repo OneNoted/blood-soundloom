@@ -1,0 +1,218 @@
+namespace staff
+
+const MOST_CHORDS: u64 = 65536
+
+pub struct Mark {
+    pub chord: Option<pitch.Chord>
+    pub place: Place
+    pub start: u64
+    pub end: u64
+}
+
+pub fn Mark.name(mark: Mark) -> str { if mark.chord is .Some(chord) { chord.name() } else { "-" } }
+
+pub fn Mark.tones(mark: Mark) -> pitch.Classes { if mark.chord is .Some(chord) { chord.tones() } else { pitch.SILENCE } }
+
+fn read_marks(mut out: Vec<Mark>, row: Row, bar: u64, origin: u64, ticks: u64) fails { soundloom.Error } {
+    let words = row.words_after("chords")
+    if words.is_empty() { fail .Refused("add a chord or write - for silence") }
+    let tick: u64 = 0
+    for i in 0..words.len() {
+        let (at, word) = words[i]
+        let fields = word.split(":")
+        if fields.len() > 2 || (fields.len() == 1 && i + 1 < words.len()) {
+            fail .Refused("use NAME:TICKS before the final chord, e.g. C:24 G7")
+        }
+        let chord: Option<pitch.Chord> = if fields[0] == "-" { .None } else { .Some(pitch.Chord.parse(fields[0])?) }
+        let length = if fields.len() == 1 { ticks - tick } else { parse.number(fields[1], 1, ticks)? }
+        if length == 0 || tick + length > ticks { fail .Refused("no room for $word in $ticks ticks") }
+        if out.len() >= MOST_CHORDS { fail .Refused("more than $MOST_CHORDS chord symbols") }
+        let place = Place { line: row.line, column: at, bar, tick }
+        out.push(Mark { chord, place, start: origin + tick, end: origin + tick + length })
+        tick += length
+    }
+    if tick != ticks { fail .Refused("add ${ticks - tick} ticks or omit the last chord duration") }
+}
+
+pub fn progression(rows: Vec<Row>, meter: Meter, count: u64) -> Vec<Mark> fails { soundloom.Error } {
+    if rows.len() != count { fail .Refused("write $count chords lines, one for each bar, found ${rows.len()}") }
+    let out: Vec<Mark> = []
+    for bar in 0..count {
+        let ticks = meter.bar_ticks(bar, count)?
+        try { read_marks(mut out, rows[bar], bar + 1, meter.bar_start(bar, count), ticks)? } catch {
+            error => fail .AtLine { line: rows[bar].line, error: .In { name: "bar ${bar + 1}", error } },
+        }
+    }
+    out
+}
+
+fn Staff.read_chart(staff: Staff) -> Vec<Mark> fails { soundloom.Error } {
+    if staff.harmony.is_none() { return [] }
+    progression(staff.chords, staff.meter, staff.bar_count())?
+}
+
+@derive(Copy)
+struct Sonority {
+    start: u64
+    end: u64
+    tones: pitch.Classes
+    lowest: Option<pitch.Key>
+}
+
+fn sonorities(song: score.Song, parts: Vec<u64>) -> Vec<Sonority> {
+    let edges: Vec<u64> = [0, song.ticks]
+    for part in parts {
+        for note in song.tracks[part].phrase.notes {
+            edges.push(note.start)
+            edges.push(note.end)
+        }
+    }
+    edges.sort()
+    edges.dedup()
+    let next = Vec.filled(song.tracks.len(), 0u64)
+    let out: Vec<Sonority> = []
+    for i in 1..edges.len() {
+        let sound = Sonority { start: edges[i - 1], end: edges[i], tones: pitch.SILENCE, lowest: .None }
+        for part in parts {
+            let notes = song.tracks[part].phrase.notes
+            while next[part] < notes.len() && notes[next[part]].end <= sound.start { next[part] += 1 }
+            for at in next[part]..notes.len() {
+                if notes[at].start > sound.start { break }
+                if notes[at].end > sound.start { sound.hear(notes[at].key) }
+            }
+        }
+        out.push(sound)
+    }
+    out
+}
+
+fn Sonority.hear(mut sound: Sonority, key: pitch.Key) {
+    sound.tones.insert(key.class())
+    sound.lowest = .Some(std.num.min(key, sound.lowest ?? key))
+}
+
+@derive(Copy)
+struct Mismatch {
+    mark: u64
+    tick: u64
+    extra: pitch.Classes
+    missing: pitch.Classes
+    bass: Option<pitch.Key>
+}
+
+fn Mark.compare(mark: Mark, number: u64, tones: pitch.Classes, lowest: Option<pitch.Key>, tick: u64) -> Mismatch {
+    let wanted = mark.tones()
+    let bass: Option<pitch.Key> = .None
+    if lowest is .Some(key) && mark.chord is .Some(chord) && chord.lowest().class() != key.class() { bass = lowest }
+    Mismatch { mark: number, tick, extra: tones.without(wanted), missing: wanted.without(tones), bass }
+}
+
+fn Mismatch.is_real(mismatch: Mismatch) -> bool {
+    !mismatch.extra.is_empty() || !mismatch.missing.is_empty() || mismatch.bass.is_some()
+}
+
+fn Mark.blend(mark: Mark, number: u64, sounds: Vec<Sonority>) -> Mismatch {
+    let all = Sonority { start: mark.start, end: mark.end, tones: pitch.SILENCE, lowest: .None }
+    let lowest_at = mark.start
+    let extra_at: Option<u64> = .None
+    for sound in sounds {
+        let tick = std.num.max(sound.start, mark.start)
+        all.tones = all.tones.joined(sound.tones)
+        if sound.lowest is .Some(key) && (all.lowest.is_none() || all.lowest > sound.lowest) {
+            all.lowest = .Some(key)
+            lowest_at = tick
+        }
+        if extra_at.is_none() && !sound.tones.without(mark.tones()).is_empty() { extra_at = .Some(tick) }
+    }
+    let mismatch = mark.compare(number, all.tones, all.lowest, mark.start)
+    if !mismatch.extra.is_empty() { mismatch.tick = extra_at ?? mark.start } else if mismatch.bass.is_some() { mismatch.tick = lowest_at }
+    mismatch
+}
+
+fn mismatches(chart: Vec<Mark>, sounds: Vec<Sonority>, reading: Reading) -> Vec<Mismatch> {
+    let out: Vec<Mismatch> = []
+    let first: u64 = 0
+    for i in 0..chart.len() {
+        let mark = chart[i]
+        while first < sounds.len() && sounds[first].end <= mark.start { first += 1 }
+        let last = first
+        while last < sounds.len() && sounds[last].start < mark.end { last += 1 }
+        let during = sounds.slice(first, last)
+        if reading == .Broken {
+            let mismatch = mark.blend(i, during)
+            if mismatch.is_real() { out.push(mismatch) }
+            continue
+        }
+        for sound in during {
+            let mismatch = mark.compare(i, sound.tones, sound.lowest, std.num.max(sound.start, mark.start))
+            if mismatch.is_real() {
+                out.push(mismatch)
+                break
+            }
+            if reading == .Anchor && mark.chord.is_some() { break }
+        }
+    }
+    out
+}
+
+fn Checked.offender(checked: Checked, parts: Vec<u64>, mismatch: Mismatch) -> str {
+    if mismatch.extra.is_empty() && mismatch.bass.is_none() { return "" }
+    for part in parts {
+        let notes = checked.notes(part)
+        let first = notes.partition_point { note => note.end <= mismatch.tick }
+        for i in first..notes.len() {
+            if notes[i].start > mismatch.tick { break }
+            let key = notes[i].key
+            let guilty = if mismatch.extra.is_empty() { mismatch.bass == .Some(key) } else { mismatch.extra.contains(key.class()) }
+            if !guilty { continue }
+            let place = checked.written[part].places[i]
+            return " (${checked.staff.parts[part].name} at ${place.line}:${place.column}, ${checked.spell(key)})"
+        }
+    }
+    ""
+}
+
+pub fn class_name(scale: pitch.Scale, class: u64) -> str {
+    let middle = pitch.Key.from_midi(60 + class.to_i64()) ?? pitch.LOWEST
+    scale.spell_borrowed(middle).spelling.name()
+}
+
+fn class_names(scale: pitch.Scale, classes: pitch.Classes) -> str {
+    std.text.join([class_name(scale, class) for class in classes.each()], " ")
+}
+
+fn Checked.describe(checked: Checked, parts: Vec<u64>, mismatch: Mismatch) -> str {
+    let mark = checked.chart[mismatch.mark]
+    let place = mark.place
+    let scale = checked.staff.scale
+    let out = "${place.line}:${place.column} ${mark.name()} bar ${place.bar} tick ${place.tick + mismatch.tick - mark.start}"
+    out.push("${checked.offender(parts, mismatch)}:")
+    if !mismatch.extra.is_empty() { out.push(" remove ${class_names(scale, mismatch.extra)}") }
+    if !mismatch.missing.is_empty() { out.push(" add ${class_names(scale, mismatch.missing)}") }
+    if mark.chord is .Some(chord) && mismatch.bass is .Some(bass) {
+        out.push(" put ${class_name(scale, chord.lowest().class())} below ${checked.spell(bass)} or change inversion")
+    }
+    out
+}
+
+fn Checked.judge_harmony(checked: Checked, mut report: Report) {
+    let .Some(harmony) = checked.staff.harmony else { return }
+    if harmony.reading == .Chart { return }
+    for mismatch in mismatches(checked.chart, sonorities(checked.song, harmony.parts), harmony.reading) {
+        let place = checked.chart[mismatch.mark].place
+        report.add(Issue { place, text: checked.describe(harmony.parts, mismatch), rule: .Some(harmony.line) })
+    }
+}
+
+pub fn Checked.chart_table(checked: Checked) -> str fails { soundloom.Error } {
+    if checked.chart.is_empty() { fail .Refused("declare a harmony group and chord changes first") }
+    let out = "bar,tick,start,end,start_frame,end_frame,chord,bass,tones,line,column\n"
+    for mark in checked.chart {
+        let place = mark.place
+        let bass = if mark.chord is .Some(chord) { pitch.Spelling.sharp(chord.lowest().class()).name() } else { "" }
+        let tones = std.text.join([pitch.Spelling.sharp(class).name() for class in mark.tones().each()], " ")
+        out.push("${place.bar},${place.tick},${mark.start},${mark.end},${checked.song.frame(mark.start)},${checked.song.frame(mark.end)},")
+        out.push("${mark.name()},$bass,$tones,${place.line},${place.column}\n")
+    }
+    out
+}

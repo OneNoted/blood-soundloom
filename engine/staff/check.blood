@@ -1,0 +1,224 @@
+namespace staff
+
+@derive(Copy)
+pub struct Hold {
+    pub place: Place
+    pub after: u64
+    pub ticks: u64
+}
+
+@derive(Copy)
+pub struct WrittenRest {
+    pub place: Place
+    pub ticks: u64
+}
+
+pub struct Written {
+    pub places: Vec<Place> = []
+    pub holds: Vec<Hold> = []
+    pub rests: Vec<WrittenRest> = []
+    pub extra_heads: u64 = 0
+}
+
+pub struct Checked {
+    pub staff: Staff
+    pub song: score.Song
+    pub written: Vec<Written>
+    pub chart: Vec<Mark> = []
+}
+
+pub struct Review {
+    pub score: Checked
+    pub report: Report
+}
+
+pub fn Checked.notes(checked: Checked, part: u64) -> [score.Note] from { checked } { checked.song.tracks[part].phrase.notes }
+
+struct Bench {
+    phrase: score.Phrase = score.Phrase {}
+    written: Written = Written {}
+}
+
+pub fn parse_event(text: str) -> score.Token fails { soundloom.Error } {
+    if text == "|" { fail .Refused("start each bar on a separate line") }
+    let token = score.Token.parse(text)?
+    if token is .Repeat { .. } { fail .Refused("put repeats inside a named pattern or write each bar") }
+    token
+}
+
+pub fn check(text: str) -> Checked fails { soundloom.Error } {
+    let review = review(text)?
+    if !review.report.is_clean() { fail .Breaks(review.report) }
+    review.score
+}
+
+pub fn review(text: str) -> Review fails { soundloom.Error } {
+    let staff = Staff.read(text)?
+    let report = Report {}
+    let benches: Vec<Bench> = []
+    let heads: u64 = 0
+    for part in staff.parts { benches.push(staff.check_part(part, mut report, mut heads)?) }
+    if !report.is_clean() { fail .Breaks(report) }
+    let reader = staff.score.clone()
+    let written: Vec<Written> = []
+    for i in 0..benches.len() {
+        reader.song.add(score.Track { phrase: benches[i].phrase.clone(), ..staff.parts[i].sound.clone() })?
+        written.push(benches[i].written.clone())
+    }
+    let checked = Checked { staff, song: reader.finish()?, written }
+    checked.chart = checked.staff.read_chart()?
+    checked.judge(mut report)?
+    Review { score: checked, report }
+}
+
+pub fn Checked.judge(checked: Checked, mut report: Report) fails { soundloom.Error } {
+    for written in checked.staff.rules {
+        let before = report.issues.len()
+        try { checked.apply(written.rule, written.line, mut report)? } catch { error => fail .AtLine { line: written.line, error } }
+        for i in before..report.issues.len() { report.issues[i].rule = .Some(written.line) }
+    }
+    checked.judge_harmony(mut report)
+}
+
+fn Staff.check_part(staff: Staff, part: Part, mut report: Report, mut heads: u64) -> Bench fails { soundloom.Error } {
+    let bench = Bench {}
+    let count = staff.bar_count()
+    if part.bars.len() != count {
+        let place = Place { line: part.line, column: 1, bar: 1, tick: 0 }
+        let first = staff.parts[0].name
+        report.note(part.name, place, "expected $count bars to match $first, found ${part.bars.len()}", [])
+    }
+    for bar in 0..part.bars.len() { staff.check_bar(part, bar, mut bench, mut report, mut heads)? }
+    bench
+}
+
+fn Staff.check_bar(staff: Staff, part: Part, bar: u64, mut bench: Bench, mut report: Report, mut heads: u64) fails { soundloom.Error } {
+    let row = part.bars[bar]
+    let target = try { staff.meter.bar_ticks(bar, part.bars.len())? } catch {
+        error => fail .AtLine { line: row.line, error: .In { name: part.name.clone(), error } },
+    }
+    let place = Place { line: row.line, column: (row.text.find("|") ?? 0) + 1, bar: bar + 1, tick: 0 }
+    let start = bench.phrase.ticks
+    for (column, word) in row.words_after("|") {
+        let here = Place { column, tick: bench.phrase.ticks - start, ..place }
+        try { staff.check_event(part, word, here, mut bench, mut report)? } catch {
+            error => fail .AtColumn { line: row.line, column, place: "${part.name} bar ${bar + 1}", error },
+        }
+        score.check_size(heads + bench.written.places.len() + bench.written.extra_heads, bench.phrase.ticks)?
+    }
+    if bar + 1 == part.bars.len() { heads += bench.written.places.len() + bench.written.extra_heads }
+    let ticks = bench.phrase.ticks - start
+    if ticks == target { return }
+    let repairs: Vec<Repair> = []
+    let advice = "shorten by ${std.num.max(ticks, target) - target} ticks"
+    if ticks < target {
+        let gap = target - ticks
+        advice = if gap <= score.LONGEST_EVENT { "add -:$gap" } else { "add $gap ticks of rests" }
+        repairs.push(Repair { title: "Fill with rest", key: .None, change: .Fill })
+    }
+    report.note(part.name, Place { tick: ticks, ..place }, "expected $target ticks, found $ticks, $advice", repairs)
+}
+
+fn Staff.check_event(staff: Staff, part: Part, word: str, place: Place, mut bench: Bench, mut report: Report) fails { soundloom.Error } {
+    let token = parse_event(word)?
+    if token is .Hold { ticks } {
+        let sounding = bench.phrase.sounding()
+        if sounding == 0 {
+            let reason = "a tie needs a note or chord immediately before it, replace it with a pitch or a rest"
+            report.note(part.name, place, reason, [])
+            bench.phrase.ticks += ticks ?? score.BEAT
+            return
+        }
+        bench.written.extra_heads += sounding
+        bench.written.holds.push(Hold { place, after: bench.written.places.len(), ticks: ticks ?? score.BEAT })
+        staff.score.library.play(mut bench.phrase, token, 0)?
+        return
+    }
+    let start = bench.phrase.ticks
+    let first = bench.phrase.notes.len()
+    staff.score.library.play(mut bench.phrase, token, first)?
+    if token is .Rest { ticks } { bench.written.rests.push(WrittenRest { place, ticks: ticks ?? score.BEAT }) }
+    let together: u64 = 0
+    let attack = start
+    for i in first..bench.phrase.notes.len() {
+        let note = bench.phrase.notes[i]
+        if note.start != attack {
+            attack = note.start
+            together = 0
+        }
+        together += 1
+        let here = Place { tick: place.tick + note.start - start, ..place }
+        bench.written.places.push(here)
+        if together == part.voices + 1 {
+            let reason = "too many simultaneous notes in $word, keep at most ${part.voices} or split the chord across parts"
+            report.note(part.name, here, reason, offers(token, [Repair {
+                title: "Remove ${note.key.name()}", key: .Some(note.key), change: .Remove,
+            }]))
+        }
+        staff.check_key(part, token, word, note.key, here, mut report)
+    }
+}
+
+fn offers(token: score.Token, move repairs: Vec<Repair>) -> Vec<Repair> {
+    if token is .Call { .. } && !repairs.is_empty() {
+        return [Repair { title: "Expand this call", key: repairs[0].key, change: .Unfold }]
+    }
+    repairs
+}
+
+fn Staff.check_key(staff: Staff, part: Part, token: score.Token, word: str, key: pitch.Key, place: Place, mut report: Report) {
+    let tones = token.tones()
+    let outside = key < part.low || key > part.high
+    if !outside && (staff.scale.contains(key) || tones.any { tone => tone.borrowed && tone.key == key }) { return }
+    let name = key.name()
+    let near = staff.scale.nearest(key, part.low, part.high)
+    let repairs: Vec<Repair> = []
+    let advice = "widen the written range"
+    if near is .Some(better) {
+        let to = staff.scale.spell(better).name()
+        advice = "try $to"
+        if !tones.any({ tone => tone.key == better }) {
+            repairs.push(Repair { title: "Use $to", key: .Some(key), change: .Pitch { to } })
+        }
+    }
+    if outside {
+        let reason = "$name in $word outside ${part.low.name()}..${part.high.name()}, $advice"
+        report.note(part.name, place, reason, offers(token, repairs))
+        return
+    }
+    let permission = if token is .Call { .. } { "spell out the pattern with ?$name" } else { "write ?$name" }
+    repairs.push(Repair { title: "Allow $name", key: .Some(key), change: .Borrow })
+    report.note(part.name, place, "$name outside ${staff.scale.name()} in $word, $advice or $permission", offers(token, repairs))
+}
+
+pub fn Checked.loom(checked: Checked) -> str {
+    let out = checked.staff.prelude.clone()
+    for part in checked.staff.parts {
+        out.push(part.instrument)
+        for i in 0..part.bars.len() {
+            if i > 0 { out.push(" |") }
+            for (_, word) in part.bars[i].words_after("|") { out.push(" ${word.replace("?", "")}") }
+        }
+        out.push("\n")
+    }
+    out
+}
+
+pub fn Checked.summary(checked: Checked) -> str {
+    let staff = checked.staff
+    let size = "parts ${staff.parts.len()}, bars per part ${staff.bar_count()}"
+    "checked ${staff.scale.name()}, $size, notes ${checked.song.notes}, ticks ${checked.song.ticks}"
+}
+
+pub fn Checked.origins(checked: Checked) -> str {
+    let out = "part,line,column,bar,tick,start,end,pitch\n"
+    for i in 0..checked.staff.parts.len() {
+        let name = checked.staff.parts[i].name
+        let notes = checked.notes(i)
+        for j in 0..notes.len() {
+            let place = checked.written[i].places[j]
+            out.push("$name,${place.line},${place.column},${place.bar},${place.tick},${notes[j].start},${notes[j].end},${notes[j].key.name()}\n")
+        }
+    }
+    out
+}

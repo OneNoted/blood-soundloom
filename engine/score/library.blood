@@ -31,6 +31,8 @@ pub struct Library {
     priv patches: Vec<Patch> = []
 }
 
+pub fn Library.new() -> Library { Library {} }
+
 enum Value {
     Music(Phrase)
     Number(i64)
