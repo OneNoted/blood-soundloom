@@ -1,0 +1,20 @@
+namespace soundloom.cli
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } { answer(std.os.args()) }
+
+fn answer(words: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    let command = try { cli.parse<Command>(words)? } catch { usage => return cli.report(usage) }
+    try { run(move command)? } catch {
+        std.sys.IoError { path, kind } => {
+            if kind is .BrokenPipe { return 0 }
+            let hint = if kind is .Exists { " (--replace overwrites it)" } else { "" }
+            std.sys.Stdio.eprintln("soundloom: ${if path.is_empty() { "a file without a name" } else { path }}: $kind$hint")
+            return 3
+        },
+        error => {
+            std.sys.Stdio.eprintln("soundloom: ${error.message()}")
+            return 2
+        },
+    }
+    0
+}

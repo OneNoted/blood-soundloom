@@ -1,0 +1,228 @@
+namespace soundloom.cli
+
+const LONGEST_LISTENING: u64 = 65536
+
+fn recording_in(path: str, bytes: [u8]) -> wav.Recording fails { soundloom.Error } {
+    let _ = expect(path, [.Wav])?
+    try { wav.Recording.read(bytes)? } catch { error => fail at(path, error) }
+}
+
+fn levels(path: str, from: Option<Moment>, to: Option<Moment>) -> str needs { std.sys.Fs } fails { soundloom.Error, std.sys.IoError } {
+    if expect(path, [.Loom, .Staff, .Choir, .Musicxml, .Wav])? != .Wav {
+        if from.is_some() || to.is_some() { fail at(path, .Refused("--from and --to work on recordings")) }
+        let song = read_song(path)?
+        return song.levels(song.whole()?).report()
+    }
+    with_file(path) { bytes =>
+        let recording = recording_in(path, bytes)?
+        let rate = recording.format.rate
+        let start = if from is .Some(moment) { moment.time.at(rate) } else { 0 }
+        let end = if to is .Some(moment) { moment.time.at(rate) } else { recording.frames }
+        if start >= end || end > recording.frames { fail at(path, .Refused("empty or out-of-range window")) }
+        let stride = recording.format.stride()
+        wav.analyze(recording.format, recording.audio(bytes)[start * stride..end * stride]).report(rate, start)
+    }?
+}
+
+fn heard(path: str, listening: Listening) -> (Vec<f64>, u64) needs { std.sys.Fs } fails { soundloom.Error, std.sys.IoError } {
+    if listening.a4 < 400 || listening.a4 > 480 { fail .OutOfRange { text: "--a4 ${listening.a4}", low: 400, high: 480 } }
+    with_file(path) { bytes =>
+        let recording = recording_in(path, bytes)?
+        let rate = recording.format.rate
+        let start = listening.from.time.at(rate)
+        if start >= recording.frames { fail at(path, .Refused("window starts outside the recording")) }
+        let length = if listening.length is .Some(moment) { moment.time.at(rate) } else { std.num.min(rate / 10, recording.frames - start) }
+        let samples = try { wav.listen(recording.format, recording.audio(bytes), start, length, listening.channel.engine())? } catch { error => fail at(path, error) }
+        (samples, rate)
+    }?
+}
+
+fn tune(path: str, listening: Listening) -> str needs { std.sys.Fs } fails { soundloom.Error, std.sys.IoError } {
+    let (samples, rate) = heard(path, listening)?
+    let .Some(found) = wav.fundamental(samples, rate) else { return "unpitched\n" }
+    let note = wav.tuning(found.hertz, listening.a4)
+    "${decibel.hundredths(found.hertz)} Hz, $note, clarity ${decibel.hundredths(found.clarity)}\n"
+}
+
+fn spectrum(path: str, listening: Listening) -> str needs { std.sys.Fs } fails { soundloom.Error, std.sys.IoError } {
+    let (samples, rate) = heard(path, listening)?
+    let out = "Hz,dBFS,tuning\n"
+    for partial in wav.partials(samples, rate, 10) {
+        out.push("${decibel.hundredths(partial.hertz)},${decibel.text(partial.level)},${wav.tuning(partial.hertz, listening.a4)}\n")
+    }
+    out
+}
+
+struct Revision {
+    from: Option<Moment>
+    to: Option<Moment>
+    reverse: bool
+    lead: Option<Moment>
+    tail: Option<Moment>
+    clear: bool
+    root: Option<Pitch>
+    cues: Vec<NamedCue>
+    loops: Vec<Ring>
+}
+
+fn Revision.cut(revision: Revision, frames: u64, rate: u64) -> wav.Cut {
+    wav.Cut {
+        start: if revision.from is .Some(moment) { moment.time.at(rate) } else { 0 },
+        end: if revision.to is .Some(moment) { moment.time.at(rate) } else { frames },
+        before: if revision.lead is .Some(moment) { moment.time.at(rate) } else { 0 },
+        after: if revision.tail is .Some(moment) { moment.time.at(rate) } else { 0 },
+        reversed: revision.reverse,
+    }
+}
+
+fn Revision.mark(revision: Revision, mut marks: wav.Marks, rate: u64, frames: u64) fails { soundloom.Error } {
+    if revision.root is .Some(note) { marks.tuning = .Some(wav.Tuning { root: note.key.midi() }) }
+    for cue in revision.cues {
+        let frame = cue.at.at(rate)
+        if frame >= frames { fail .Refused("cue ${cue.label} is outside the new recording") }
+        marks.cues.push(wav.Cue { frame, label: cue.label.clone() })
+    }
+    for ring in revision.loops {
+        let start = ring.start.at(rate)
+        let end = ring.end.at(rate)
+        if start >= end || end > frames { fail .Refused("loop $start..$end is outside the new recording") }
+        marks.loops.push(wav.Loop { start, end, plays: ring.plays })
+    }
+}
+
+fn edit(path: str, target: Target, revision: Revision) needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
+    let _ = expect(target.output, [.Wav])?
+    with_file(path) { bytes =>
+        let recording = recording_in(path, bytes)?
+        let format = recording.format
+        let cut = revision.cut(recording.frames, format.rate)
+        let frames = try { cut.frames(recording.frames, format.stride())? } catch { error => fail at(path, error) }
+        let marks = if revision.clear { wav.Marks {} } else { cut.marks(recording.marks(bytes)?) }
+        revision.mark(mut marks, format.rate, frames)?
+        let header = wav.header_for(recording.header, frames, marks)?
+        target.stream { file =>
+            std.sys.Fs.write_all(file, header)?
+            cut.write(format, recording.audio(bytes)) { block => std.sys.Fs.write_all(file, block)? }?
+            ""
+        }?
+    }?
+}
+
+fn split(path: str, by: Division, into: Option<str>, replace: bool) needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
+    with_file(path) { bytes =>
+        let recording = recording_in(path, bytes)?
+        let rate = recording.format.rate
+        let audio = recording.audio(bytes)
+        let marks = recording.marks(bytes)?
+        let takes = match by {
+            .Cues => wav.cue_takes(marks.cues, recording.frames),
+            .Loops => wav.loop_takes(marks.loops),
+            .Quiet { decibels, gap, margin } => {
+                wav.quiet_takes(recording.format, audio, wav.Quiet { decibels, gap: gap.at(rate), margin: margin.at(rate) })?
+            },
+        }
+        if into is .Some(prefix) {
+            if takes.is_empty() { fail at(path, .Refused("no takes found")) }
+            for i in 0..takes.len() { check_new(take_name(prefix, i), replace)? }
+        }
+        let table = "take,start,end,frames\n"
+        for i in 0..takes.len() {
+            let cut = takes[i]
+            table.push("${i + 1},${cut.start},${cut.end},${cut.length()}\n")
+            let .Some(prefix) = into else { continue }
+            let header = wav.header_for(recording.header, cut.length(), cut.marks(marks))?
+            Target { output: take_name(prefix, i), replace }.fill { file =>
+                std.sys.Fs.write_all(file, header)?
+                cut.write(recording.format, audio) { block => std.sys.Fs.write_all(file, block)? }?
+            }?
+        }
+        print(table)?
+    }?
+}
+
+fn take_name(prefix: str, index: u64) -> str {
+    let name = prefix.clone()
+    std.text.push_u64_pad_start(mut name, index + 1, 4, std.text.Char('0'))
+    "$name.wav"
+}
+
+fn resample(path: str, target: Target, rate: u64) needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
+    let _ = expect(target.output, [.Wav])?
+    with_file(path) { bytes =>
+        let recording = recording_in(path, bytes)?
+        let format = recording.format
+        let resampler = wav.Resampler.new(format.rate, rate)?
+        let frames = resampler.frame(recording.frames)
+        let marks = resampler.marks(recording.marks(bytes)?, frames)
+        let header = wav.header_for(recording.header_at(rate), frames, marks)?
+        target.stream { file =>
+            std.sys.Fs.write_all(file, header)?
+            score.Window { start: 0, count: frames }.each_block { block =>
+                std.sys.Fs.write_all(file, format.encode(resampler.convert(format, recording.audio(bytes), block.start, block.count)))?
+            }?
+            std.sys.Fs.write_all(file, wav.padding(format, frames))?
+            ""
+        }?
+    }?
+}
+
+fn read_recipe(path: str, name: str, recording: wav.Recording) -> master.Recipe needs { std.sys.Fs } fails { soundloom.Error, std.sys.IoError } {
+    let text = std.sys.Fs.read_regular_bounded(path, MIB)?.to_str() ?? fail at(path, .Refused("not UTF-8 text"))
+    try { master.Recipe.parse(text, recording.format, recording.frames)? } catch { error => fail at("$path for $name", error) }
+}
+
+fn master(recipe: str, files: Vec<str>, album: bool, replace: bool) needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
+    if files.is_empty() || files.len() > 256 || files.len() % 2 != 0 { fail .Refused("expected 1 to 128 pairs of a recording to read and one to write") }
+    let outputs: Vec<str> = []
+    for i in 0..files.len() / 2 {
+        let output = files[2 * i + 1]
+        if output == files[2 * i] || outputs.contains(output) { fail .Refused("$output is named twice") }
+        check_new(output, replace)?
+        outputs.push(output.clone())
+    }
+    let gains: Vec<f64> = []
+    let whole = master.Album.new()
+    let shared = 1.0
+    for i in 0..files.len() / 2 {
+        with_file(files[2 * i]) { bytes =>
+            let recording = recording_in(files[2 * i], bytes)?
+            let steps = read_recipe(recipe, files[2 * i], recording)?
+            let audio = recording.audio(bytes)
+            let .Some(target) = steps.target else { gains.push(1.0); return }
+            if album { whole.add(steps.measure(recording.format, audio), recording.format) } else { gains.push(steps.normal_gain(recording.format, audio)) }
+            if album { shared = whole.gain(target) }
+        }?
+    }
+    for i in 0..files.len() / 2 {
+        with_file(files[2 * i]) { bytes =>
+            let recording = recording_in(files[2 * i], bytes)?
+            let steps = read_recipe(recipe, files[2 * i], recording)?
+            let fields = steps.header(recording)
+            let format = wav.Format.parse(fields)?
+            let header = wav.header_for(fields, recording.frames, recording.marks(bytes)?)?
+            let gain = if album { shared } else { gains[i] }
+            Target { output: files[2 * i + 1].clone(), replace }.stream { file =>
+                std.sys.Fs.write_all(file, header)?
+                let report = steps.deliver(recording.format, recording.audio(bytes), gain, format) { block => std.sys.Fs.write_all(file, block)? }?
+                "\n${report.text().trim_end()}"
+            }?
+        }?
+    }
+}
+
+fn audit(recipe: str, path: str) -> str needs { std.sys.Fs } fails { soundloom.Error, std.sys.IoError } {
+    with_file(path) { bytes =>
+        let recording = recording_in(path, bytes)?
+        let steps = read_recipe(recipe, path, recording)?
+        let audio = recording.audio(bytes)
+        let format = wav.Format.parse(steps.header(recording))?
+        steps.deliver(recording.format, audio, steps.normal_gain(recording.format, audio), format) { _ => {} }.text()
+    }?
+}
+
+fn response(recipe: str, path: str, hertz: Option<u64>) -> str needs { std.sys.Fs } fails { soundloom.Error, std.sys.IoError } {
+    with_file(path) { bytes =>
+        let recording = recording_in(path, bytes)?
+        read_recipe(recipe, path, recording)?.response_table(recording.format.rate, hertz.map { move value => value.to_f64() })
+    }?
+}

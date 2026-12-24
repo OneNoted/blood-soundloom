@@ -1,0 +1,103 @@
+namespace soundloom.cli
+
+fn run(move command: Command) needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
+    match move command {
+        .Info { file } => print(describe(file)?)?,
+        .Render { source, target, track, from, to, peak } => render(source, target, Selection { track, from, to, peak })?,
+        .Convert { input, target, part } => convert(input, target, part)?,
+        .Page { .. } => fail .Refused("not yet"),
+        .Kit { .. } => fail .Refused("not yet"),
+        .Check { score } => print("${read_checked(score)?.summary()}\n")?,
+        .Suggest { score, issue } => {
+            let text = read_staff(score)?
+            print(try { staff.suggestions(text, issue)? } catch { error => fail at(score, error) })?
+        },
+        .Resolve { score, target, issue, choice } => {
+            let text = read_staff(score)?
+            target.save(std.bytes.of_str(try { staff.resolve(text, issue, choice)? } catch { error => fail at(score, error) }))?
+        },
+        .Events { score } => print(read_song(score)?.events())?,
+        .Origins { score } => print(read_checked(score)?.origins())?,
+        .Chart { score } => print(read_checked(score)?.chart_table()?)?,
+        .Motion { score, upper, lower } => print(read_checked(score)?.motion(upper, lower)?)?,
+        .Keys { score, policy } => print(read_checked(score)?.key_table(policy.engine())?)?,
+        .Rekey { score, target, tonic, policy } => {
+            let text = read_staff(score)?
+            target.save(std.bytes.of_str(try { staff.rekey(text, tonic, policy.engine())? } catch { error => fail at(score, error) }))?
+        },
+        .Register { score, target, part, octaves } => {
+            let text = read_staff(score)?
+            target.save(std.bytes.of_str(try { staff.change_register(text, part, octaves)? } catch { error => fail at(score, error) }))?
+        },
+        .Pitch { note } => print("${note.key.name()}: MIDI ${note.key.midi()}, ${hertz(note.key)} Hz\n")?,
+        .Levels { file, from, to } => print(levels(file, from, to)?)?,
+        .Tune { recording, listening } => print(tune(recording, listening)?)?,
+        .Spectrum { recording, listening } => print(spectrum(recording, listening)?)?,
+        .Edit { recording, target, from, to, reverse, lead, tail, clear, root, cue, r#loop } => {
+            edit(recording, target, Revision { from, to, reverse, lead, tail, clear, root, cues: cue, loops: r#loop })?
+        },
+        .Split { recording, by, into, replace } => split(recording, by, into, replace)?,
+        .Resample { recording, target, rate } => resample(recording, target, rate)?,
+        .Master { recipe, files, album, replace } => master(recipe, files, album, replace)?,
+        .Audit { recipe, recording } => print(audit(recipe, recording)?)?,
+        .Response { recipe, recording, at } => print(response(recipe, recording, at)?)?,
+        .Bind { project, target, lane, recording, root } => bind(project, target, lane, recording, root)?,
+        .Unbind { project, target, lane } => {
+            let known = read_project(project)?
+            known.lanes[lane_index(lane)?].sample = .None
+            target.save(known.to_bytes())?
+        },
+        .Extract { project, target, lane, baked } => {
+            let known = read_project(project)?
+            let .Some(sample) = known.lanes[lane_index(lane)?].sample else { fail at(project, .Refused("lane $lane has no recording")) }
+            target.save(if baked { sample.bake()? } else { sample.to_wav()? })?
+        },
+        .Regrid { samples, notes, target } => {
+            let donor = read_project(samples)?
+            let known = read_project(notes)?
+            for i in 0..known.lanes.len() { known.lanes[i].sample = donor.lanes[i].sample.clone() }
+            target.save(known.to_bytes())?
+        },
+    }
+}
+
+fn hertz(key: pitch.Key) -> str {
+    let text = "${key.millihertz() / 1000}."
+    std.text.push_u64_pad_start(mut text, key.millihertz() % 1000, 3, std.text.Char('0'))
+    text
+}
+
+fn lane_index(number: u64) -> u64 fails { soundloom.Error } {
+    if number < 1 || number > 8 { fail .OutOfRange { text: "lane $number", low: 1, high: 8 } }
+    number - 1
+}
+
+fn bind(project: str, target: Target, lane: u64, recording: str, root: Option<Pitch>) needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
+    let known = read_project(project)?
+    let index = lane_index(lane)?
+    let fallback = known.lanes[index].root
+    let key = root.map { move pitch => pitch.key }
+    known.lanes[index].sample = .Some(with_file(recording) { bytes =>
+        try { studio.Sample.read(bytes, key, fallback)? } catch { error => fail at(recording, error) }
+    }?)
+    target.save(known.to_bytes())?
+}
+
+fn describe(path: str) -> str needs { std.sys.Fs } fails { soundloom.Error, std.sys.IoError } {
+    match Kind.of(path)? {
+        .Loom => "${read_song(path)?.summary()}\n",
+        .Staff | .Choir | .Musicxml => {
+            let checked = read_checked(path)?
+            "${checked.summary()}\n${checked.song.summary()}\n"
+        },
+        .Slt | .Slp | .Slb | .Mid => read_project(path)?.summary(),
+        .Mix => load_mix(path)?.timeline.table(),
+        .Slx => read_session(path)?.timeline.table(),
+        .Set => load_set(path)?.list.table(),
+        .Wav => with_file(path) { bytes =>
+            let recording = recording_in(path, bytes)?
+            recording.describe(recording.marks(bytes)?)
+        }?,
+        .Html => fail at(path, .Refused("a page is made to be opened in a browser")),
+    }
+}

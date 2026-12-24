@@ -1,0 +1,148 @@
+namespace soundloom.cli
+
+const CHUNK: u64 = 65536
+
+struct Selection {
+    track: Option<str>
+    from: Option<str>
+    to: Option<str>
+    peak: Option<u64>
+}
+
+fn Selection.is_everything(selection: Selection) -> bool {
+    selection.track.is_none() && selection.from.is_none() && selection.to.is_none() && selection.peak.is_none()
+}
+
+fn render(source: str, target: Target, selection: Selection) needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
+    let _ = expect(target.output, [.Wav])?
+    let kind = expect(source, [.Loom, .Staff, .Choir, .Musicxml, .Slt, .Slp, .Slb, .Mid, .Mix, .Slx, .Set])?
+    match kind {
+        .Loom | .Staff | .Choir | .Musicxml => render_song(source, target, selection)?,
+        .Mix | .Slx => {
+            if selection.peak.is_some() { fail at(source, .Refused("--peak works on scores, use soundloom master on the recording")) }
+            if kind == .Mix { render_mix(source, target, selection)? } else { render_session(source, target, selection)? }
+        },
+        _ => {
+            if !selection.is_everything() { fail at(source, .Refused("--track, --from, --to and --peak work on scores and mixes")) }
+            if kind == .Set { return render_set(source, target)? }
+            target.save(read_project(source)?.to_wav(.Playlist)?)?
+        },
+    }
+}
+
+fn pick_track(checked: Option<staff.Checked>, name: str) -> u64 fails { soundloom.Error } {
+    if checked is .Some(score) && score.staff.parts.find_index({ part => part.name == name }) is .Some(index) { return index + 1 }
+    std.text.parse_u64(name) ?? fail .Unknown { what: "track", name: name.clone() }
+}
+
+fn render_song(source: str, target: Target, selection: Selection) needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
+    let staff: Option<staff.Checked> = if Kind.of(source)?.is_staff() { .Some(read_checked(source)?) } else { .None }
+    let song = if staff is .Some(checked) { checked.song.clone() } else { read_song(source)? }
+    if selection.track is .Some(name) { song = song.solo(pick_track(staff, name)?)? }
+    let from = if selection.from is .Some(text) { parse.number(text, 0, song.ticks)? } else { 0 }
+    let to = if selection.to is .Some(text) { parse.number(text, 1, song.ticks)? } else { song.ticks }
+    let window = song.section(from, to)?
+    let gain = if selection.peak is .Some(percent) { song.normal_gain(window, percent)? } else { score.Gain {} }
+    let format = wav.Format.studio(song.rate, if song.stereo { .Stereo } else { .Mono })
+    let header = wav.header(format, window.count, wav.Marks {})?
+    target.stream { file =>
+        std.sys.Fs.write_all(file, header)?
+        song.play(window, gain) { samples => std.sys.Fs.write_all(file, wav.pcm16(samples))? }?
+        ""
+    }?
+}
+
+struct Mix {
+    timeline: mix.Timeline
+    materials: Vec<mix.Material>
+}
+
+fn beside(path: str, name: str) -> str { std.path.join(std.path.parent(path) ?? "", name) }
+
+fn read_material(path: str, name: str, origin: mix.Origin, mut budget: u64) -> mix.Material needs { std.sys.Fs } fails { soundloom.Error, std.sys.IoError } {
+    let file = beside(path, origin.path)
+    if Kind.of(file)? == .Wav {
+        return with_file(file) { bytes => try { origin.material(bytes)? } catch { error => fail at(name, error) } }?
+    }
+    let bytes = read(file, Kind.of(file)?)?
+    if bytes.len() > budget { fail at(path, .Refused("score and grid sources exceed ${LARGEST_SOURCES / MIB} MiB")) }
+    budget -= bytes.len()
+    try { origin.material(bytes)? } catch { error => fail at(name, error) }
+}
+
+fn load_mix(path: str) -> Mix needs { std.sys.Fs } fails { soundloom.Error, std.sys.IoError } {
+    let _ = expect(path, [.Mix])?
+    let text = read_text(path, .Mix)?
+    let sketch = try { mix.Sketch.parse(text)? } catch { error => fail at(path, error) }
+    let materials: Vec<mix.Material> = []
+    let lengths: Vec<u64> = []
+    let budget = LARGEST_SOURCES
+    for source in sketch.timeline.sources {
+        let material = read_material(path, source.name, source.origin, mut budget)?
+        lengths.push(material.frames()?)
+        materials.push(material)
+    }
+    Mix { timeline: try { sketch.resolve(lengths)? } catch { error => fail at(path, error) }, materials }
+}
+
+fn render_mix(source: str, target: Target, selection: Selection) needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
+    let mix = load_mix(source)?
+    let section = mix.timeline.section(selection.track, selection.from, selection.to)?
+    let header = mix.timeline.header(section)?
+    let deck = mix.timeline.deck(mix.materials, section)?
+    target.stream { file =>
+        std.sys.Fs.write_all(file, header)?
+        let peaks = deck.play(section) { bytes => std.sys.Fs.write_all(file, bytes)? }?
+        ": ${peaks.report(section)}"
+    }?
+}
+
+fn read_session(path: str) -> mix.Session needs { std.sys.Fs } fails { soundloom.Error, std.sys.IoError } {
+    let bytes = read(path, .Slx)?
+    try { mix.Session.read(bytes)? } catch { error => fail at(path, error) }
+}
+
+fn render_session(source: str, target: Target, selection: Selection) needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
+    let session = read_session(source)?
+    let section = session.timeline.section(selection.track, selection.from, selection.to)?
+    let header = session.timeline.header(section)?
+    target.stream { file =>
+        std.sys.Fs.write_all(file, header)?
+        let peaks = mix.Peaks {}
+        score.Window { start: section.start, count: section.end - section.start }.each_block { block =>
+            std.sys.Fs.write_all(file, wav.pcm16(peaks.limit(session.render(block, section.only))))?
+        }?
+        ": ${peaks.report(section)}"
+    }?
+}
+
+struct Concert {
+    list: mix.SetList
+    materials: Vec<mix.Material>
+}
+
+fn load_set(path: str) -> Concert needs { std.sys.Fs } fails { soundloom.Error, std.sys.IoError } {
+    let _ = expect(path, [.Set])?
+    let text = read_text(path, .Set)?
+    let list = try { mix.SetList.parse(text)? } catch { error => fail at(path, error) }
+    let materials: Vec<mix.Material> = []
+    let lengths: Vec<u64> = []
+    let budget = LARGEST_SOURCES
+    for song in list.songs {
+        let material = read_material(path, song.name, song.origin, mut budget)?
+        lengths.push(material.frames()?)
+        materials.push(material)
+    }
+    try { list.schedule(lengths)? } catch { error => fail at(path, error) }
+    Concert { list, materials }
+}
+
+fn render_set(source: str, target: Target) needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
+    let concert = load_set(source)?
+    let header = concert.list.header()?
+    target.stream { file =>
+        std.sys.Fs.write_all(file, header)?
+        concert.list.play(concert.materials) { bytes => std.sys.Fs.write_all(file, bytes)? }?
+        ""
+    }?
+}

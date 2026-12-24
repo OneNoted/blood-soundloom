@@ -201,6 +201,8 @@ pub struct Album {
     priv peak: f64 = 0.0
 }
 
+pub fn Album.new() -> Album { Album {} }
+
 pub fn Album.add(mut album: Album, levels: Levels, format: wav.Format) {
     let rate = (format.rate * format.channels.count()).to_f64()
     album.duration += levels.count.to_f64() / rate

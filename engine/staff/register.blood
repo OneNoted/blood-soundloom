@@ -122,7 +122,7 @@ fn Checked.fit(checked: Checked, registers: Registers, scale: pitch.Scale, near:
             if from != changed || shifts[to] == far { continue }
             if !registers.rooms[to].fits(far) {
                 let names = "${checked.staff.parts[from].name} and ${checked.staff.parts[to].name}"
-                fail .AtLine { line: bond.line, error: .Refused("this links $names. ${checked.blocked(registers, to)}") }
+                fail .AtLine { line: bond.line, error: .Refused("the rule links $names. ${checked.blocked(registers, to)}") }
             }
             shifts[to] = far
             forced.push(to)
@@ -131,29 +131,75 @@ fn Checked.fit(checked: Checked, registers: Registers, scale: pitch.Scale, near:
     Move { scale, steps: near, shifts }
 }
 
-fn span(scale: pitch.Scale, room: Room, shift: i64) -> str {
-    let .Some((low, high)) = room.played else { return "," }
-    let from = low.moved(shift) ?? low
-    let to = high.moved(shift) ?? high
-    "${scale.spell_borrowed(from).name()},${scale.spell_borrowed(to).name()}"
+@derive(std.Json)
+pub struct Reach {
+    pub low: str
+    pub high: str
 }
 
-pub fn Checked.keys(checked: Checked, policy: Policy) -> str fails { soundloom.Error } {
+@derive(std.Json)
+pub struct PartChoice {
+    pub part: str
+    pub allowed: Reach
+    pub played: Option<Reach>
+    pub shift: Option<i64> = .None
+    pub moved: Option<Reach> = .None
+}
+
+@derive(std.Json)
+pub struct KeyChoice {
+    pub tonic: str
+    pub mode: str
+    pub reason: Option<str> = .None
+    pub parts: Vec<PartChoice> = []
+}
+
+fn Room.reach(room: Room, scale: pitch.Scale, shift: i64) -> Option<Reach> {
+    let (low, high) = room.played?
+    let from = low.moved(shift) ?? low
+    let to = high.moved(shift) ?? high
+    .Some(Reach { low: scale.spell_borrowed(from).name(), high: scale.spell_borrowed(to).name() })
+}
+
+pub fn Checked.keys(checked: Checked, policy: Policy) -> Vec<KeyChoice> fails { soundloom.Error } {
     let registers = checked.registers()?
     let base = checked.staff.scale
-    let out = "source,mode,target,policy,part,lower,upper,played_low,played_high,shift,new_low,new_high,reason\n"
+    let choices: Vec<KeyChoice> = []
     for i in 0..12 {
         let target = if i == 0 { base } else { base.at_tonic((i + base.tonic.class()) % 12)? }
-        let plan = try checked.plan(registers, target, policy)
+        let choice = KeyChoice { tonic: target.tonic.name(), mode: base.mode.name() }
         for part in 0..registers.rooms.len() {
-            let room = registers.rooms[part]
-            let range = checked.staff.parts[part]
-            out.push("${base.tonic.name()},${base.mode.name()},${target.tonic.name()},${policy.name()},${range.name},")
-            out.push("${range.low.name()},${range.high.name()},${span(base, room, 0)}")
-            match plan {
-                .Ok(found) => out.push(",${found.shifts[part]},${span(target, room, found.shifts[part])},\n"),
-                .Err(error) => out.push(",,,,\"${error.message()}\"\n"),
-            }
+            let known = checked.staff.parts[part]
+            choice.parts.push(PartChoice {
+                part: known.name.clone(),
+                allowed: Reach { low: known.low.name(), high: known.high.name() },
+                played: registers.rooms[part].reach(base, 0),
+            })
+        }
+        let plan = try checked.plan(registers, target, policy)
+        match plan {
+            .Ok(found) => {
+                for part in 0..registers.rooms.len() {
+                    choice.parts[part].shift = .Some(found.shifts[part])
+                    choice.parts[part].moved = registers.rooms[part].reach(target, found.shifts[part])
+                }
+            },
+            .Err(error) => { choice.reason = .Some(error.message()) },
+        }
+        choices.push(choice)
+    }
+    choices
+}
+
+fn columns(reach: Option<Reach>) -> str { if reach is .Some(known) { "${known.low},${known.high}" } else { "," } }
+
+pub fn Checked.key_table(checked: Checked, policy: Policy) -> str fails { soundloom.Error } {
+    let source = checked.staff.scale.tonic.name()
+    let out = "source,mode,target,policy,part,lower,upper,played_low,played_high,shift,new_low,new_high,reason\n"
+    for choice in checked.keys(policy)? {
+        for part in choice.parts {
+            out.push("$source,${choice.mode},${choice.tonic},${policy.name()},${part.part},${part.allowed.low},${part.allowed.high},${columns(part.played)},")
+            if part.shift is .Some(shift) { out.push("$shift,${columns(part.moved)},\n") } else { out.push(",,,\"${choice.reason ?? ""}\"\n") }
         }
     }
     out

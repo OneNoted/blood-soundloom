@@ -103,45 +103,39 @@ fn read_step(word: str, voice: synth.Voice) -> Option<Step> {
     .Some(step)
 }
 
-fn Project.read_row(mut project: Project, line: str) -> Option<u64> {
+fn Project.read_row(mut project: Project, line: str, mut seen: Vec<u64>) fails { soundloom.Error } {
     let words = line.split_whitespace()
-    if words.len() != STEPS + 1 || words[0].len() != 2 { return .None }
+    if words.len() != STEPS + 1 || words[0].len() != 2 { fail .Refused("expected a pattern and lane such as A1, then $STEPS steps") }
     let pattern = (words[0].byte(0).to_i64() - 65).to_u64()
     let lane = (words[0].byte(1).to_i64() - 49).to_u64()
-    if pattern >= PATTERNS || lane >= LANES { return .None }
+    if pattern >= PATTERNS || lane >= LANES { fail .Unknown { what: "row", name: "${words[0]}" } }
     let row = pattern * LANES + lane
-    for i in 0..STEPS { project.steps[row * STEPS + i] = read_step(words[i + 1], project.lanes[lane].voice)? }
-    .Some(row)
+    if seen.contains(row) { fail .Duplicate { what: "row", name: "${words[0]}" } }
+    seen.push(row)
+    for i in 0..STEPS {
+        project.steps[row * STEPS + i] = read_step(words[i + 1], project.lanes[lane].voice) ?? fail .Refused("lane ${lane + 1} cannot play ${words[i + 1]}")
+    }
+}
+
+fn Project.read_line(mut project: Project, line: str, number: u64, mut seen: Vec<u64>) fails { soundloom.Error } {
+    if number == 1 {
+        project.mix = read_mix(line) ?? fail .Refused("expected SL1 TEMPO MASTER SWING ECHO ECHO_STEPS DARKEN DRIVE")
+    } else if number == 2 {
+        project.playlist = read_playlist(line) ?? fail .Refused("expected > and up to $MOST_BARS pattern letters from A to H")
+    } else if number <= LANES + 2 {
+        let shape = "VOICE LEVEL PAN KEY MUTED ATTACK DECAY SUSTAIN RELEASE"
+        project.lanes[number - 3] = read_lane(line, number - 2) ?? fail .Refused("expected lane ${number - 2}: $shape")
+    } else if !line.is_empty() { project.read_row(line, mut seen)? }
 }
 
 pub fn Project.parse(text: str) -> Project fails { soundloom.Error } {
     if text.len() > LONGEST_TEXT { fail .Refused("project exceeds 64 KiB") }
     let project = Project.blank()
     let seen: Vec<u64> = []
-    let number: u64 = 0
-    for raw in text.split("\n") {
-        number += 1
-        let line = std.text.strip_suffix(raw, "\r") ?? raw.clone()
-        if !project.read_line(line, number, mut seen) { fail .Refused("invalid tracker line $number") }
+    let lines = text.lines()
+    for i in 0..std.num.max(lines.len(), LANES + 2) {
+        let line = if i < lines.len() { lines[i].clone() } else { "" }
+        try { project.read_line(line, i + 1, mut seen)? } catch { error => fail .AtLine { line: i + 1, error } }
     }
-    if number < LANES + 2 { fail .Refused("invalid tracker line ${number + 1}") }
     project
-}
-
-fn Project.read_line(mut project: Project, line: str, number: u64, mut seen: Vec<u64>) -> bool {
-    if number == 1 {
-        let .Some(mix) = read_mix(line) else { return false }
-        project.mix = mix
-    } else if number == 2 {
-        let .Some(playlist) = read_playlist(line) else { return false }
-        project.playlist = playlist
-    } else if number <= LANES + 2 {
-        let .Some(lane) = read_lane(line, number - 2) else { return number == LANES + 3 }
-        project.lanes[number - 3] = lane
-    } else if !line.is_empty() {
-        let .Some(row) = project.read_row(line) else { return false }
-        if seen.contains(row) { return false }
-        seen.push(row)
-    }
-    true
 }

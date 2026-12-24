@@ -1,0 +1,118 @@
+namespace soundloom.cli
+
+fn only(move texts: Vec<str>) -> str { texts.pop() ?? "" }
+
+@derive(Copy, Eq)
+pub struct Moment { time: wav.Time }
+
+impl cli.Value for Moment {
+    fn kind() -> cli.Kind { .One }
+
+    fn read(move texts: Vec<str>) -> Moment fails { cli.ValueError } {
+        let text = only(texts)
+        let time = wav.Time.parse(text) ?? fail cli.ValueError { text, expected: "frames, or a time such as 20ms or 3s" }
+        Moment { time }
+    }
+
+    fn choices() -> Vec<str> { [] }
+}
+
+@derive(Copy, Eq)
+pub struct Pitch { key: pitch.Key }
+
+impl cli.Value for Pitch {
+    fn kind() -> cli.Kind { .One }
+
+    fn read(move texts: Vec<str>) -> Pitch fails { cli.ValueError } {
+        let text = only(texts)
+        let key = pitch.Key.parse(text) ?? fail cli.ValueError { text, expected: "a note from C0 to B7, such as F#3" }
+        Pitch { key }
+    }
+
+    fn choices() -> Vec<str> { [] }
+}
+
+pub struct NamedCue {
+    at: wav.Time
+    label: str
+}
+
+impl cli.Value for NamedCue {
+    fn kind() -> cli.Kind { .One }
+
+    fn read(move texts: Vec<str>) -> NamedCue fails { cli.ValueError } {
+        let text = only(texts)
+        let expected = "TIME:NAME, such as 20ms:Attack"
+        let parts = text.split_once(":") ?? fail cli.ValueError { text, expected }
+        let at = wav.Time.parse(parts.before) ?? fail cli.ValueError { text, expected }
+        if !parse.is_name(parts.after) || parts.after.len() > 64 { fail cli.ValueError { text, expected } }
+        NamedCue { at, label: parts.after }
+    }
+
+    fn choices() -> Vec<str> { [] }
+}
+
+@derive(Copy)
+pub struct Ring {
+    start: wav.Time
+    end: wav.Time
+    plays: u64
+}
+
+impl cli.Value for Ring {
+    fn kind() -> cli.Kind { .One }
+
+    fn read(move texts: Vec<str>) -> Ring fails { cli.ValueError } {
+        let text = only(texts)
+        let expected = "START:END or START:END:PLAYS, such as 300ms:900ms"
+        let parts = text.split(":")
+        if parts.len() < 2 || parts.len() > 3 { fail cli.ValueError { text, expected } }
+        let start = wav.Time.parse(parts[0]) ?? fail cli.ValueError { text, expected }
+        let end = wav.Time.parse(parts[1]) ?? fail cli.ValueError { text, expected }
+        let plays = if parts.len() == 2 { 0 } else { std.text.parse_u64(parts[2]) ?? fail cli.ValueError { text, expected } }
+        Ring { start, end, plays }
+    }
+
+    fn choices() -> Vec<str> { [] }
+}
+
+@derive(Copy)
+pub enum Division {
+    Cues
+    Loops
+    Quiet { decibels: u64, gap: wav.Time, margin: wav.Time }
+}
+
+impl cli.Value for Division {
+    fn kind() -> cli.Kind { .One }
+
+    fn read(move texts: Vec<str>) -> Division fails { cli.ValueError } {
+        let text = only(texts)
+        if text == "cues" { return .Cues }
+        if text == "loops" { return .Loops }
+        let expected = "cues, loops, or DECIBELS:GAP:MARGIN for silence, such as 48:80ms:10ms"
+        let parts = text.split(":")
+        if parts.len() != 3 { fail cli.ValueError { text, expected } }
+        .Quiet {
+            decibels: std.text.parse_u64(parts[0]) ?? fail cli.ValueError { text, expected },
+            gap: wav.Time.parse(parts[1]) ?? fail cli.ValueError { text, expected },
+            margin: wav.Time.parse(parts[2]) ?? fail cli.ValueError { text, expected },
+        }
+    }
+
+    fn choices() -> Vec<str> { [] }
+}
+
+@derive(Copy, Eq, cli.Value)
+pub enum Policy { Together, Fit, Up, Down }
+
+fn Policy.engine(policy: Policy) -> staff.Policy {
+    match policy { .Together => .Together, .Fit => .Fit, .Up => .Up, .Down => .Down }
+}
+
+@derive(Copy, Eq, cli.Value)
+pub enum Blend { Mid, Side, Left, Right }
+
+fn Blend.engine(blend: Blend) -> wav.Blend {
+    match blend { .Mid => .Mid, .Side => .Side, .Left => .Left, .Right => .Right }
+}

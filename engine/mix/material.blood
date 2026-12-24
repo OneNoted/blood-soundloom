@@ -32,18 +32,18 @@ pub fn Origin.text(origin: Origin) -> str {
     if origin.selector == .Whole { origin.path.clone() } else { "@${origin.selector.text()} ${origin.path}" }
 }
 
-pub fn read_score(path: str, bytes: Vec<u8>) -> score.Song fails { soundloom.Error } {
+pub fn read_score(path: str, bytes: [u8]) -> score.Song fails { soundloom.Error } {
     let text = bytes.to_str() ?? fail .Refused("expected text")
     if path.ends_with(".staff") { return staff.check(text)?.song }
     score.parse(text)?
 }
 
-pub fn read_project(path: str, bytes: Vec<u8>) -> studio.Project fails { soundloom.Error } {
+pub fn read_project(path: str, bytes: [u8]) -> studio.Project fails { soundloom.Error } {
     if path.ends_with(".slt") { return studio.Project.parse(bytes.to_str() ?? fail .Refused("expected text"))? }
     studio.Project.read(bytes)?
 }
 
-pub fn Origin.material(origin: Origin, bytes: Vec<u8>) -> Material fails { soundloom.Error } {
+pub fn Origin.material(origin: Origin, bytes: [u8]) -> Material fails { soundloom.Error } {
     let extension = std.path.extension(origin.path) ?? ""
     match extension {
         "loom" | "staff" => .Score(read_score(origin.path, bytes)?),
@@ -54,7 +54,7 @@ pub fn Origin.material(origin: Origin, bytes: Vec<u8>) -> Material fails { sound
             let cut = origin.selector.cut(recording.format.rate, recording.frames, marks)?
             let stride = recording.format.stride()
             let start = recording.start + cut.start * stride
-            .Audio { format: recording.format, data: bytes.slice(start, start + cut.length() * stride) }
+            .Audio { format: recording.format, data: bytes[start..start + cut.length() * stride].to_vec() }
         },
         _ => fail .Refused("expected .loom, .staff, .slp, .slb, .slt or .wav"),
     }

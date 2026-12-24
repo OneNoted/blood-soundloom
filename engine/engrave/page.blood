@@ -7,7 +7,7 @@ pub fn escaped(text: str) -> str { text.replace("&", "&amp;").replace("<", "&lt;
 
 pub fn title_of(path: str) -> str {
     let name = std.path.file_name(path) ?? path
-    (std.text.strip_suffix(name, ".staff") ?? name).replace("-", " ").replace("_", " ")
+    name.split(".")[0].replace("-", " ").replace("_", " ")
 }
 
 pub fn score_body(checked: staff.Checked, title: str, only: Option<str>, unresolved: u64) -> str fails { soundloom.Error } {

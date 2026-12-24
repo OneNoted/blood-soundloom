@@ -1,0 +1,174 @@
+namespace soundloom.cli
+
+const CHIME: str = "tempo 120\nrate 8000\nsine 40@20 A4 - C5\nbell 20 E5:72\n"
+const DUET: str = "tempo 120\nkey C major\nmeter 4/4\nrule parallels Air Bass\npart Air mono C4 C6 sine 30\n| C5 D5 E5 F5\npart Bass mono C2 C4 triangle 30\n| C3 B2 C3 A2\n"
+const FIFTHS: str = "tempo 120\nkey C major\nmeter 2/4\nrule parallels Air Bass\npart Air mono C4 C6 sine 30\n| G4 A4\npart Bass mono C2 C4 sine 30\n| C3 D3\n"
+const CHOIR: str = "tempo 96\nkey C major\nmeter 4/4\nharmony hold Bass Tenor Alto Soprano\nchords C:48 G\npart Bass mono E2 C4 sine 20\n| * *\npart Tenor mono C3 G4 sine 20\n| * *\npart Alto mono G3 D5 sine 20\n| * *\npart Soprano mono C4 A5 sine 20\n| * *\n"
+const MIX: str = "clock 120 4\nsource one chime.loom\nsource hit hit.wav\ntrack lead 100 50\ntrack low 80 20\nplay lead one 0\nplay low hit 1.2.1\nmark Start 0\n"
+const SET: str = "Opening 100 2 +50 chime.loom\nClosing 80 1 -20 beat.slt\n"
+const RECIPE: str = "highpass 40\nnormalize peak -1\noutput 24\n"
+
+fn beat() -> str {
+    let out = "SL1 120 80 0 0 3 0 0\n>A\n"
+    for lane in 1..9 { out.push("$lane 1 40 50 C4 0 4 0 100 4\n") }
+    out.push("A1 C4 . . . E4 . . . G4!80:75*2 . . . C5 . . .\n")
+    out
+}
+
+fn said(line: str) -> str needs { std.sys.Fs, std.sys.Stdio, std.sys.Stdio.CaptureControl } fails { std.Malformed } {
+    std.sys.Stdio.Capture.clear_stdout()
+    std.sys.Stdio.Capture.clear_stderr()
+    let status = answer(line.split_whitespace())
+    let text = std.sys.Stdio.Capture.stdout_text()?
+    if status == 0 { text } else { "$text${std.sys.Stdio.Capture.stderr_text()?}[$status]" }
+}
+
+fn prepare() needs { std.sys.Fs, std.sys.Stdio, std.sys.Stdio.CaptureControl } fails { std.sys.IoError, std.Malformed } {
+    for (name, text) in [
+        ("chime.loom", CHIME), ("duet.staff", DUET), ("fifths.staff", FIFTHS), ("amen.choir", CHOIR), ("beat.slt", beat()),
+        ("ferry.mix", MIX), ("night.set", SET), ("clean.fx", RECIPE),
+    ] { std.sys.write_text(name, text)? }
+    assert said("render chime.loom hit.wav --to 24")? == "Saved hit.wav\n"
+}
+
+test "every kind of file can be described" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        prepare()?
+        assert said("info chime.loom")? == "120 bpm, 2 tracks, 3 notes, 1500 ms, 8000 Hz\n"
+        assert said("info duet.staff")? == "checked C major, parts 2, bars per part 1, notes 8, ticks 96\n120 bpm, 2 tracks, 8 notes, 2000 ms, 16000 Hz\n"
+        assert said("info amen.choir")?.starts_with("checked C major, parts 4") && said("info beat.slt")?.starts_with("120 bpm, 1 bar, 1 of 8 lanes playing, 2000 ms\n")
+        assert said("info ferry.mix")?.contains("lead,one,0,36000,0,36000,100,0,0\n")
+        assert said("info night.set")?.starts_with("frame,ms,cue\n1200,50,Opening\n")
+        assert said("info hit.wav")?.starts_with("2 ch, 8000 Hz, 16-bit PCM in 16 bits\n4000 frames, 500 ms")
+        assert said("info clean.fx")?.contains("unknown ending") && said("info")?.ends_with("[2]")
+    }
+}
+
+test "a score renders whole, in part, by track and to a peak" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        prepare()?
+        assert said("render chime.loom all.wav")? == "Saved all.wav\n"
+        assert std.sys.Fs.read("all.wav")?.len() == 44 + 12000 * 4
+        assert said("render chime.loom some.wav --from 6 --to 30 --track 2 --peak 90")? == "Saved some.wav\n"
+        assert said("levels some.wav")?.contains("peak -0.92 dBFS") && std.sys.Fs.read("some.wav")?.len() == 44 + 4000 * 4
+        assert said("render duet.staff air.wav --track Air")? == "Saved air.wav\n"
+        assert said("render duet.staff x.wav --track Horn")? == "soundloom: unknown track Horn\n[2]"
+        assert said("render chime.loom x.wav --from 9 --to 9")?.contains("invalid tick range") && said("render chime.loom x.mid")?.ends_with("[2]")
+    }
+}
+
+test "projects, sets, mixes and frozen sessions render too" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        prepare()?
+        assert said("render beat.slt beat.wav")? == "Saved beat.wav\n" && std.sys.Fs.read("beat.wav")?.len() == 44 + 48000 * 4
+        assert said("render night.set night.wav")? == "Saved night.wav\n" && said("info night.wav")?.contains("cue 1200 Opening")
+        let note = said("render ferry.mix ferry.wav")?
+        assert note.starts_with("Saved ferry.wav: 36000 frames, mix peak ") && note.ends_with("clipped 0 samples\n")
+        assert said("convert ferry.mix ferry.slx")? == "Saved ferry.slx\n" && said("render ferry.slx again.wav")?.contains("36000 frames")
+        assert std.sys.Fs.read("ferry.wav")? == std.sys.Fs.read("again.wav")?
+        assert said("render ferry.mix part.wav --track low --from 1.2.1 --to 1.3.1")?.starts_with("Saved part.wav: 12000 frames")
+        assert said("render ferry.mix x.wav --peak 50")?.contains("--peak works on scores") && said("render night.set x.wav --from 3")?.ends_with("[2]")
+    }
+}
+
+test "the two endings say how to convert" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        prepare()?
+        for (from, to) in [
+            ("duet.staff", "duet.loom"), ("duet.staff", "duet.mid"), ("duet.staff", "duet.musicxml"), ("duet.staff", "duet.html"),
+            ("duet.musicxml", "back.staff"), ("duet.staff", "duet.slt"), ("chime.loom", "chime.mid"), ("chime.loom", "chime.slp"), ("chime.slp", "chime.slt"),
+            ("chime.slt", "again.loom"), ("beat.slt", "beat.mid"), ("ferry.mix", "flat.mix"), ("ferry.mix", "ferry.slx"), ("ferry.slx", "thaw.mix"),
+        ] { assert said("convert $from $to")? == "Saved $to\n" }
+        assert said("convert amen.choir amen.staff")?.starts_with("Saved amen.staff: voiced 2 changes, cost ")
+        assert said("convert beat.mid beat.slp")? == "Saved beat.slp: 1 bar, 1 shifted starts, 0 shortened gates\n"
+        assert std.sys.Fs.read_text("flat.mix")? == std.sys.Fs.read_text("thaw.mix")?
+        assert said("check back.staff")? == said("check duet.staff")?
+        assert said("convert duet.staff air.html --part Air")? == "Saved air.html\n" && said("convert duet.staff x.html --part Horn")? == "soundloom: unknown part Horn\n[2]"
+        assert said("convert chime.loom x.staff")? == "soundloom: cannot turn .loom into .staff\n[2]" && said("convert chime.loom x.mid --part A")?.ends_with("[2]")
+    }
+}
+
+test "a finding is listed, repaired and gone" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        prepare()?
+        assert said("check fifths.staff")?.starts_with("soundloom: fifths.staff: 1 staff violations\n") && said("check fifths.staff")?.ends_with("[2]")
+        assert said("suggest fifths.staff 1")?.starts_with("issue,choice,part,bar,tick,line,column,key,before,after,remaining\n1,1,")
+        assert said("resolve fifths.staff fixed.staff 1 1")? == "Saved fixed.staff\n" && said("check fixed.staff")?.starts_with("checked C major")
+        assert said("resolve fifths.staff x.staff 1 9")?.ends_with("[2]") && said("suggest fifths.staff 2")?.ends_with("[2]")
+    }
+}
+
+test "staffs change key and register" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        prepare()?
+        assert said("keys duet.staff")?.lines().len() == 25 && said("keys duet.staff --policy sideways")?.contains("together")
+        assert said("rekey duet.staff d.staff D")? == "Saved d.staff\n" && std.sys.Fs.read_text("d.staff")?.contains("key D major")
+        assert said("register duet.staff low.staff Bass -1")?.contains("keep its shift within -9..12 semitones\n[2]") && said("register duet.staff up.staff Bass 1")? == "Saved up.staff\n"
+        assert said("motion duet.staff Air Bass")?.lines().len() == 5 && said("origins duet.staff")?.lines().len() == 9
+        assert said("events duet.staff")?.lines().len() == 9 && said("chart amen.choir")?.contains("G")
+        assert said("pitch Db4")? == "C#4: MIDI 61, 277.183 Hz\n"
+    }
+}
+
+test "recordings are cut, split, marked and measured" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        prepare()?
+        assert said("edit hit.wav cut.wav --from 1000 --to 250ms --reverse --lead 10ms --tail 20 --root A4 --cue 0:Attack --cue 50ms:Body --loop 100:900 --loop 5ms:9ms:3")? == "Saved cut.wav\n"
+        let facts = said("info cut.wav")?
+        assert facts.contains("1100 frames") && facts.contains("root MIDI 69") && facts.contains("cue 400 Body") && facts.contains("loop 40..72 type 0 plays 3")
+        assert said("split cut.wav")? == "take,start,end,frames\n1,0,400,400\n2,400,1100,700\n"
+        assert said("split cut.wav --by loops --into take-")?.lines().len() == 3 && said("info take-0002.wav")?.contains("32 frames")
+        assert said("split hit.wav --by 40:10ms:2ms")?.lines().len() >= 2 && said("split hit.wav --by sometimes")?.contains("48:80ms:10ms")
+        assert said("tune hit.wav --from 100ms")?.starts_with("219.98 Hz, A3") && said("spectrum hit.wav --from 100ms --channel left")?.starts_with("Hz,dBFS,tuning\n439.99,-7.95,A4")
+        assert said("resample hit.wav hi.wav 16000")? == "Saved hi.wav\n" && said("info hi.wav")?.contains("8000 frames, 500 ms")
+        for line in ["edit hit.wav x.wav --from 9s", "edit hit.wav x.wav --cue 9s:Late", "edit hit.wav x.wav --loop 5:5", "tune hit.wav --a4 300", "levels hit.wav --from 5 --to 5"] {
+            assert said(line)?.ends_with("[2]") && !std.sys.Fs.exists("x.wav")? && !std.sys.Fs.exists("x.wav.part")?
+        }
+    }
+}
+
+test "recipes are audited, applied and shared by an album" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        prepare()?
+        assert said("render chime.loom long.wav")? == "Saved long.wav\n"
+        let expected = said("audit clean.fx hit.wav")?
+        assert expected.contains("peak -1.00 dBFS") && said("master clean.fx hit.wav a.wav")? == "Saved a.wav\n$expected"
+        assert said("info a.wav")?.contains("24-bit PCM") && said("response clean.fx hit.wav --at 40")?.contains("40.00,-3.01,-3.01")
+        let album = said("master clean.fx hit.wav b.wav long.wav c.wav --album")?
+        let gains = [line.split(",")[0].clone() for line in album.lines() if line.starts_with("gain")]
+        assert gains.len() == 2 && gains[0] == gains[1]
+        assert said("master clean.fx hit.wav")?.ends_with("[2]") && said("master clean.fx hit.wav d.wav long.wav d.wav")?.contains("named twice")
+        assert said("master clean.fx hit.wav a.wav")?.ends_with("[3]")
+    }
+}
+
+test "a lane borrows a recording and gives it back" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        prepare()?
+        assert said("bind beat.slt beat.slb 1 hit.wav --root C4")? == "Saved beat.slb\n"
+        assert said("info beat.slb")?.contains("1,C4,12000,once,forward,0,12000,0,12000\n")
+        assert said("extract beat.slb raw.wav 1")? == "Saved raw.wav\n" && said("extract beat.slb baked.wav 1 --baked")? == "Saved baked.wav\n"
+        assert said("info raw.wav")?.contains("12000 frames") && said("extract beat.slb x.wav 2")?.contains("lane 2 has no recording")
+        assert said("convert beat.slt grid.slp")? == "Saved grid.slp\n" && said("regrid beat.slb grid.slp both.slb")? == "Saved both.slb\n"
+        assert std.sys.Fs.read("both.slb")? == std.sys.Fs.read("beat.slb")?
+        assert said("unbind beat.slb plain.slp 1")? == "Saved plain.slp\n" && std.sys.Fs.read("plain.slp")? == std.sys.Fs.read("grid.slp")?
+        assert said("bind beat.slt x.slb 9 hit.wav")?.contains("lane 9 outside 1..8")
+    }
+}
+
+test "existing files stay unless --replace is given, and problems name the file" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        prepare()?
+        let before = std.sys.Fs.read("hit.wav")?
+        assert said("render chime.loom hit.wav")? == "soundloom: hit.wav: File exists (--replace overwrites it)\n[3]"
+        assert std.sys.Fs.read("hit.wav")? == before && said("render chime.loom hit.wav --replace")? == "Saved hit.wav\n"
+        assert said("info gone.loom")? == "soundloom: gone.loom: No such file or directory\n[3]"
+        std.sys.write_text("empty.loom", "")?
+        std.sys.write_text("odd.loom", "tempo 120\nsine 20 H9\n")?
+        std.sys.Fs.write("noise.wav", [1, 2, 3])?
+        std.sys.Fs.write("bytes.loom", [255, 254])?
+        assert said("render empty.loom x.wav")?.starts_with("soundloom: empty.loom: ") && said("info odd.loom")?.starts_with("soundloom: odd.loom: line 2: ")
+        assert said("info noise.wav")?.starts_with("soundloom: noise.wav: ") && said("info bytes.loom")? == "soundloom: bytes.loom: not UTF-8 text\n[2]"
+        assert said("juggle")?.ends_with("[2]") && said("--version")? == "soundloom 0.29.0\n"
+    }
+}

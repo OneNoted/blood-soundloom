@@ -82,6 +82,8 @@ pub fn Song.section(song: Song, from: u64, to: u64) -> Window fails { soundloom.
     Window { start, count }
 }
 
+pub fn Song.whole(song: Song) -> Window fails { soundloom.Error } { song.section(0, song.ticks)? }
+
 pub fn Window.each_block(window: Window, body: Window -> () fails E) fails E {
     let at: u64 = 0
     while at < window.count {
@@ -140,10 +142,10 @@ fn Meter.line(meter: Meter, name: str) -> str {
     "$name: peak ${meter.peak}, RMS ${meter.rms()}, DC $bias, clipped ${meter.clipped}/${meter.count}\n"
 }
 
-pub fn Song.levels(song: Song) -> Levels fails { soundloom.Error } {
+pub fn Song.levels(song: Song, window: Window) -> Levels {
     let left = Meter {}
     let right = Meter {}
-    song.section(0, song.ticks)?.each_block { block =>
+    window.each_block { block =>
         let samples = song.mix(block)
         if !song.stereo {
             for sample in samples { left.observe(sample) }
@@ -162,9 +164,9 @@ pub fn Levels.report(levels: Levels) -> str {
     "${levels.left.line("left")}${right.line("right")}"
 }
 
-pub fn Song.normal_gain(song: Song, percent: u64) -> Gain fails { soundloom.Error } {
+pub fn Song.normal_gain(song: Song, window: Window, percent: u64) -> Gain fails { soundloom.Error } {
     if percent < 1 || percent > 100 { fail .Refused("expected a peak from 1 to 100 percent") }
-    let levels = song.levels()?
+    let levels = song.levels(window)
     let peak = levels.left.peak
     if levels.right is .Some(right) { peak = std.num.max(peak, right.peak) }
     if peak == 0 { Gain {} } else { Gain { target: percent * 32767 / 100, peak } }

@@ -1,0 +1,61 @@
+namespace soundloom.cli
+
+fn convert(input: str, target: Target, part: Option<str>) needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
+    let from = Kind.of(input)?
+    let to = Kind.of(target.output)?
+    if part.is_some() && !(from.is_staff() && (to == .Html || to == .Musicxml)) { fail .Refused("--part chooses a part of a staff for .musicxml or .html") }
+    let bytes = match (from, to) {
+        (.Mix, .Slx) => return target.freeze(input)?,
+        (.Mix, .Mix) => std.bytes.of_str(load_mix(input)?.timeline.text()),
+        (.Slx, .Mix) => std.bytes.of_str(read_session(input)?.timeline.text()),
+        (.Choir, .Staff) => return target.voice(input)?,
+        (.Musicxml, .Staff) => std.bytes.of_str(read_staff(input)?),
+        (.Staff | .Choir | .Musicxml, .Loom) => std.bytes.of_str(read_checked(input)?.loom()),
+        (.Staff | .Choir | .Musicxml, .Mid) => {
+            let checked = read_checked(input)?
+            midi.write(checked.song, checked.titles())?
+        },
+        (.Staff | .Choir, .Musicxml) => std.bytes.of_str(musicxml.write(read_checked(input)?, engrave.title_of(input), part)?),
+        (.Staff | .Choir | .Musicxml, .Html) => std.bytes.of_str(engrave.sheet(read_checked(input)?, engrave.title_of(input), part)?),
+        (.Loom, .Mid) => midi.write(read_song(input)?, midi.Titles.none())?,
+        (.Slt | .Slp | .Slb, .Mid) => read_project(input)?.to_midi(.Playlist),
+        (.Mid, .Slp | .Slt) => return target.import_midi(input, to)?,
+        (.Loom | .Staff | .Choir | .Musicxml | .Slt | .Slp | .Slb, .Slp) => read_project(input)?.grid_bytes(),
+        (.Loom | .Staff | .Choir | .Musicxml | .Slt | .Slp | .Slb, .Slt) => std.bytes.of_str(read_project(input)?.tracker()),
+        (.Slt | .Slp | .Slb | .Mid, .Loom) => std.bytes.of_str(read_project(input)?.to_score()?),
+        _ => fail .Refused("cannot turn .${from.name()} into .${to.name()}"),
+    }
+    target.save(bytes)?
+}
+
+fn Target.voice(target: Target, input: str) needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
+    let text = read_text(input, .Choir)?
+    let voiced = try { staff.voice(text)? } catch { error => fail at(input, error) }
+    target.stream { file =>
+        std.sys.Fs.write_all(file, std.bytes.of_str(voiced.text))?
+        ": voiced ${voiced.changes} changes, cost ${voiced.cost}, ${voiced.links} candidate links"
+    }?
+}
+
+fn Target.import_midi(target: Target, input: str, to: Kind) needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
+    let bytes = read(input, .Mid)?
+    let imported = try { studio.import_midi(bytes)? } catch { error => fail at(input, error) }
+    let project = imported.project
+    target.stream { file =>
+        std.sys.Fs.write_all(file, if to == .Slp { project.grid_bytes() } else { std.bytes.of_str(project.tracker()) })?
+        ": ${studio.counted(project.playlist.len(), "bar")}, ${imported.shifted} shifted starts, ${imported.shortened} shortened gates"
+    }?
+}
+
+fn Target.freeze(target: Target, input: str) needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
+    let mix = load_mix(input)?
+    let header = mix.timeline.session_header()?
+    target.stream { file =>
+        std.sys.Fs.write_all(file, header)?
+        for i in 0..mix.materials.len() {
+            let samples = try { mix.materials[i].pcm(mix.timeline.sources[i].frames)? } catch { error => fail at(mix.timeline.sources[i].name, error) }
+            std.sys.Fs.write_all(file, wav.pcm16([sample.to_i64() for sample in samples].view_of()))?
+        }
+        ""
+    }?
+}

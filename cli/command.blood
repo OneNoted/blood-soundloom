@@ -1,0 +1,281 @@
+namespace soundloom.cli
+
+@derive(cli.Command)
+pub struct Target {
+    @cli.Command(positional: true, help: "File to write")
+    output: str
+    @cli.Command(help: "Replace the file if it exists")
+    replace: bool
+}
+
+@derive(cli.Command)
+pub struct Listening {
+    @cli.Command(value_name: "TIME", default: "0", help: "Where to start listening: frames, 20ms or 3s")
+    from: Moment
+    @cli.Command(value_name: "TIME", help: "How long to listen, a tenth of a second unless given")
+    length: Option<Moment>
+    @cli.Command(default: "mid", help: "Which side of a stereo recording")
+    channel: Blend
+    @cli.Command(value_name: "HERTZ", default: "440", help: "Concert pitch, 400 to 480")
+    a4: u64
+}
+
+@derive(cli.Command)
+@cli.Command(
+    name: "soundloom",
+    version: "soundloom 0.29.0",
+    about: "Write music as text, check it, hear it and mix it",
+    after_help: "Files are known by their ending:\n  scores    .loom, .staff with checked parts and bars, .choir to be voiced\n  studio    .slt text, .slp grid, .slb grid with samples, .mid\n  mixes     .mix timeline, .slx frozen session, .set list of songs\n  exchange  .wav, .mid, .musicxml, .html sheet music\nExit status: 0 fine, 2 refused, 3 file error.",
+)
+pub enum Command {
+    @cli.Command(help: "Describe any file that Soundloom reads")
+    Info {
+        @cli.Command(positional: true, help: "Score, project, mix, set, recording or MusicXML")
+        file: str
+    }
+    @cli.Command(help: "Render a score, project, mix or set to a recording (.wav)")
+    Render {
+        @cli.Command(positional: true, help: "What to play")
+        source: str
+        target: Target
+        @cli.Command(value_name: "NAME", help: "Only one track: a number in a score, a name in a staff or mix")
+        track: Option<str>
+        @cli.Command(value_name: "PLACE", help: "Start: a tick in a score, a bar such as 5.1.1 in a mix")
+        from: Option<str>
+        @cli.Command(value_name: "PLACE", help: "End, counted like the start")
+        to: Option<str>
+        @cli.Command(value_name: "PERCENT", help: "Raise or lower a score so that its peak is there")
+        peak: Option<u64>
+    }
+    @cli.Command(help: "Turn one kind of file into another, as the two file names say")
+    Convert {
+        @cli.Command(positional: true, help: "File to read")
+        input: str
+        target: Target
+        @cli.Command(value_name: "NAME", help: "Only one part, in MusicXML and sheet music")
+        part: Option<str>
+    }
+    @cli.Command(help: "Write a page to practise, edit or arrange a file in a browser, without a server (.html)")
+    Page {
+        @cli.Command(positional: true, help: "Score, project or mix")
+        source: str
+        target: Target
+        @cli.Command(value_name: "NAME", help: "Print and play one part of a staff first")
+        part: Option<str>
+        @cli.Command(help: "Leave out the editor of a staff")
+        player: bool
+    }
+    @cli.Command(help: "Pack a staff for a rehearsal: player, recording, MIDI, MusicXML and sheet music (.zip)")
+    Kit {
+        @cli.Command(positional: true, help: "Checked score (.staff)")
+        score: str
+        target: Target
+    }
+    @cli.Command(help: "Check the parts, bars, harmony and voice leading of a staff")
+    Check {
+        @cli.Command(positional: true, help: "Score (.staff, .choir, .musicxml)")
+        score: str
+    }
+    @cli.Command(help: "List pitch changes that repair one finding of check")
+    Suggest {
+        @cli.Command(positional: true, help: "Score (.staff, .choir, .musicxml)")
+        score: str
+        @cli.Command(positional: true, help: "Which finding, counted from 1")
+        issue: u64
+    }
+    @cli.Command(help: "Write a staff with one of the suggestions applied")
+    Resolve {
+        @cli.Command(positional: true, help: "Score (.staff, .choir, .musicxml)")
+        score: str
+        target: Target
+        @cli.Command(positional: true, help: "Which finding, counted from 1")
+        issue: u64
+        @cli.Command(positional: true, help: "Which suggestion, counted from 1")
+        choice: u64
+    }
+    @cli.Command(help: "List every note of a score with its ticks and frames")
+    Events {
+        @cli.Command(positional: true, help: "Score (.loom or .staff)")
+        score: str
+    }
+    @cli.Command(help: "List every note of a staff with the line and column that wrote it")
+    Origins {
+        @cli.Command(positional: true, help: "Score (.staff, .choir, .musicxml)")
+        score: str
+    }
+    @cli.Command(help: "Compare the chords of a staff with what is played")
+    Chart {
+        @cli.Command(positional: true, help: "Score (.staff, .choir, .musicxml)")
+        score: str
+    }
+    @cli.Command(help: "List the intervals and motions between two parts of a staff")
+    Motion {
+        @cli.Command(positional: true, help: "Score (.staff, .choir, .musicxml)")
+        score: str
+        @cli.Command(positional: true, help: "Name of the upper part")
+        upper: str
+        @cli.Command(positional: true, help: "Name of the lower part")
+        lower: str
+    }
+    @cli.Command(help: "List which keys keep every part of a staff in its range")
+    Keys {
+        @cli.Command(positional: true, help: "Score (.staff, .choir, .musicxml)")
+        score: str
+        @cli.Command(default: "together", help: "How far each part may move")
+        policy: Policy
+    }
+    @cli.Command(help: "Write a staff in another key")
+    Rekey {
+        @cli.Command(positional: true, help: "Score (.staff, .choir, .musicxml)")
+        score: str
+        target: Target
+        @cli.Command(positional: true, help: "New tonic, such as Eb")
+        tonic: str
+        @cli.Command(default: "together", help: "How far each part may move")
+        policy: Policy
+    }
+    @cli.Command(help: "Write a staff with one part moved by octaves")
+    Register {
+        @cli.Command(positional: true, help: "Score (.staff, .choir, .musicxml)")
+        score: str
+        target: Target
+        @cli.Command(positional: true, help: "Name of the part")
+        part: str
+        @cli.Command(positional: true, allow_hyphen_values: true, help: "Octaves up, or down with a minus")
+        octaves: i64
+    }
+    @cli.Command(help: "Tell the MIDI number and frequency of a note")
+    Pitch {
+        @cli.Command(positional: true, help: "Note, such as Db4")
+        note: Pitch
+    }
+    @cli.Command(help: "Measure peak, loudness and clipping of a score or recording")
+    Levels {
+        @cli.Command(positional: true, help: "Score (.loom, .staff) or recording (.wav)")
+        file: str
+        @cli.Command(value_name: "TIME", help: "Where to start in a recording: frames, 20ms or 3s")
+        from: Option<Moment>
+        @cli.Command(value_name: "TIME", help: "Where to stop in a recording")
+        to: Option<Moment>
+    }
+    @cli.Command(help: "Find the pitch of a recording")
+    Tune {
+        @cli.Command(positional: true, help: "Recording (.wav)")
+        recording: str
+        listening: Listening
+    }
+    @cli.Command(help: "List the ten strongest partials of a recording")
+    Spectrum {
+        @cli.Command(positional: true, help: "Recording (.wav)")
+        recording: str
+        listening: Listening
+    }
+    @cli.Command(help: "Cut, reverse, pad and mark a recording")
+    Edit {
+        @cli.Command(positional: true, help: "Recording (.wav)")
+        recording: str
+        target: Target
+        @cli.Command(value_name: "TIME", help: "Cut away everything before: frames, 20ms or 3s")
+        from: Option<Moment>
+        @cli.Command(value_name: "TIME", help: "Cut away everything after")
+        to: Option<Moment>
+        @cli.Command(help: "Play it backwards")
+        reverse: bool
+        @cli.Command(value_name: "TIME", help: "Silence to add in front")
+        lead: Option<Moment>
+        @cli.Command(value_name: "TIME", help: "Silence to add at the end")
+        tail: Option<Moment>
+        @cli.Command(help: "Forget the cues, loops and root note it has")
+        clear: bool
+        @cli.Command(value_name: "NOTE", help: "Root note for samplers")
+        root: Option<Pitch>
+        @cli.Command(value_name: "TIME:NAME", help: "Add a cue, counted in the new recording")
+        cue: Vec<NamedCue>
+        @cli.Command(value_name: "START:END:PLAYS", help: "Add a loop, endless without PLAYS")
+        r#loop: Vec<Ring>
+    }
+    @cli.Command(help: "List the takes in a recording, or write one file for each")
+    Split {
+        @cli.Command(positional: true, help: "Recording (.wav)")
+        recording: str
+        @cli.Command(value_name: "RULE", default: "cues", help: "cues, loops, or DECIBELS:GAP:MARGIN to cut at silence, such as 48:80ms:10ms")
+        by: Division
+        @cli.Command(value_name: "PREFIX", help: "Write PREFIX0001.wav and so on")
+        into: Option<str>
+        @cli.Command(help: "Replace the files if they exist")
+        replace: bool
+    }
+    @cli.Command(help: "Change the sample rate of a recording")
+    Resample {
+        @cli.Command(positional: true, help: "Recording (.wav)")
+        recording: str
+        target: Target
+        @cli.Command(positional: true, help: "New rate, 8000 to 192000")
+        rate: u64
+    }
+    @cli.Command(help: "Process recordings with a recipe")
+    Master {
+        @cli.Command(positional: true, help: "Recipe (.fx)")
+        recipe: str
+        @cli.Command(positional: true, value_name: "INPUT OUTPUT", help: "Pairs of recordings to read and write")
+        files: Vec<str>
+        @cli.Command(help: "Give all recordings the same gain")
+        album: bool
+        @cli.Command(help: "Replace the files if they exist")
+        replace: bool
+    }
+    @cli.Command(help: "Tell what a recipe would do to a recording")
+    Audit {
+        @cli.Command(positional: true, help: "Recipe (.fx)")
+        recipe: str
+        @cli.Command(positional: true, help: "Recording (.wav)")
+        recording: str
+    }
+    @cli.Command(help: "List the frequency response of a recipe")
+    Response {
+        @cli.Command(positional: true, help: "Recipe (.fx)")
+        recipe: str
+        @cli.Command(positional: true, help: "Recording that sets the sample rate and length (.wav)")
+        recording: str
+        @cli.Command(value_name: "HERTZ", help: "Only this frequency")
+        at: Option<u64>
+    }
+    @cli.Command(help: "Load a recording into a lane of a studio project")
+    Bind {
+        @cli.Command(positional: true, help: "Project (.slp, .slb, .slt)")
+        project: str
+        target: Target
+        @cli.Command(positional: true, help: "Lane, 1 to 8")
+        lane: u64
+        @cli.Command(positional: true, help: "Recording up to five seconds long (.wav)")
+        recording: str
+        @cli.Command(value_name: "NOTE", help: "Note that plays the recording as it is, unless the file says so")
+        root: Option<Pitch>
+    }
+    @cli.Command(help: "Remove the recording from a lane of a studio project")
+    Unbind {
+        @cli.Command(positional: true, help: "Project (.slb)")
+        project: str
+        target: Target
+        @cli.Command(positional: true, help: "Lane, 1 to 8")
+        lane: u64
+    }
+    @cli.Command(help: "Write the recording in a lane of a studio project (.wav)")
+    Extract {
+        @cli.Command(positional: true, help: "Project (.slb)")
+        project: str
+        target: Target
+        @cli.Command(positional: true, help: "Lane, 1 to 8")
+        lane: u64
+        @cli.Command(help: "Write what the lane plays: trimmed, reversed and with its loop")
+        baked: bool
+    }
+    @cli.Command(help: "Give the recordings of one studio project to the notes of another")
+    Regrid {
+        @cli.Command(positional: true, help: "Project with the recordings (.slb)")
+        samples: str
+        @cli.Command(positional: true, help: "Project with the notes (.slp, .slt)")
+        notes: str
+        target: Target
+    }
+}

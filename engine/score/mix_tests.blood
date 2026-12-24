@@ -70,7 +70,8 @@ test "automation needs a track, a start and increasing ticks" {
 }
 
 test "the meter tells clipping, balance and silence apart" {
-    let levels = parse("tempo 120\nrate 8000\nsquare 100@0 A4:2\nsquare 100@0 A4:2")?.levels()?
+    let song = parse("tempo 120\nrate 8000\nsquare 100@0 A4:2\nsquare 100@0 A4:2")?
+    let levels = song.levels(song.whole()?)
     let right = levels.right.get()?
     assert levels.left.peak == 65536 && levels.left.clipped > 0 && levels.left.count == 333
     assert right.peak == 0 && right.clipped == 0 && right.rms() == 0 && levels.left.rms() > 28000
@@ -82,9 +83,9 @@ test "the meter tells clipping, balance and silence apart" {
 
 test "normalizing recovers a loud mix and keeps its balance" {
     let song = parse("tempo 120\nrate 8000\nsquare 100@25 A4:2\nsquare 100@25 A4:2")?
-    let gain = song.normal_gain(90)?
+    let gain = song.normal_gain(song.whole()?, 90)?
     let heard: Vec<i64> = []
     song.play(Window { start: 100, count: 1 }, gain) { samples => heard.append_copy(samples) }
     assert heard[0] == -29490 && heard[1] == -14745
-    assert (try song.normal_gain(101)).is_err()
+    assert (try song.normal_gain(song.whole()?, 101)).is_err()
 }

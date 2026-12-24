@@ -1,0 +1,26 @@
+namespace studio
+
+pub fn counted(count: u64, what: str) -> str { "$count $what${if count == 1 { "" } else { "s" }}" }
+
+pub fn Project.summary(project: Project) -> str {
+    let mix = project.mix
+    let sounding = [lane for lane in 0..LANES if !project.lanes[lane].muted && project.is_heard(lane)]
+    let out = "${mix.bpm} bpm, ${counted(project.playlist.len(), "bar")}, ${sounding.len()} of $LANES lanes playing, ${project.frames(.Playlist, 1000)} ms\n"
+    if !project.has_samples() { return out }
+    out.push("lane,root,frames,mode,direction,start,end,loop_start,loop_end\n")
+    for i in 0..LANES {
+        let .Some(sample) = project.lanes[i].sample else { continue }
+        let trim = sample.trim
+        let mode = match trim.playback { .Once => "once", .Loop => "loop", .PingPong => "bounce" }
+        let direction = if trim.reversed { "reverse" } else { "forward" }
+        out.push("${i + 1},${sample.root.name()},${sample.frames.len()},$mode,$direction,${trim.start},${trim.end},${trim.loop_start},${trim.loop_end}\n")
+    }
+    out
+}
+
+fn Project.is_heard(project: Project, lane: u64) -> bool {
+    project.playlist.any { pattern =>
+        let first = Cell { pattern, lane, step: 0 }.index()
+        project.steps.slice(first, first + STEPS).any { step => step.key.is_some() }
+    }
+}

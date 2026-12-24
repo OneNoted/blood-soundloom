@@ -116,6 +116,11 @@ pub fn Peaks.limit(mut peaks: Peaks, samples: Vec<i64>) -> Vec<i64> {
     out
 }
 
+pub fn Peaks.report(peaks: Peaks, section: Section) -> str {
+    let peak = decibel.text(peaks.peak.to_f64() / 32768.0)
+    "${section.end - section.start} frames, mix peak $peak dBFS, clipped ${peaks.clipped} samples"
+}
+
 pub fn Timeline.section(timeline: Timeline, only: Option<str>, start: Option<str>, end: Option<str>) -> Section fails { soundloom.Error } {
     let section = Section {
         start: if start is .Some(text) { timeline.ruler.frame(text)? } else { 0 },

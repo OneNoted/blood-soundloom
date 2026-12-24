@@ -33,9 +33,9 @@ test "tracker text round-trips a whole project" {
     let text = project.tracker()
     assert Project.parse(text)?.to_bytes() == project.to_bytes()
     let complaint = try { Project.parse("${text}Z")?; "" } catch { error => error.message() }
-    assert complaint == "invalid tracker line 44"
+    assert complaint == "line 44: expected a pattern and lane such as A1, then 16 steps"
     let twice = try { Project.parse("${text}A1 . . . . . . . . . . . . . . . .\n")?; "" } catch { error => error.message() }
-    assert twice == "invalid tracker line 44"
+    assert twice == "line 44: duplicate row A1"
     for damage in ["", "SL1 120", text.replace("\n>ABCD", "\n>ABCZ"), text.replace("SL1 116", "SL1 59")] {
         assert (try Project.parse(damage)).is_err()
     }

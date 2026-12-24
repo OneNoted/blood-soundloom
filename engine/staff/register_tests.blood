@@ -93,9 +93,9 @@ test "the same key changes nothing" {
 
 test "a key report covers every part in every key" {
     let checked = duo("rule spacing Air Low 2 48")?
-    let table = checked.keys(.Fit)?
+    let table = checked.key_table(.Fit)?
     assert table.split("\n").len() == 26 && table.contains("C,major,D,fit,Air,A3,G5,E5,G5,-10,F#4,A4,")
-    assert table.contains("C,major,D,fit,Low,G2,G4,G3,C4,2,A3,D4,") && checked.keys(.Up)?.contains("Air plays E5..G5")
+    assert table.contains("C,major,D,fit,Low,G2,G4,G3,C4,2,A3,D4,") && checked.key_table(.Up)?.contains("Air plays E5..G5")
     let silent = check("tempo 110\nkey F major\nmeter 4/4\npart Air mono A3 G5 sine 20\n| E5:96\npart Pause mono G2 G4 sine 20\n| -:96")?
-    assert silent.keys(.Together)?.contains("F,major,G,together,Pause,G2,G4,,,2,,,")
+    assert silent.key_table(.Together)?.contains("F,major,G,together,Pause,G2,G4,,,2,,,")
 }
