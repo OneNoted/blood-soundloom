@@ -65,6 +65,7 @@ test "a count-in has the beats of the bar at the practised tempo" {
     let lead = rehearsal.count_in(settings, 0, 2, 70)?
     assert lead.len() == 48000 && lead[4] != 0 && lead[4] == lead[24004]
     assert lead[12004] == lead[36004] && lead[12004] != lead[4] && lead[4004] == 0
-    assert (try rehearsal.count_in(settings, 0, 3, 70)).is_err()
+    for bars in [std.u64.MAX, 3, 0] { assert (try rehearsal.count_in(settings, 0, bars, 70)).is_err() }
+    assert (try rehearsal.count_in(settings, 0, 1, std.u64.MAX)).is_err() && rehearsal.count_in(settings, std.u64.MAX, 1, 0)?.len() == 24000
     assert rehearsal.audition(0, pitch.Key.parse("A4").get()?)?.len() == 3360
 }

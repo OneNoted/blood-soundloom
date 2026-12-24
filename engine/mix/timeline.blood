@@ -83,7 +83,7 @@ fn Ruler.units(ruler: Ruler, text: str) -> u64 fails { soundloom.Error } {
 pub fn Ruler.frame(ruler: Ruler, text: str) -> u64 fails { soundloom.Error } { ruler.units(text)? / ruler.bpm }
 
 pub fn Ruler.snap(ruler: Ruler, frame: u64, ticks: u64) -> u64 {
-    if ticks == 0 || frame > LONGEST { return frame }
+    if ticks == 0 || ticks > score.MOST_TICKS || frame > LONGEST { return frame }
     let step = ticks * (UNITS_PER_BEAT / score.BEAT)
     std.num.min((frame * ruler.bpm + step / 2) / step * step / ruler.bpm, LONGEST)
 }

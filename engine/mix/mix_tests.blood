@@ -39,6 +39,7 @@ test "snapping finds the exact tick at any tempo" {
         assert ruler.snap(grid + 3, 8) == grid
     }
     assert Ruler {}.snap(6000, 24) == 12000 && Ruler {}.snap(6666, 0) == 6666
+    assert Ruler {}.snap(6666, std.u64.MAX) == 6666 && Ruler {}.snap(std.u64.MAX, 24) == std.u64.MAX
 }
 
 test "declarations name sources, tracks and marks" {

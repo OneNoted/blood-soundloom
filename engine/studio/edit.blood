@@ -68,7 +68,7 @@ pub fn Project.apply(mut project: Project, edit: Edit) fails { soundloom.Error }
             check(pattern < PATTERNS && lane < LANES)?
             let start = Cell { pattern, lane, step: 0 }.index()
             let row = project.steps.slice(start, start + STEPS)
-            for i in 0..STEPS { project.steps[start + (i + steps) % STEPS] = row[i] }
+            for i in 0..STEPS { project.steps[start + (i + steps % STEPS) % STEPS] = row[i] }
         },
         .Fill { pattern, lane, count, from, ladder } => project.fill(pattern, lane, count, from, ladder)?,
         .Paste { pattern, steps } => {
@@ -120,7 +120,7 @@ fn Project.draw(mut project: Project, cell: Cell, steps: u64, key: pitch.Key) fa
 }
 
 fn Project.transpose(mut project: Project, pattern: u64, lane: u64, semitones: i64) fails { soundloom.Error } {
-    check(pattern < PATTERNS && lane < LANES && semitones.abs() <= 95 && project.lanes[lane].voice != .Drums)?
+    check(pattern < PATTERNS && lane < LANES && semitones.unsigned_abs() <= 95 && project.lanes[lane].voice != .Drums)?
     let start = Cell { pattern, lane, step: 0 }.index()
     let moved: Vec<Option<pitch.Key>> = []
     for i in 0..STEPS {

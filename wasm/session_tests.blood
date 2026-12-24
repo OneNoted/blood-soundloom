@@ -82,6 +82,18 @@ test "the arranger keeps its session when an edit is refused" {
     assert session.reply.file == bytes
 }
 
+test "numbers without sense end in an answer, not in a trap" {
+    let session = Session.new()
+    let most = std.u64.MAX
+    for edit in ["{\"Transpose\":{\"pattern\":0,\"lane\":3,\"semitones\":${std.i64.MIN}}}", "{\"InsertBar\":{\"at\":$most,\"pattern\":$most}}"] {
+        assert told(mut session, "studio", "{\"ask\":\"edit\",\"edit\":$edit}", []).starts_with("refused")
+    }
+    let _ = told(mut session, "rehearsal", "{\"ask\":\"review\",\"source\":\"$DUET\",\"title\":\"\",\"part\":null}", [])
+    let settings = "\"settings\":{\"speed\":100,\"click\":0,\"levels\":[100,100]}"
+    assert told(mut session, "rehearsal", "{\"ask\":\"count_in\",$settings,\"frame\":$most,\"bars\":$most,\"volume\":$most}", []).starts_with("refused")
+    assert told(mut session, "rehearsal", "{\"ask\":\"play\",$settings,\"start\":0,\"end\":$most}", []).starts_with("refused")
+}
+
 test "a request that is not one of ours is refused with its place" {
     let session = Session.new()
     assert told(mut session, "studio", "{\"ask\":\"dance\"}", []).starts_with("refused {\"message\":\"the request cannot be read at byte")

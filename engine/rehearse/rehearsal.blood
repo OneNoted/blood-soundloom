@@ -133,13 +133,15 @@ fn Click.add(click: Click, mut out: Vec<i64>, window: score.Window, stereo: bool
 
 pub fn Rehearsal.count_in(rehearsal: Rehearsal, settings: Settings, frame: u64, bars: u64, volume: u64) -> Vec<i64> fails { soundloom.Error } {
     settings.check(rehearsal.score.song.tracks.len())?
+    if bars < 1 || bars > 2 { fail .OutOfRange { text: "$bars bars", low: 1, high: 2 } }
+    if volume > 100 { fail .OutOfRange { text: "volume $volume", low: 0, high: 100 } }
     let song = rehearsal.score.song
     let meter = rehearsal.score.staff.meter
     let marks = song.clock.marks.view_of()
     let current = marks.partition_point { mark => song.frame(mark.tick) <= frame }
     let bpm = marks[std.num.max(current, 1) - 1].bpm
     let count = song.rate * 250 * bars * meter.ticks() / (bpm * settings.speed)
-    if bars < 1 || bars > 2 || count > song.rate * LONGEST_COUNT_IN { fail .Refused("choose a shorter count-in") }
+    if count > song.rate * LONGEST_COUNT_IN { fail .Refused("choose a shorter count-in") }
     let out = Vec.filled(count, 0i64)
     for pulse in 0..bars * meter.ticks() / meter.pulse() {
         let tick = pulse * meter.pulse()
