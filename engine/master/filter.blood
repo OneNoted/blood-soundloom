@@ -1,0 +1,74 @@
+namespace master
+
+const TURN: f64 = 6.283185307179586
+
+@derive(Copy, Eq, std.Enum)
+pub enum Shape { Highpass, Lowpass, Notch, Eq }
+
+@derive(Copy)
+struct Delay {
+    first: f64 = 0.0
+    second: f64 = 0.0
+}
+
+@derive(Copy)
+pub struct Filter {
+    priv b0: f64
+    priv b1: f64
+    priv b2: f64
+    priv a1: f64
+    priv a2: f64
+    priv left: Delay = Delay {}
+    priv right: Delay = Delay {}
+}
+
+pub fn Filter.design(shape: Shape, hertz: f64, q: f64, decibels: f64, rate: u64) -> Filter fails { soundloom.Error } {
+    if hertz < 5.0 || hertz * 2.0 >= rate.to_f64() { fail .Refused("frequency must be at least 5 Hz and below Nyquist") }
+    let radians = TURN * hertz / rate.to_f64()
+    let cosine = radians.cos()
+    let alpha = radians.sin() / (2.0 * q)
+    let k = if shape == .Eq { decibel.amplitude(decibels * 0.5) } else { 1.0 }
+    let a0 = 1.0 + alpha / k
+    let a1 = -2.0 * cosine / a0
+    let a2 = (1.0 - alpha / k) / a0
+    match shape {
+        .Highpass => {
+            let b = (1.0 + cosine) / (2.0 * a0)
+            Filter { b0: b, b1: -2.0 * b, b2: b, a1, a2 }
+        },
+        .Lowpass => {
+            let b = (1.0 - cosine) / (2.0 * a0)
+            Filter { b0: b, b1: 2.0 * b, b2: b, a1, a2 }
+        },
+        .Notch => Filter { b0: 1.0 / a0, b1: a1, b2: 1.0 / a0, a1, a2 },
+        .Eq => Filter { b0: (1.0 + alpha * k) / a0, b1: a1, b2: (1.0 - alpha * k) / a0, a1, a2 },
+    }
+}
+
+pub fn Filter.response(filter: Filter, hertz: f64, rate: u64) -> f64 {
+    let angle = TURN * hertz / rate.to_f64()
+    let x = filter.b0 + filter.b1 * angle.cos() + filter.b2 * (2.0 * angle).cos()
+    let y = filter.b1 * angle.sin() + filter.b2 * (2.0 * angle).sin()
+    let a = 1.0 + filter.a1 * angle.cos() + filter.a2 * (2.0 * angle).cos()
+    let b = filter.a1 * angle.sin() + filter.a2 * (2.0 * angle).sin()
+    ((x * x + y * y) / (a * a + b * b)).sqrt()
+}
+
+fn Filter.next(filter: Filter, x: f64, mut delay: Delay) -> f64 {
+    let y = filter.b0 * x + delay.first
+    delay.first = filter.b1 * x - filter.a1 * y + delay.second
+    delay.second = filter.b2 * x - filter.a2 * y
+    y
+}
+
+fn Filter.run(mut filter: Filter, mut samples: Vec<f64>, channels: wav.Channels) {
+    let left = filter.left
+    let right = filter.right
+    let stride = channels.count()
+    for frame in 0..samples.len() / stride {
+        samples[frame * stride] = filter.next(samples[frame * stride], mut left)
+        if channels == .Stereo { samples[frame * 2 + 1] = filter.next(samples[frame * 2 + 1], mut right) }
+    }
+    filter.left = left
+    filter.right = right
+}

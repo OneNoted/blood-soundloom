@@ -1,0 +1,235 @@
+namespace mix
+
+pub const LONGEST_SESSION: u64 = 240 * RATE
+const HEADER: u64 = 16
+const HEADER_WORDS: u64 = 16
+const TRACKS_AT: u64 = 272
+const MARKERS_AT: u64 = 400
+const CLIPS_AT: u64 = 656
+const RIDES_AT: u64 = 17040
+const RIDE_WORDS: u64 = 1536
+const LARGEST_NAMES: u64 = 524_288
+const MAGIC: [u8; 4] = [83, 76, 88, 1]
+
+pub struct Session {
+    pub timeline: Timeline
+    pub pool: Vec<i16>
+}
+
+fn Timeline.words(timeline: Timeline) -> Vec<u64> {
+    let words = Vec.filled(RIDES_AT + RIDE_WORDS * timeline.tracks.len(), 0u64)
+    let total: u64 = 0
+    for i in 0..timeline.sources.len() {
+        words[HEADER_WORDS + 2 * i] = total
+        words[HEADER_WORDS + 2 * i + 1] = timeline.sources[i].frames
+        total += timeline.sources[i].frames
+    }
+    let head = [
+        1u64, timeline.ruler.bpm, timeline.ruler.beats, timeline.master, timeline.length, timeline.tracks.len(),
+        timeline.sources.len(), timeline.clips.len(), timeline.markers.len(), total,
+    ]
+    for i in 0..head.len() { words[i] = head[i] }
+    for i in 0..timeline.tracks.len() {
+        let track = timeline.tracks[i]
+        let hearing: u64 = match track.hearing { .Normal => 0, .Mute => 1, .Solo => 2 }
+        let fields = [track.level, track.pan, hearing, track.ride.len()]
+        for j in 0..4 { words[TRACKS_AT + 4 * i + j] = fields[j] }
+        for j in 0..track.ride.len() {
+            let at = RIDES_AT + RIDE_WORDS * i + 3 * j
+            words[at] = track.ride[j].at
+            words[at + 1] = track.ride[j].level
+            words[at + 2] = track.ride[j].pan
+        }
+    }
+    for i in 0..timeline.clips.len() {
+        let clip = timeline.clips[i]
+        let fields = [clip.track, clip.source, clip.at, clip.start, clip.end, clip.gain, clip.fade_in, clip.fade_out]
+        for j in 0..8 { words[CLIPS_AT + 8 * i + j] = fields[j] }
+    }
+    for i in 0..timeline.markers.len() { words[MARKERS_AT + i] = timeline.markers[i].frame }
+    words
+}
+
+fn Timeline.names(timeline: Timeline) -> Vec<str> {
+    let names: Vec<str> = []
+    for source in timeline.sources {
+        names.push(source.name.clone())
+        names.push(source.origin.text())
+    }
+    for track in timeline.tracks { names.push(track.name.clone()) }
+    for marker in timeline.markers { names.push(marker.label.clone()) }
+    names
+}
+
+fn name_table(names: Vec<str>) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let at = 4 * (names.len() + 1)
+    for name in names {
+        out.push_u32_le(at.to_u32())
+        at += name.len()
+    }
+    out.push_u32_le(at.to_u32())
+    for name in names { out.push_str(name) }
+    out
+}
+
+pub fn Timeline.session_header(timeline: Timeline) -> Vec<u8> fails { soundloom.Error } {
+    let words = timeline.words()
+    let names = name_table(timeline.names())
+    if timeline.length > LONGEST_SESSION { fail .Refused("frozen timeline exceeds four minutes") }
+    if words[9] > LONGEST_SESSION { fail .Refused("frozen sources exceed four minutes before repeats") }
+    if names.len() > LARGEST_NAMES { fail .Refused("invalid arrangement metadata") }
+    let out = MAGIC[..].to_vec()
+    out.push_u32_le(words.len().to_u32())
+    out.push_u32_le(names.len().to_u32())
+    out.push_u32_le(words[9].to_u32())
+    for word in words { out.push_u64_le(word) }
+    out.push_bytes(names)
+    out
+}
+
+pub fn Material.pcm(material: Material, frames: u64) -> Vec<i16> fails { soundloom.Error } {
+    let .Samples(samples) = material.player()?.cached(frames) else { return [] }
+    samples
+}
+
+pub fn Session.to_bytes(session: Session) -> Vec<u8> fails { soundloom.Error } {
+    let out = session.timeline.session_header()?
+    for sample in session.pool { out.push_u16_le(sample.to_u16()) }
+    out
+}
+
+fn read_names(bytes: [u8], count: u64) -> Option<Vec<str>> {
+    let base = 4 * (count + 1)
+    if bytes.len() < base || bytes.load_u32_le(0) != base || bytes.load_u32_le(count * 4) != bytes.len() { return .None }
+    let names: Vec<str> = []
+    for i in 0..count {
+        let start = bytes.load_u32_le(i * 4).to_u64()
+        let end = bytes.load_u32_le(i * 4 + 4).to_u64()
+        if start >= end || end > bytes.len() { return .None }
+        if bytes[start..end].any({ byte => byte < 32 || byte == 127 }) { return .None }
+        names.push((try bytes[start..end].to_str()).ok()?)
+    }
+    .Some(names)
+}
+
+fn plain(name: str) -> Option<str> { if parse.is_name(name) && name.len() <= LONGEST_NAME { .Some(name.clone()) } else { .None } }
+
+fn read_ride(words: [u64], number: u64, count: u64) -> Option<Vec<Point>> {
+    if count > MOST_POINTS { return .None }
+    let start = RIDES_AT + RIDE_WORDS * number
+    let ride = [Point { at: words[start + 3 * i], level: words[start + 3 * i + 1], pan: words[start + 3 * i + 2] } for i in 0..count]
+    if is_ride(ride) { .Some(ride) } else { .None }
+}
+
+fn read_timeline(words: [u64], labels: [u8]) -> Option<Timeline> {
+    let tracks = words[5]
+    let sources = words[6]
+    let clips = words[7]
+    let markers = words[8]
+    if words[0] != 1 || tracks == 0 || tracks > MOST_TRACKS || sources == 0 || sources > MOST_SOURCES { return .None }
+    if clips == 0 || clips > MOST_CLIPS || markers > MOST_MARKERS || words.len() != RIDES_AT + RIDE_WORDS * tracks { return .None }
+    let names = read_names(labels, 2 * sources + tracks + markers)?
+    let timeline = Timeline { ruler: Ruler { bpm: words[1], beats: words[2] }, master: words[3], length: words[4] }
+    let total: u64 = 0
+    for i in 0..sources {
+        let at = HEADER_WORDS + 2 * i
+        if words[at] != total || words[at + 1] == 0 || words[at + 1] > LONGEST { return .None }
+        total += words[at + 1]
+        let origin = (try Origin.parse(names[2 * i + 1])).ok()?
+        timeline.sources.push(Source { name: plain(names[2 * i])?, origin, frames: words[at + 1] })
+    }
+    if total != words[9] { return .None }
+    for i in 0..tracks {
+        let at = TRACKS_AT + 4 * i
+        let hearing: Hearing = match words[at + 2] { 0 => .Normal, 1 => .Mute, 2 => .Solo, _ => return .None }
+        let ride = read_ride(words, i, words[at + 3])?
+        timeline.tracks.push(Track { name: plain(names[2 * sources + i])?, level: words[at], pan: words[at + 1], hearing, ride })
+    }
+    for i in 0..markers {
+        timeline.markers.push(wav.Cue { frame: words[MARKERS_AT + i], label: plain(names[2 * sources + tracks + i])? })
+    }
+    for i in 0..clips {
+        let at = CLIPS_AT + 8 * i
+        timeline.clips.push(Clip {
+            track: words[at], source: words[at + 1], at: words[at + 2], start: words[at + 3], end: words[at + 4],
+            gain: words[at + 5], fade_in: words[at + 6], fade_out: words[at + 7],
+        })
+    }
+    if timeline.is_valid() { .Some(timeline) } else { .None }
+}
+
+pub fn Timeline.is_valid(timeline: Timeline) -> bool {
+    let ruler = timeline.ruler
+    ruler.bpm >= 30 && ruler.bpm <= 300 && ruler.beats >= 1 && ruler.beats <= 16
+        && timeline.master <= LOUDEST && timeline.length > 0 && timeline.length <= LONGEST
+        && timeline.tracks.all { track => track.level <= LOUDEST && track.pan <= 100 && is_ride(track.ride) }
+        && timeline.markers.all { marker => marker.frame < timeline.length }
+        && timeline.clips.all { clip => timeline.holds(clip) }
+}
+
+fn Timeline.holds(timeline: Timeline, clip: Clip) -> bool {
+    clip.track < timeline.tracks.len() && clip.source < timeline.sources.len() && clip.gain <= LOUDEST
+        && clip.at <= LONGEST && timeline.fault(clip).is_none()
+}
+
+pub fn Session.read(bytes: [u8]) -> Session fails { soundloom.Error } {
+    read_session(bytes) ?? fail .Refused("invalid SLX session")
+}
+
+fn read_session(bytes: [u8]) -> Option<Session> {
+    if bytes.len() < HEADER || bytes[..4] != MAGIC[..] { return .None }
+    let words = bytes.load_u32_le(4).to_u64()
+    let names = bytes.load_u32_le(8).to_u64()
+    let frames = bytes.load_u32_le(12).to_u64()
+    if words < HEADER_WORDS || words > RIDES_AT + RIDE_WORDS * MOST_TRACKS || names > LARGEST_NAMES { return .None }
+    if frames == 0 || frames > LONGEST_SESSION || HEADER + words * 8 + names + frames * 4 != bytes.len() { return .None }
+    let fields = [bytes.load_u64_le(HEADER + i * 8) for i in 0..words]
+    let labels = HEADER + words * 8
+    let timeline = read_timeline(fields, bytes[labels..labels + names])?
+    if fields[9] != frames || timeline.length > LONGEST_SESSION { return .None }
+    let pool = [bytes.load_i16_le(labels + names + i * 2) for i in 0..frames * 2]
+    .Some(Session { timeline, pool })
+}
+
+pub fn Session.offsets(session: Session) -> Vec<u64> {
+    let offsets: Vec<u64> = []
+    let total: u64 = 0
+    for source in session.timeline.sources {
+        offsets.push(total)
+        total += source.frames
+    }
+    offsets
+}
+
+pub fn Session.render(session: Session, window: score.Window, only: Option<u64>) -> Vec<i64> {
+    let offsets = session.offsets()
+    session.timeline.mix(window, only) { source, start, count =>
+        let first = (offsets[source] + start) * 2
+        [sample.to_i64() for sample in session.pool.view_of()[first..first + count * 2]]
+    }
+}
+
+pub fn Session.outline(session: Session, number: u64, columns: u64) -> Vec<i32> {
+    if number >= session.timeline.clips.len() || columns == 0 { return [] }
+    let clip = session.timeline.clips[number]
+    let first = session.offsets()[clip.source] + clip.start
+    let out = Vec.with_capacity<i32>(columns * 2)
+    for i in 0..columns {
+        let start = i * clip.length() / columns
+        let stop = std.num.max((i + 1) * clip.length() / columns, start + 1)
+        let low: i64 = 0
+        let high: i64 = 0
+        for age in start..stop {
+            let volume = clip.volume(age)
+            for channel in 0..2 {
+                let value = clip.shaped(session.pool[(first + age) * 2 + channel].to_i64(), volume)
+                low = std.num.min(low, value)
+                high = std.num.max(high, value)
+            }
+        }
+        out.push(low.to_i32())
+        out.push(high.to_i32())
+    }
+    out
+}

@@ -1,0 +1,105 @@
+namespace mix
+
+pub const RATE: u64 = 24000
+pub const LONGEST: u64 = 3600 * RATE
+const LARGEST_SCORE: u64 = 1_048_576
+
+pub enum Material {
+    Score(score.Song)
+    Studio(studio.Project)
+    Audio { format: wav.Format, data: Vec<u8> }
+}
+
+pub struct Origin {
+    pub path: str
+    pub selector: wav.Selector
+}
+
+pub fn Origin.parse(text: str) -> Origin fails { soundloom.Error } {
+    let path = text.trim()
+    let selector: wav.Selector = .Whole
+    if path.starts_with("@") && path.contains(" ") {
+        let parts = path.split_once(" ") ?? fail .Refused("missing selector path")
+        selector = wav.Selector.parse(parts.before[1..].clone())?
+        path = parts.after.trim()
+        if !path.ends_with(".wav") { fail .Refused("expected a selector followed by a WAV path") }
+    }
+    if path.is_empty() || path.starts_with("/") || path.split("/").contains("..") { fail .Refused("expected a relative source path") }
+    Origin { path, selector }
+}
+
+pub fn Origin.text(origin: Origin) -> str {
+    if origin.selector == .Whole { origin.path.clone() } else { "@${origin.selector.text()} ${origin.path}" }
+}
+
+pub fn read_score(path: str, bytes: Vec<u8>) -> score.Song fails { soundloom.Error } {
+    let text = bytes.to_str() ?? fail .Refused("expected text")
+    if path.ends_with(".staff") { return staff.check(text)?.song }
+    score.parse(text)?
+}
+
+pub fn read_project(path: str, bytes: Vec<u8>) -> studio.Project fails { soundloom.Error } {
+    if path.ends_with(".slt") { return studio.Project.parse(bytes.to_str() ?? fail .Refused("expected text"))? }
+    studio.Project.read(bytes)?
+}
+
+pub fn Origin.material(origin: Origin, bytes: Vec<u8>) -> Material fails { soundloom.Error } {
+    let extension = std.path.extension(origin.path) ?? ""
+    match extension {
+        "loom" | "staff" => .Score(read_score(origin.path, bytes)?),
+        "slp" | "slb" | "slt" => .Studio(read_project(origin.path, bytes)?),
+        "wav" => {
+            let recording = wav.Recording.read(bytes)?
+            let marks = match origin.selector { .FromCue { .. } | .Loop { .. } => recording.marks(bytes)?, _ => wav.Marks {} }
+            let cut = origin.selector.cut(recording.format.rate, recording.frames, marks)?
+            let stride = recording.format.stride()
+            let start = recording.start + cut.start * stride
+            .Audio { format: recording.format, data: bytes.slice(start, start + cut.length() * stride) }
+        },
+        _ => fail .Refused("expected .loom, .staff, .slp, .slb, .slt or .wav"),
+    }
+}
+
+pub fn Material.frames(material: Material) -> u64 fails { soundloom.Error } {
+    match material {
+        .Score(song) => song.clock.frame(song.ticks, RATE),
+        .Studio(project) => project.frames(.Playlist, RATE),
+        .Audio { format, data } => wav.Resampler.new(format.rate, RATE)?.frame(data.len() / format.stride()),
+    }
+}
+
+pub enum Player {
+    Silent
+    Score(score.Song)
+    Samples(Vec<i16>)
+    Audio { format: wav.Format, data: Vec<u8>, resampler: wav.Resampler }
+}
+
+pub fn Material.player(material: Material) -> Player fails { soundloom.Error } {
+    match material {
+        .Score(song) => .Score(song.clone()),
+        .Studio(project) => .Samples([sample.to_i16() for sample in project.render(.Playlist, RATE)]),
+        .Audio { format, data } => .Audio { format, data: data.clone(), resampler: wav.Resampler.new(format.rate, RATE)? },
+    }
+}
+
+fn scaled(sample: i64, percent: i64) -> i64 { synth.limited(sample * percent / 100) }
+
+pub fn Player.read(player: Player, start: u64, count: u64, percent: u64) -> Vec<i64> {
+    let gain = percent.to_i64()
+    match player {
+        .Silent => Vec.filled(count * 2, 0i64),
+        .Score(song) => [scaled(sample, gain) for sample in song.mix_at(RATE, score.Window { start, count }, true)],
+        .Samples(samples) => [scaled(sample.to_i64(), gain) for sample in samples.view_of()[start * 2..(start + count) * 2]],
+        .Audio { format, data, resampler } => {
+            let source = resampler.convert(format, data, start, count)
+            let out = Vec.with_capacity<i64>(count * 2)
+            for sample in source {
+                let value = wav.to_16_bits(sample * gain / 100)
+                out.push(value)
+                if format.channels == .Mono { out.push(value) }
+            }
+            out
+        },
+    }
+}

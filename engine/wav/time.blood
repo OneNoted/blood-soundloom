@@ -22,3 +22,7 @@ pub fn Time.at(time: Time, rate: u64) -> u64 {
         .Seconds(count) => count * rate,
     }
 }
+
+pub fn Time.text(time: Time) -> str {
+    match time { .Frames(count) => "$count", .Milliseconds(count) => "${count}ms", .Seconds(count) => "${count}s" }
+}

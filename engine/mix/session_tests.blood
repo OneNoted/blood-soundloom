@@ -1,0 +1,116 @@
+namespace mix
+
+fn frozen() -> Session fails { soundloom.Error } { pooled(small()?, Vec.filled(24800, 7i16)) }
+
+test "a session survives its file" {
+    let session = frozen()?
+    let bytes = session.to_bytes()?
+    let read = Session.read(bytes)?
+    assert read.timeline.text() == session.timeline.text() && read.pool == session.pool && read.to_bytes()? == bytes
+    assert bytes.view_of().load_u32_le(12) == 12400 && session.offsets() == [0, 2400]
+}
+
+test "a damaged session is refused, never trusted" {
+    let bytes = frozen()?.to_bytes()?
+    for size in [0u64, 3, 16, 200, bytes.len() - 1] { assert (try Session.read(bytes.view_of()[..size])).is_err() }
+    let fields = [0u64, 1, 2, 3, 4, 5, 6, 7, 8, 9, 18, 275, CLIPS_AT + 28, CLIPS_AT + 26, RIDES_AT + 5, MARKERS_AT]
+    for field in fields {
+        let broken = bytes.clone()
+        broken.put_u64_le(HEADER + field * 8, 0xffff_ffff_ffff_fff0)
+        assert (try Session.read(broken)).is_err()
+    }
+}
+
+test "names keep selectors and accents" {
+    let timeline = resolved("source note @cue:Theme élève 2.wav\ntrack pad 80 50\nplay pad note 0\nmark Start 0", [1000])?
+    let session = pooled(timeline, Vec.filled(2000, 0i16))
+    assert Session.read(session.to_bytes()?)?.timeline.sources[0].origin.text() == "@cue:Theme élève 2.wav"
+}
+
+test "text brings back every edit at its exact frame" {
+    let text = "clock 137 3\nsource note @cue:Theme élève 2.wav\ntrack pad 80 50 mute\nplay pad note 0 repeat 3 6t gain 67 fade 5 10\nmark Start 0\nride pad 0=100,50 2b=85,35"
+    let timeline = resolved(text, [1000])?
+    timeline.apply(.Drag { clip: 1, handle: .Body, track: 0, frame: 5123 })?
+    let printed = timeline.text()
+    assert printed.contains("play pad note 5123") && printed.contains("source note @cue:Theme élève 2.wav")
+    let again = resolved(printed, [1000])?
+    assert again.text() == printed && again.words() == timeline.words()
+}
+
+test "a long silence can be printed but not frozen" {
+    let timeline = resolved("length 5760001\nsource note keys.loom\ntrack pad 80 50\nplay pad note 0", [12])?
+    assert !timeline.text().is_empty() && (try timeline.session_header()).is_err()
+}
+
+test "an outline follows gain, fades and both channels" {
+    let timeline = resolved("source note keys.loom\ntrack pad 80 50\nplay pad note 0 trim 1 5 gain 50 fade 2 2", [6])?
+    let session = pooled(timeline, [300, 300, 200, 200, 100, -400, 50, 200, 600, 700, 400, 400])
+    assert session.outline(0, 2) == [-200, 50, 0, 100]
+    let fine = session.outline(0, 8)
+    assert fine[0] == 0 && fine[4] == -200 && fine[6] == -200 && fine[7] == 50 && session.outline(1, 8).is_empty()
+}
+
+test "splitting keeps the sound and the outer fades" {
+    let timeline = small()?
+    assert (try timeline.apply(.Split { clip: 3, at: 2020 })).is_err()
+    timeline.apply(.Split { clip: 3, at: 5000 })?
+    let left = timeline.clips[3]
+    let right = timeline.clips[4]
+    assert left.start == 0 && left.end == 3000 && left.fade_in == 40 && left.fade_out == 0
+    assert right.at == 5000 && right.start == 3000 && right.end == 10000 && right.fade_in == 0 && right.fade_out == 400
+}
+
+test "copying, setting and removing leave other clips alone" {
+    let timeline = small()?
+    timeline.apply(.Duplicate { clip: 2, track: 1, at: 23000 })?
+    assert timeline.clips.len() == 5 && timeline.length == 25400
+    let clip = Clip { track: 0, source: 1, at: 21000, start: 50, end: 900, gain: 45, fade_in: 50, fade_out: 20 }
+    timeline.apply(.SetClip { clip: 4, to: clip })?
+    let before = timeline.text()
+    let bad = [
+        Clip { track: 99, ..clip }, Clip { source: 9, ..clip }, Clip { start: 900, ..clip }, Clip { end: 10001, ..clip },
+        Clip { fade_in: 900, ..clip }, Clip { at: std.u64.MAX, ..clip }, Clip { end: std.u64.MAX, ..clip }, Clip { gain: 201, ..clip },
+    ]
+    for wrong in bad { assert (try timeline.apply(.SetClip { clip: 4, to: wrong })).is_err() && timeline.text() == before }
+    timeline.apply(.Remove { clip: 0 })?
+    assert timeline.clips[3] == clip && timeline.is_valid()
+}
+
+test "dragging an edge keeps the sound in place" {
+    let timeline = small()?
+    let drag = Edit.Drag { clip: 3, handle: .Start, track: 1, frame: 3800 }
+    timeline.apply(drag)?
+    let at = timeline.clips[3].at
+    assert at == 3800 && timeline.clips[3].start == 1800 && timeline.clips[3].end == 10000
+    timeline.apply(.Drag { clip: 3, handle: .End, track: 1, frame: timeline.ruler.snap(10100, 6) })?
+    assert timeline.clips[3].end == 8000
+    timeline.apply(.Drag { clip: 3, handle: .Slip, track: 1, frame: 700 })?
+    assert timeline.clips[3].start == 700 && timeline.clips[3].end == 6900 && timeline.clips[3].at == at
+    timeline.apply(.Drag { clip: 3, handle: .Body, track: 0, frame: timeline.ruler.snap(32200, 8) })?
+    assert timeline.clips[3].track == 0 && timeline.clips[3].at == 33333
+    assert (try timeline.apply(.Resize { frames: 32000 })).is_err()
+    timeline.apply(.Resize { frames: 40000 })?
+}
+
+test "ride points stay in order and the first goes last" {
+    let timeline = small()?
+    timeline.apply(.SetPoint { track: 1, at: 1500, level: 60, pan: 75 })?
+    timeline.apply(.SetPoint { track: 1, at: 800, level: 75, pan: 45 })?
+    timeline.apply(.SetPoint { track: 1, at: 800, level: 85, pan: 40 })?
+    let expected: Vec<Point> = [Point { at: 0, level: 100, pan: 50 }, Point { at: 800, level: 85, pan: 40 }, Point { at: 1500, level: 60, pan: 75 }]
+    assert timeline.tracks[1].ride == expected
+    assert (try timeline.apply(.RemovePoint { track: 1, point: 0 })).is_err()
+    for point in [1u64, 1, 0] { timeline.apply(.RemovePoint { track: 1, point })? }
+    assert timeline.tracks[1].ride.is_empty()
+}
+
+test "faders and markers keep to their range" {
+    let timeline = small()?
+    timeline.apply(.SetFader { track: 1, level: 120, pan: 0, hearing: .Solo })?
+    timeline.apply(.SetMaster { level: 105 })?
+    timeline.apply(.MoveMarker { marker: 0, at: 1400 })?
+    let before = timeline.text()
+    assert (try timeline.apply(.SetFader { track: 1, level: 50, pan: 101, hearing: .Mute })).is_err()
+    assert (try timeline.apply(.SetMaster { level: 201 })).is_err() && (try timeline.apply(.MoveMarker { marker: 0, at: 22400 })).is_err()
+    assert timeline.text() == before
+}

@@ -31,14 +31,19 @@ pub fn semitones(text: str) -> i64 fails { soundloom.Error } {
     number(text, 0, 95)?.to_i64()
 }
 
+fn is_digits(text: str) -> bool {
+    for i in 0..text.len() { if !std.text.is_ascii_digit(text.byte(i)) { return false } }
+    !text.is_empty()
+}
+
 pub fn decimal(text: str, low: f64, high: f64) -> f64 fails { soundloom.Error } {
-    let digits = std.text.strip_prefix(text, "-") ?? std.text.strip_prefix(text, "+") ?? text
-    let whole = digits.find(".") ?? digits.len()
-    let count = if whole == digits.len() { whole } else { digits.len() - 1 }
-    let places = count - std.num.min(whole, count)
-    let plain = digits.replace(".", "").len() == count && whole > 0 && (whole == digits.len() || places > 0)
+    let unsigned = std.text.strip_prefix(text, "-") ?? std.text.strip_prefix(text, "+") ?? text
+    let parts = unsigned.split(".")
+    let plain = parts.len() <= 2 && parts.all { part => is_digits(part) }
+    if !plain || unsigned.len() > LONGEST_DECIMAL + parts.len() - 1 || (parts.len() == 2 && parts[1].len() > 2) {
+        fail .Refused("invalid decimal $text")
+    }
     let value = std.num.parse_f64(text) ?? fail .Refused("invalid decimal $text")
-    if !plain || places > 2 || count > LONGEST_DECIMAL { fail .Refused("invalid decimal $text") }
     if value < low || value > high { fail .Refused("$text outside $low..$high") }
     value
 }

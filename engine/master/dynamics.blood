@@ -1,0 +1,85 @@
+namespace master
+
+const HALF_POWER: f64 = 0.7071067811865476
+
+@derive(Copy)
+struct Speed {
+    attack: f64
+    release: f64
+}
+
+fn Speed.of(attack: u64, release: u64) -> Speed { Speed { attack: smoothing(attack), release: smoothing(release) } }
+
+fn smoothing(frames: u64) -> f64 { if frames == 0 { 0.0 } else { (-1.0 / frames.to_f64()).exp() } }
+
+@derive(Copy)
+struct Follower {
+    gain: f64
+    minimum: f64 = 1.0
+}
+
+fn Follower.approach(mut follower: Follower, target: f64, pull: f64) -> f64 {
+    follower.gain = target + pull * (follower.gain - target)
+    follower.minimum = follower.minimum.min(follower.gain)
+    follower.gain
+}
+
+@derive(Copy)
+pub struct Compressor {
+    priv threshold: f64
+    priv exponent: f64
+    priv speed: Speed
+    priv follower: Follower = Follower { gain: 1.0 }
+}
+
+pub fn Compressor.new(decibels: f64, ratio: f64, attack: u64, release: u64) -> Compressor {
+    Compressor { threshold: decibel.amplitude(decibels), exponent: 1.0 - 1.0 / ratio, speed: Speed.of(attack, release) }
+}
+
+fn Compressor.next(mut compressor: Compressor, peak: f64) -> f64 {
+    let loud = peak > compressor.threshold
+    let target = if loud { (compressor.threshold / peak).pow(compressor.exponent) } else { 1.0 }
+    let falling = target < compressor.follower.gain
+    compressor.follower.approach(target, if falling { compressor.speed.attack } else { compressor.speed.release })
+}
+
+@derive(Copy)
+pub struct Gate {
+    priv threshold: f64
+    priv floor: f64
+    priv hold: u64
+    priv speed: Speed
+    priv follower: Follower
+    priv open: bool = false
+    priv left: u64 = 0
+}
+
+pub fn Gate.new(decibels: f64, depth: f64, attack: u64, hold: u64, release: u64) -> Gate {
+    let floor = decibel.amplitude(-depth)
+    Gate { threshold: decibel.amplitude(decibels), floor, hold, speed: Speed.of(attack, release), follower: Follower { gain: floor } }
+}
+
+fn Gate.next(mut gate: Gate, peak: f64) -> f64 {
+    if peak >= gate.threshold || (gate.open && peak >= HALF_POWER * gate.threshold) {
+        gate.open = true
+        gate.left = gate.hold
+    } else if gate.left > 0 {
+        gate.left -= 1
+    } else {
+        gate.open = false
+    }
+    let target = if gate.open { 1.0 } else { gate.floor }
+    let rising = target > gate.follower.gain
+    gate.follower.approach(target, if rising { gate.speed.attack } else { gate.speed.release })
+}
+
+fn scale_frames(mut samples: Vec<f64>, channels: wav.Channels, next: f64 -> f64) {
+    let stride = channels.count()
+    for frame in 0..samples.len() / stride {
+        let at = frame * stride
+        let peak = samples[at].abs()
+        if stride == 2 { peak = peak.max(samples[at + 1].abs()) }
+        let gain = next(peak)
+        for i in at..at + stride { samples[i] *= gain }
+    }
+}

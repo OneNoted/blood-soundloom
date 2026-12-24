@@ -1,0 +1,214 @@
+namespace master
+
+const BLOCK: u64 = 4096
+
+@derive(Copy)
+pub struct Levels {
+    pub peak: f64 = 0.0
+    pub energy: f64 = 0.0
+    pub count: u64 = 0
+}
+
+fn Levels.observe(mut levels: Levels, value: f64) {
+    levels.peak = levels.peak.max(value.abs())
+    levels.energy += value * value
+    levels.count += 1
+}
+
+pub fn Levels.rms(levels: Levels) -> f64 {
+    if levels.count == 0 { 0.0 } else { (levels.energy / levels.count.to_f64()).sqrt() }
+}
+
+pub fn Target.gain(target: Target, peak: f64, rms: f64) -> f64 {
+    if peak <= 0.0 { return 1.0 }
+    let gain = target.peak / peak
+    if target.rms is .Some(wanted) && rms > 0.0 { gain.min(wanted / rms) } else { gain }
+}
+
+fn Bend.level(bend: Bend, frame: u64, length: u64) -> f64 {
+    if frame >= length { return 1.0 }
+    if frame == 0 { return 0.0 }
+    let x = frame.to_f64() / (length - 1).to_f64()
+    match bend {
+        .Linear => x,
+        .Sine => (TURN / 4.0 * x).sin(),
+        .Smooth => x * x * (3.0 - 2.0 * x),
+    }
+}
+
+fn Fade.run(fade: Fade, mut samples: Vec<f64>, stride: u64, start: u64, frames: u64) {
+    for i in 0..samples.len() / stride {
+        let at = start + i
+        let gain = fade.bend.level(at, fade.attack) * fade.bend.level(frames - 1 - at, fade.release)
+        for channel in 0..stride { samples[i * stride + channel] *= gain }
+    }
+}
+
+fn spread(mut samples: Vec<f64>, factor: f64) {
+    for frame in 0..samples.len() / 2 {
+        let mid = 0.5 * (samples[frame * 2] + samples[frame * 2 + 1])
+        let side = 0.5 * (samples[frame * 2] - samples[frame * 2 + 1]) * factor
+        samples[frame * 2] = mid + side
+        samples[frame * 2 + 1] = mid - side
+    }
+}
+
+struct Chain {
+    stages: Vec<Stage>
+    channels: wav.Channels
+    frames: u64
+    done: u64 = 0
+}
+
+fn Recipe.chain(recipe: Recipe, channels: wav.Channels, frames: u64) -> Chain {
+    Chain { stages: recipe.stages.clone(), channels, frames }
+}
+
+fn Chain.run(mut chain: Chain, mut samples: Vec<f64>) {
+    let stride = chain.channels.count()
+    for i in 0..chain.stages.len() {
+        match chain.stages[i] {
+            .Level(gain) => for at in 0..samples.len() { samples[at] *= gain },
+            .Spread(factor) => spread(mut samples, factor),
+            .Fade(fade) => fade.run(mut samples, stride, chain.done, chain.frames),
+            .Filter(known) => {
+                let filter = known
+                filter.run(mut samples, chain.channels)
+                chain.stages[i] = .Filter(filter)
+            },
+            .Compress(known) => {
+                let compressor = known
+                scale_frames(mut samples, chain.channels) { peak => compressor.next(peak) }
+                chain.stages[i] = .Compress(compressor)
+            },
+            .Gate(known) => {
+                let gate = known
+                scale_frames(mut samples, chain.channels) { peak => gate.next(peak) }
+                chain.stages[i] = .Gate(gate)
+            },
+        }
+    }
+    chain.done += samples.len() / stride
+}
+
+fn Chain.reductions(chain: Chain) -> Vec<(u64, f64)> {
+    let out: Vec<(u64, f64)> = []
+    for i in 0..chain.stages.len() {
+        let minimum = match chain.stages[i] {
+            .Compress(compressor) => compressor.follower.minimum,
+            .Gate(gate) => gate.follower.minimum,
+            _ => 1.0,
+        }
+        if minimum < 1.0 { out.push((i + 1, minimum)) }
+    }
+    out
+}
+
+fn Chain.each_block(mut chain: Chain, format: wav.Format, audio: [u8], body: Vec<f64> -> () fails E) fails E {
+    let stride = chain.channels.count()
+    while chain.done < chain.frames {
+        let end = std.num.min(chain.done + BLOCK, chain.frames)
+        let samples = [format.amplitude(audio, i) for i in chain.done * stride..end * stride]
+        chain.run(mut samples)
+        body(samples)?
+    }
+}
+
+pub fn Recipe.measure(recipe: Recipe, format: wav.Format, audio: [u8]) -> Levels {
+    let levels = Levels {}
+    let chain = recipe.chain(format.channels, audio.len() / format.stride())
+    chain.each_block(format, audio) { samples => for sample in samples { levels.observe(sample) } }
+    levels
+}
+
+pub fn Recipe.normal_gain(recipe: Recipe, format: wav.Format, audio: [u8]) -> f64 {
+    let target = recipe.target ?? return 1.0
+    let levels = recipe.measure(format, audio)
+    target.gain(levels.peak, levels.rms())
+}
+
+struct Quantizer {
+    format: wav.Format
+    gain: f64
+    noise: Option<u32>
+    levels: Levels = Levels {}
+    clipped: u64 = 0
+}
+
+fn next_noise(mut seed: u32) -> f64 {
+    seed ^= seed << 13
+    seed ^= seed >> 17
+    seed ^= seed << 5
+    seed.to_f64() / 4_294_967_296.0
+}
+
+fn Quantizer.push(mut quantizer: Quantizer, mut out: Vec<u8>, value: f64) {
+    let full = quantizer.format.loudest_step().to_f64()
+    let sample = value * quantizer.gain * full
+    if quantizer.noise is .Some(known) {
+        let seed = known
+        let first = next_noise(mut seed)
+        sample += first - next_noise(mut seed)
+        quantizer.noise = .Some(seed)
+    }
+    let rounded = sample.round()
+    let kept = rounded.clamp(-full, full - 1.0)
+    if kept != rounded { quantizer.clipped += 1 }
+    quantizer.levels.observe(kept / full)
+    quantizer.format.push(mut out, kept.to_i64())
+}
+
+pub struct Report {
+    pub gain: f64
+    pub levels: Levels
+    pub clipped: u64
+    pub reductions: Vec<(u64, f64)> = []
+}
+
+pub fn Recipe.header(recipe: Recipe, recording: wav.Recording) -> Vec<u8> {
+    if recipe.output is .Some(output) {
+        return wav.Format { bits: output.bits, precision: output.bits, ..recording.format }.chunk()
+    }
+    recording.header.clone()
+}
+
+pub fn Recipe.deliver(recipe: Recipe, format: wav.Format, audio: [u8], gain: f64, target: wav.Format, emit: [u8] -> () fails E) -> Report fails E {
+    let noise: Option<u32> = if recipe.output is .Some(output) { output.dither } else { .None }
+    let quantizer = Quantizer { format: target, gain, noise }
+    let frames = audio.len() / format.stride()
+    let chain = recipe.chain(format.channels, frames)
+    chain.each_block(format, audio) { samples =>
+        let bytes = Vec.with_capacity_u8(samples.len() * target.width())
+        for sample in samples { quantizer.push(mut bytes, sample) }
+        emit(bytes)?
+    }?
+    emit(wav.padding(target, frames))?
+    Report { gain, levels: quantizer.levels, clipped: quantizer.clipped, reductions: chain.reductions() }
+}
+
+pub fn Report.text(report: Report) -> str {
+    let levels = report.levels
+    let out = "gain ${decibel.text(report.gain)} dB, peak ${decibel.text(levels.peak)} dBFS, "
+    out.push("RMS ${decibel.text(levels.rms())} dBFS, saturated ${report.clipped}/${levels.count}\n")
+    for (stage, minimum) in report.reductions { out.push("stage $stage maximum reduction ${decibel.text(1.0 / minimum)} dB\n") }
+    out
+}
+
+@derive(Copy)
+pub struct Album {
+    priv duration: f64 = 0.0
+    priv integral: f64 = 0.0
+    priv peak: f64 = 0.0
+}
+
+pub fn Album.add(mut album: Album, levels: Levels, format: wav.Format) {
+    let rate = (format.rate * format.channels.count()).to_f64()
+    album.duration += levels.count.to_f64() / rate
+    album.integral += levels.energy / rate
+    album.peak = album.peak.max(levels.peak)
+}
+
+pub fn Album.gain(album: Album, target: Target) -> f64 {
+    let rms = if album.duration == 0.0 { 0.0 } else { (album.integral / album.duration).sqrt() }
+    target.gain(album.peak, rms)
+}

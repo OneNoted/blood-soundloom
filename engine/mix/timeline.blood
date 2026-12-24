@@ -1,0 +1,316 @@
+namespace mix
+
+const UNITS_PER_BEAT: u64 = 60 * RATE
+const MOST_SOURCES: u64 = 128
+const MOST_TRACKS: u64 = 32
+pub const MOST_CLIPS: u64 = 2048
+const MOST_MARKERS: u64 = 256
+const MOST_POINTS: u64 = 512
+const LONGEST_NAME: u64 = 48
+const LOUDEST: u64 = 200
+
+@derive(Copy, Eq, std.Json)
+pub struct Ruler {
+    pub bpm: u64 = 120
+    pub beats: u64 = 4
+}
+
+pub struct Source {
+    pub name: str
+    pub origin: Origin
+    pub frames: u64 = 0
+}
+
+@derive(Copy, Eq, std.Json)
+pub enum Hearing { Normal, Mute, Solo }
+
+@derive(Copy, Eq, std.Json)
+pub struct Point {
+    pub at: u64
+    pub level: u64
+    pub pan: u64
+}
+
+pub struct Track {
+    pub name: str
+    pub level: u64
+    pub pan: u64
+    pub hearing: Hearing = .Normal
+    pub ride: Vec<Point> = []
+}
+
+@derive(Copy, Eq, std.Json)
+pub struct Clip {
+    pub track: u64
+    pub source: u64
+    pub at: u64
+    pub start: u64 = 0
+    pub end: u64
+    pub gain: u64 = 100
+    pub fade_in: u64 = 0
+    pub fade_out: u64 = 0
+}
+
+pub struct Timeline {
+    pub ruler: Ruler = Ruler {}
+    pub master: u64 = 100
+    pub length: u64 = 0
+    pub sources: Vec<Source> = []
+    pub tracks: Vec<Track> = []
+    pub clips: Vec<Clip> = []
+    pub markers: Vec<wav.Cue> = []
+}
+
+fn Ruler.units(ruler: Ruler, text: str) -> u64 fails { soundloom.Error } {
+    let units: u64 = 0
+    if text.ends_with("b") {
+        units = parse.number(text[..text.len() - 1], 0, 1_000_000)? * UNITS_PER_BEAT
+    } else if text.ends_with("t") {
+        units = parse.number(text[..text.len() - 1], 0, 1_000_000)? * (UNITS_PER_BEAT / score.BEAT)
+    } else if text.contains(".") {
+        let parts = text.split(".")
+        if parts.len() != 3 { fail .Refused("expected BAR.BEAT.SIXTEENTH") }
+        let bar = parse.number(parts[0], 1, 20000)? - 1
+        let beat = parse.number(parts[1], 1, ruler.beats)? - 1
+        units = ((bar * ruler.beats + beat) * 4 + parse.number(parts[2], 1, 4)? - 1) * (UNITS_PER_BEAT / 4)
+    } else {
+        units = wav.Time.parse(text)?.at(RATE) * ruler.bpm
+    }
+    if units > LONGEST * ruler.bpm { fail .Refused("position beyond one hour") }
+    units
+}
+
+pub fn Ruler.frame(ruler: Ruler, text: str) -> u64 fails { soundloom.Error } { ruler.units(text)? / ruler.bpm }
+
+pub fn Ruler.snap(ruler: Ruler, frame: u64, ticks: u64) -> u64 {
+    if ticks == 0 || frame > LONGEST { return frame }
+    let step = ticks * (UNITS_PER_BEAT / score.BEAT)
+    std.num.min((frame * ruler.bpm + step / 2) / step * step / ruler.bpm, LONGEST)
+}
+
+struct Draft {
+    line: u64
+    clip: Clip
+    trimmed: bool
+}
+
+struct Reader {
+    timeline: Timeline = Timeline {}
+    drafts: Vec<Draft> = []
+    seen_master: bool = false
+}
+
+pub struct Sketch {
+    pub timeline: Timeline
+    priv drafts: Vec<Draft>
+}
+
+fn position(names: Vec<str>, name: str, what: str) -> u64 fails { soundloom.Error } {
+    names.find_index({ known => known == name }) ?? fail .Unknown { what: "$what", name: "$name" }
+}
+
+pub fn Timeline.track_number(timeline: Timeline, name: str) -> u64 fails { soundloom.Error } {
+    position([track.name.clone() for track in timeline.tracks], name, "track")?
+}
+
+fn Timeline.source_number(timeline: Timeline, name: str) -> u64 fails { soundloom.Error } {
+    position([source.name.clone() for source in timeline.sources], name, "source")?
+}
+
+fn check_new(names: Vec<str>, name: str, what: str, most: u64) fails { soundloom.Error } {
+    if names.contains(name) { fail .Duplicate { what: "$what", name: "$name" } }
+    if names.len() >= most { fail .Refused("more than $most ${what}s") }
+}
+
+pub fn Sketch.parse(text: str) -> Sketch fails { soundloom.Error } {
+    let reader = Reader {}
+    let number: u64 = 0
+    let first = true
+    for raw in text.split("\n") {
+        number += 1
+        let line = raw.trim()
+        if line.is_empty() || line.starts_with(";") { continue }
+        try { reader.read(line, number, first)? } catch { error => fail .AtLine { line: number, error } }
+        first = false
+    }
+    if reader.drafts.is_empty() { fail .Refused("timeline has no clips") }
+    Sketch { timeline: reader.timeline, drafts: reader.drafts }
+}
+
+fn Reader.read(mut reader: Reader, line: str, number: u64, first: bool) fails { soundloom.Error } {
+    let words = parse.words(line)
+    let ruler = reader.timeline.ruler
+    match (words[0], words.len()) {
+        ("play", _) => reader.place(words, number)?,
+        ("ride", _) => reader.timeline.read_ride(words)?,
+        ("source", _) => reader.timeline.read_source(line)?,
+        ("clock", 3) if first => {
+            reader.timeline.ruler = Ruler { bpm: parse.number(words[1], 30, 300)?, beats: parse.number(words[2], 1, 16)? }
+        },
+        ("master", 2) => {
+            if reader.seen_master { fail .Refused("duplicate master") }
+            reader.seen_master = true
+            reader.timeline.master = parse.number(words[1], 0, LOUDEST)?
+        },
+        ("length", 2) => {
+            if reader.timeline.length != 0 { fail .Refused("duplicate length") }
+            reader.timeline.length = ruler.frame(words[1])?
+            if reader.timeline.length == 0 { fail .Refused("empty timeline") }
+        },
+        ("mark", 3) => {
+            let label = parse.name(words[1], LONGEST_NAME)?
+            check_new([marker.label.clone() for marker in reader.timeline.markers], label, "marker", MOST_MARKERS)?
+            reader.timeline.markers.push(wav.Cue { frame: ruler.frame(words[2])?, label })
+        },
+        ("track", 4) => reader.timeline.read_track(words, .Normal)?,
+        ("track", 5) => {
+            let hearing: Hearing = match words[4] { "mute" => .Mute, "solo" => .Solo, _ => fail .Refused("expected mute or solo") }
+            reader.timeline.read_track(words, hearing)?
+        },
+        _ => fail .Refused("unexpected mix declaration $line"),
+    }
+}
+
+fn Timeline.read_source(mut timeline: Timeline, line: str) fails { soundloom.Error } {
+    let parts = line[7..].trim().split_once(" ") ?? fail .Refused("expected source NAME FILE")
+    let name = parse.name(parts.before, LONGEST_NAME)?
+    check_new([source.name.clone() for source in timeline.sources], name, "source", MOST_SOURCES)?
+    timeline.sources.push(Source { name, origin: Origin.parse(parts.after)? })
+}
+
+fn Timeline.read_track(mut timeline: Timeline, words: Vec<str>, hearing: Hearing) fails { soundloom.Error } {
+    let name = parse.name(words[1], LONGEST_NAME)?
+    check_new([track.name.clone() for track in timeline.tracks], name, "track", MOST_TRACKS)?
+    timeline.tracks.push(Track {
+        name, hearing, level: parse.number(words[2], 0, LOUDEST)?, pan: parse.number(words[3], 0, 100)?,
+    })
+}
+
+fn Timeline.read_ride(mut timeline: Timeline, words: Vec<str>) fails { soundloom.Error } {
+    if words.len() < 3 || words.len() > MOST_POINTS + 2 { fail .Refused("expected ride TRACK and 1..512 TIME=LEVEL,PAN points") }
+    let number = timeline.track_number(words[1])?
+    if !timeline.tracks[number].ride.is_empty() { fail .Refused("duplicate ride") }
+    let ride: Vec<Point> = []
+    for i in 2..words.len() {
+        let pair = words[i].split_once("=") ?? fail .Refused("expected TIME=LEVEL,PAN")
+        let values = pair.after.split_once(",") ?? fail .Refused("expected LEVEL,PAN")
+        ride.push(Point {
+            at: timeline.ruler.frame(pair.before)?,
+            level: parse.number(values.before, 0, LOUDEST)?, pan: parse.number(values.after, 0, 100)?,
+        })
+    }
+    if !is_ride(ride) { fail .Refused("ride positions must increase from zero") }
+    timeline.tracks[number].ride = ride
+}
+
+pub fn is_ride(ride: Vec<Point>) -> bool {
+    if ride.is_empty() { return true }
+    if ride.len() > MOST_POINTS || ride[0].at != 0 { return false }
+    for i in 1..ride.len() { if ride[i].at <= ride[i - 1].at { return false } }
+    ride.all { point => point.at <= LONGEST && point.level <= LOUDEST && point.pan <= 100 }
+}
+
+fn Reader.place(mut reader: Reader, words: Vec<str>, line: u64) fails { soundloom.Error } {
+    if words.len() < 4 { fail .Refused("expected play TRACK SOURCE START") }
+    let ruler = reader.timeline.ruler
+    let first = ruler.units(words[3])?
+    let track = reader.timeline.track_number(words[1])?
+    let clip = Clip { track, source: reader.timeline.source_number(words[2])?, at: 0, end: 0 }
+    let trimmed = false
+    let count: u64 = 1
+    let spacing: u64 = 0
+    let seen: Vec<str> = []
+    let at: u64 = 4
+    while at < words.len() {
+        let option = words[at].clone()
+        if seen.contains(option) { fail .Refused("duplicate $option") }
+        let values = if option == "gain" { 1 } else { 2 }
+        if at + values >= words.len() { fail .Refused("incomplete $option") }
+        let value = words[at + 1]
+        match option {
+            "gain" => { clip.gain = parse.number(value, 0, LOUDEST)? },
+            "trim" => {
+                clip.start = ruler.frame(value)?
+                clip.end = ruler.frame(words[at + 2])?
+                if clip.end <= clip.start { fail .Refused("empty region") }
+                trimmed = true
+            },
+            "fade" => {
+                clip.fade_in = ruler.frame(value)?
+                clip.fade_out = ruler.frame(words[at + 2])?
+            },
+            "repeat" => {
+                count = parse.number(value, 1, MOST_CLIPS)?
+                spacing = ruler.units(words[at + 2])?
+                if spacing == 0 { fail .Refused("repeat spacing must be positive") }
+            },
+            _ => fail .Refused("unknown clip option $option"),
+        }
+        seen.push(option)
+        at += values + 1
+    }
+    if reader.drafts.len() + count > MOST_CLIPS { fail .Refused("more than $MOST_CLIPS clips") }
+    for i in 0..count {
+        clip.at = (first + spacing * i) / ruler.bpm
+        if clip.at > LONGEST { fail .Refused("repeat starts beyond one hour") }
+        reader.drafts.push(Draft { line, clip, trimmed })
+    }
+}
+
+pub fn Clip.length(clip: Clip) -> u64 { clip.end - clip.start }
+
+pub fn Clip.stop(clip: Clip) -> u64 { clip.at + clip.length() }
+
+fn Timeline.fault(timeline: Timeline, clip: Clip) -> Option<str> {
+    if clip.start >= clip.end || clip.end > timeline.sources[clip.source].frames { return .Some("trim exceeds source") }
+    if clip.fade_in > clip.length() || clip.fade_out > clip.length() { return .Some("fade exceeds region") }
+    if clip.stop() > LONGEST || (timeline.length > 0 && clip.stop() > timeline.length) { return .Some("clip exceeds timeline") }
+    .None
+}
+
+pub fn Sketch.resolve(sketch: Sketch, lengths: Vec<u64>) -> Timeline fails { soundloom.Error } {
+    let timeline = sketch.timeline.clone()
+    for i in 0..timeline.sources.len() { timeline.sources[i].frames = lengths[i] }
+    for draft in sketch.drafts {
+        let clip = draft.clip
+        if !draft.trimmed { clip.end = timeline.sources[clip.source].frames }
+        if timeline.fault(clip) is .Some(why) { fail .AtLine { line: draft.line, error: .Refused(why) } }
+        timeline.clips.push(clip)
+    }
+    if timeline.length == 0 { for clip in timeline.clips { timeline.length = std.num.max(timeline.length, clip.stop()) } }
+    for marker in timeline.markers {
+        if marker.frame >= timeline.length { fail .Refused("marker outside timeline: ${marker.label}") }
+    }
+    timeline
+}
+
+pub fn Timeline.table(timeline: Timeline) -> str {
+    let out = "track,source,start,end,trim_start,trim_end,gain,fade_in,fade_out\n"
+    for clip in timeline.clips {
+        out.push("${timeline.tracks[clip.track].name},${timeline.sources[clip.source].name},${clip.at},${clip.stop()},")
+        out.push("${clip.start},${clip.end},${clip.gain},${clip.fade_in},${clip.fade_out}\n")
+    }
+    out.push(",,0,${timeline.length},,,,,\n")
+    out
+}
+
+pub fn Timeline.text(timeline: Timeline) -> str {
+    let out = "clock ${timeline.ruler.bpm} ${timeline.ruler.beats}\nmaster ${timeline.master}\nlength ${timeline.length}\n"
+    for source in timeline.sources { out.push("source ${source.name} ${source.origin.text()}\n") }
+    for track in timeline.tracks {
+        let hearing = match track.hearing { .Normal => "", .Mute => " mute", .Solo => " solo" }
+        out.push("track ${track.name} ${track.level} ${track.pan}$hearing\n")
+        if track.ride.is_empty() { continue }
+        out.push("ride ${track.name}")
+        for point in track.ride { out.push(" ${point.at}=${point.level},${point.pan}") }
+        out.push("\n")
+    }
+    for marker in timeline.markers { out.push("mark ${marker.label} ${marker.frame}\n") }
+    for clip in timeline.clips {
+        out.push("play ${timeline.tracks[clip.track].name} ${timeline.sources[clip.source].name} ${clip.at} trim ${clip.start} ${clip.end}")
+        if clip.gain != 100 { out.push(" gain ${clip.gain}") }
+        if clip.fade_in != 0 || clip.fade_out != 0 { out.push(" fade ${clip.fade_in} ${clip.fade_out}") }
+        out.push("\n")
+    }
+    out
+}

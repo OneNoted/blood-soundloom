@@ -1,0 +1,161 @@
+namespace master
+
+const MOST_STAGES: u64 = 32
+const BUTTERWORTH: f64 = 0.7071067811865476
+
+@derive(Copy, Eq, std.Enum)
+pub enum Bend { Linear, Sine, Smooth }
+
+@derive(Copy)
+pub struct Fade {
+    pub attack: u64
+    pub release: u64
+    pub bend: Bend
+}
+
+@derive(Copy)
+pub enum Stage {
+    Level(f64)
+    Spread(f64)
+    Fade(Fade)
+    Filter(Filter)
+    Compress(Compressor)
+    Gate(Gate)
+}
+
+@derive(Copy)
+pub struct Target {
+    pub peak: f64
+    pub rms: Option<f64> = .None
+}
+
+@derive(Copy)
+pub struct Output {
+    pub bits: u64
+    pub dither: Option<u32> = .None
+}
+
+pub struct Recipe {
+    pub stages: Vec<Stage> = []
+    pub target: Option<Target> = .None
+    pub output: Option<Output> = .None
+}
+
+pub fn Recipe.parse(text: str, format: wav.Format, frames: u64) -> Recipe fails { soundloom.Error } {
+    let recipe = Recipe {}
+    let number: u64 = 0
+    for raw in text.split("\n") {
+        number += 1
+        let words = raw.split_whitespace()
+        if words.is_empty() || words[0].starts_with(";") { continue }
+        try { recipe.read(words, format, frames)? } catch { error => fail .AtLine { line: number, error } }
+    }
+    if recipe.stages.is_empty() && recipe.target.is_none() && recipe.output.is_none() { fail .Refused("empty recipe") }
+    recipe
+}
+
+fn Recipe.read(mut recipe: Recipe, words: Vec<str>, format: wav.Format, frames: u64) fails { soundloom.Error } {
+    if recipe.output.is_some() { fail .Refused("output must be last") }
+    if words[0] == "output" {
+        recipe.output = .Some(read_output(words)?)
+        return
+    }
+    if recipe.target.is_some() { fail .Refused("only output may follow normalize") }
+    if words[0] == "normalize" {
+        recipe.target = .Some(read_target(words)?)
+        return
+    }
+    if recipe.stages.len() >= MOST_STAGES { fail .Refused("expected at most $MOST_STAGES processors") }
+    recipe.stages.push(read_stage(words, format, frames)?)
+}
+
+fn read_output(words: Vec<str>) -> Output fails { soundloom.Error } {
+    let dithered = words.len() == 4 && words[2] == "dither"
+    if words.len() != 2 && !dithered { fail .Refused("expected output BITS dither SEED") }
+    let bits = parse.number(words[1], 8, 32)?
+    if bits % 8 != 0 { fail .Refused("expected output depth 8, 16, 24 or 32") }
+    Output { bits, dither: if dithered { .Some(parse.number(words[3], 1, 0xffff_ffff)?.to_u32()) } else { .None } }
+}
+
+fn read_target(words: Vec<str>) -> Target fails { soundloom.Error } {
+    if words.len() == 3 && words[1] == "peak" {
+        return Target { peak: decibel.amplitude(parse.decimal(words[2], -96.0, 0.0)?) }
+    }
+    if words.len() != 4 || words[1] != "rms" { fail .Refused("expected normalize peak DB or normalize rms DB CEILING") }
+    let ceiling = parse.decimal(words[3], -96.0, 0.0)?
+    let rms = decibel.amplitude(parse.decimal(words[2], -120.0, ceiling)?)
+    Target { peak: decibel.amplitude(ceiling), rms: .Some(rms) }
+}
+
+fn read_stage(words: Vec<str>, format: wav.Format, frames: u64) -> Stage fails { soundloom.Error } {
+    let name = words[0]
+    let rate = format.rate
+    if Shape.from_name(name) is .Some(shape) { return .Filter(read_filter(shape, words, rate)?) }
+    match (name, words.len()) {
+        ("gain", 2) => .Level(decibel.amplitude(parse.decimal(words[1], -120.0, 36.0)?)),
+        ("width", 2) => {
+            if format.channels != .Stereo { fail .Refused("width requires stereo") }
+            .Spread(parse.number(words[1], 0, 200)?.to_f64() / 100.0)
+        },
+        ("fade", 4) => {
+            let attack = wav.Time.parse(words[1])?.at(rate)
+            let release = wav.Time.parse(words[2])?.at(rate)
+            if attack > frames || release > frames { fail .Refused("fade exceeds file length") }
+            .Fade(Fade { attack, release, bend: Bend.from_name(words[3]) ?? fail .Refused("expected linear, sine or smooth") })
+        },
+        ("compress", 5) => {
+            let threshold = parse.decimal(words[1], -96.0, 0.0)?
+            let ratio = parse.decimal(words[2], 1.0, 100.0)?
+            .Compress(Compressor.new(threshold, ratio, wav.Time.parse(words[3])?.at(rate), wav.Time.parse(words[4])?.at(rate)))
+        },
+        ("gate", 6) => {
+            let threshold = parse.decimal(words[1], -96.0, 0.0)?
+            let depth = parse.decimal(words[2], 0.0, 120.0)?
+            let times = [wav.Time.parse(words[3])?, wav.Time.parse(words[4])?, wav.Time.parse(words[5])?]
+            .Gate(Gate.new(threshold, depth, times[0].at(rate), times[1].at(rate), times[2].at(rate)))
+        },
+        _ => fail .Refused("unknown processor or wrong argument count for $name"),
+    }
+}
+
+fn read_filter(shape: Shape, words: Vec<str>, rate: u64) -> Filter fails { soundloom.Error } {
+    let expected = match shape { .Highpass | .Lowpass => words.len() == 2 || words.len() == 3, .Notch => words.len() == 3, .Eq => words.len() == 4 }
+    if !expected { fail .Refused("unknown processor or wrong argument count for ${words[0]}") }
+    let hertz = parse.decimal(words[1], 5.0, 96000.0)?
+    let q = if words.len() > 2 { parse.decimal(words[2], 0.1, 50.0)? } else { BUTTERWORTH }
+    let decibels = if words.len() > 3 { parse.decimal(words[3], -24.0, 24.0)? } else { 0.0 }
+    Filter.design(shape, hertz, q, decibels, rate)?
+}
+
+@derive(Copy)
+pub struct Response {
+    pub mid: f64 = 1.0
+    pub side: f64 = 1.0
+}
+
+pub fn Recipe.response(recipe: Recipe, hertz: f64, rate: u64) -> Response {
+    let result = Response {}
+    for stage in recipe.stages {
+        let scale = match stage {
+            .Level(gain) => gain,
+            .Filter(filter) => filter.response(hertz, rate),
+            _ => 1.0,
+        }
+        result.mid *= scale
+        result.side *= scale
+        if stage is .Spread(factor) { result.side *= factor }
+    }
+    result
+}
+
+pub fn Recipe.response_table(recipe: Recipe, rate: u64, hertz: Option<f64>) -> str {
+    let out = "Hz,static_mid_dB,static_side_dB\n"
+    let at = hertz ?? 10.0
+    while at * 2.0 <= rate.to_f64() {
+        let value = recipe.response(at, rate)
+        out.push("${decibel.hundredths(at)},${decibel.text(value.mid)},${decibel.text(value.side)}\n")
+        if hertz.is_some() { break }
+        at *= 2.0f64.pow(1.0 / 12.0)
+    }
+    out
+}

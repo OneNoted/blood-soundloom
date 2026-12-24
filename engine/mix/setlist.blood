@@ -1,0 +1,145 @@
+namespace mix
+
+const MOST_SECTIONS: u64 = 128
+const FRAMES_PER_MILLISECOND: u64 = RATE / 1000
+
+@derive(Copy, Eq)
+pub enum Transition {
+    Gap(u64)
+    Overlap(u64)
+}
+
+pub struct Song {
+    pub name: str
+    pub origin: Origin
+    pub gain: u64
+    pub plays: u64
+    pub transition: Transition
+}
+
+pub struct SetList {
+    pub songs: Vec<Song>
+    pub cues: Vec<wav.Cue> = []
+    pub frames: u64 = 0
+    priv lengths: Vec<u64> = []
+}
+
+fn Transition.parse(text: str) -> Transition fails { soundloom.Error } {
+    if text.starts_with("-") { return .Overlap(FRAMES_PER_MILLISECOND * parse.number(text[1..], 1, 5000)?) }
+    let gap = std.text.strip_prefix(text, "+") ?? text
+    .Gap(FRAMES_PER_MILLISECOND * parse.number(gap, 0, 60000)?)
+}
+
+fn Song.overlap(song: Song) -> u64 { if song.transition is .Overlap(frames) { frames } else { 0 } }
+
+fn read_song(line: str) -> Song fails { soundloom.Error } {
+    let fields: Vec<str> = []
+    let rest = line.clone()
+    for _ in 0..4 {
+        let pair = rest.split_once(" ") ?? fail .Refused("expected NAME GAIN PLAYS TRANSITION FILE")
+        fields.push(pair.before)
+        rest = pair.after.trim()
+    }
+    let name = fields[0]
+    if !parse.is_name(name) || name.len() > 64 { fail .Refused("invalid cue name $name") }
+    Song {
+        name: name.clone(), origin: Origin.parse(rest)?, gain: parse.number(fields[1], 0, 100)?,
+        plays: parse.number(fields[2], 1, 32)?, transition: Transition.parse(fields[3])?,
+    }
+}
+
+pub fn SetList.parse(text: str) -> SetList fails { soundloom.Error } {
+    let songs: Vec<Song> = []
+    let number: u64 = 0
+    for raw in text.split("\n") {
+        number += 1
+        let line = raw.trim()
+        if line.is_empty() || line.starts_with(";") { continue }
+        if songs.len() >= MOST_SECTIONS { fail .Refused("more than $MOST_SECTIONS sections") }
+        let song = try { read_song(line)? } catch { error => fail .AtLine { line: number, error } }
+        if songs.is_empty() && song.overlap() > 0 { fail .Refused("first section cannot overlap") }
+        if songs.any({ known => known.name == song.name }) { fail .Duplicate { what: "cue", name: song.name.clone() } }
+        songs.push(song)
+    }
+    if songs.is_empty() { fail .Refused("empty set") }
+    SetList { songs }
+}
+
+pub fn SetList.schedule(mut list: SetList, lengths: Vec<u64>) fails { soundloom.Error } {
+    let available: u64 = 0
+    let frames: u64 = 0
+    let cues: Vec<wav.Cue> = []
+    for i in 0..list.songs.len() {
+        let song = list.songs[i]
+        let length = lengths[i]
+        if length == 0 || length > LONGEST { fail .Refused("${song.name}: expected up to one hour of music") }
+        match song.transition {
+            .Gap(gap) => { frames += gap },
+            .Overlap(overlap) => {
+                if overlap >= length || overlap >= available { fail .Refused("${song.name}: crossfade needs more room") }
+                frames -= overlap
+            },
+        }
+        for pass in 1..=song.plays {
+            let label = if pass == 1 { song.name.clone() } else { "${song.name}.$pass" }
+            cues.push(wav.Cue { frame: frames, label })
+            frames += length
+        }
+        available = if song.plays == 1 { length - song.overlap() } else { length }
+        if frames > LONGEST { fail .Refused("set exceeds one hour") }
+    }
+    list.cues = cues
+    list.frames = frames
+    list.lengths = lengths.clone()
+}
+
+pub fn SetList.table(list: SetList) -> str {
+    let out = "frame,ms,cue\n"
+    for cue in list.cues { out.push("${cue.frame},${cue.frame / FRAMES_PER_MILLISECOND},${cue.label}\n") }
+    out.push("${list.frames},${list.frames / FRAMES_PER_MILLISECOND},\n")
+    out
+}
+
+pub fn SetList.header(list: SetList) -> Vec<u8> fails { soundloom.Error } {
+    wav.header(wav.Format.studio(RATE, .Stereo), list.frames, wav.Marks { cues: list.cues.clone() })?
+}
+
+fn crossfade(mut incoming: Vec<i64>, tail: Vec<i64>, start: u64) {
+    let count = tail.len() / 2
+    if count < 2 { return }
+    let whole = (count - 1).to_i64()
+    for frame in 0..incoming.len() / 2 {
+        let age = start + frame
+        if age >= count { return }
+        for channel in 0..2 {
+            let at = frame * 2 + channel
+            incoming[at] = (tail[age * 2 + channel] * (whole - age.to_i64()) + incoming[at] * age.to_i64()) / whole
+        }
+    }
+}
+
+fn Song.play_once(song: Song, player: Player, body: u64, kept: u64, tail: Vec<i64>, emit: [u8] -> () fails E) -> Vec<i64> fails E {
+    score.Window { start: 0, count: body }.each_block { block =>
+        let samples = player.read(block.start, block.count, song.gain)
+        crossfade(mut samples, tail, block.start)
+        emit(wav.pcm16(samples))?
+    }?
+    player.read(body, kept, song.gain)
+}
+
+pub fn SetList.play(list: SetList, materials: Vec<Material>, emit: [u8] -> () fails E) fails { soundloom.Error, E } {
+    let format = wav.Format.studio(RATE, .Stereo)
+    let tail: Vec<i64> = []
+    for i in 0..list.songs.len() {
+        let song = list.songs[i]
+        let player = materials[i].player()?
+        if song.transition is .Gap(gap) {
+            score.Window { start: 0, count: gap }.each_block { block => emit(format.silence(block.count))? }?
+        }
+        let next = if i + 1 < list.songs.len() { list.songs[i + 1].overlap() } else { 0 }
+        for pass in 1..=song.plays {
+            let kept = if pass == song.plays { next } else { 0 }
+            tail = song.play_once(player, list.lengths[i] - kept, kept, tail, emit)?
+        }
+    }
+}

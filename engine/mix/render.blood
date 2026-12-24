@@ -1,0 +1,186 @@
+namespace mix
+
+const FULL_FADE: i64 = 1 << 20
+const CENTRE: i64 = 50_000
+const RIDE_UNIT: i64 = 1000
+
+@derive(Copy)
+struct Overlap {
+    skip: u64
+    age: u64
+    count: u64
+}
+
+fn Clip.overlap(clip: Clip, window: score.Window) -> Option<Overlap> {
+    let first = std.num.max(clip.at, window.start)
+    let stop = std.num.min(clip.stop(), window.start + window.count)
+    if first >= stop { return .None }
+    .Some(Overlap { skip: first - window.start, age: first - clip.at, count: stop - first })
+}
+
+fn fade_level(age: u64, fade: u64) -> i64 {
+    if age >= fade { return FULL_FADE }
+    if fade <= 1 { return 0 }
+    (age * FULL_FADE.to_u64() / (fade - 1)).to_i64()
+}
+
+fn Clip.volume(clip: Clip, age: u64) -> i64 {
+    let volume = clip.gain.to_i64() * fade_level(age, clip.fade_in)
+    let left = clip.length() - age - 1
+    if left < clip.fade_out { volume * fade_level(left, clip.fade_out) / FULL_FADE } else { volume }
+}
+
+fn Clip.shaped(clip: Clip, sample: i64, volume: i64) -> i64 { sample * volume / (100 * FULL_FADE) }
+
+fn Clip.add(clip: Clip, mut bus: Vec<i64>, part: Overlap, samples: Vec<i64>) {
+    for i in 0..part.count {
+        let volume = clip.volume(part.age + i)
+        bus[(part.skip + i) * 2] += clip.shaped(samples[i * 2], volume)
+        bus[(part.skip + i) * 2 + 1] += clip.shaped(samples[i * 2 + 1], volume)
+    }
+}
+
+fn between(ride: Vec<Point>, at: u64, frame: u64, from: u64, to: u64) -> i64 {
+    let value = from.to_i64() * RIDE_UNIT
+    if at + 1 >= ride.len() { return value }
+    let next = to.to_i64() * RIDE_UNIT
+    value + (next - value) * (frame - ride[at].at).to_i64() / (ride[at + 1].at - ride[at].at).to_i64()
+}
+
+fn Track.add(track: Track, mut out: Vec<i64>, bus: Vec<i64>, start: u64, master: u64) {
+    let base = (track.level * master).to_i64()
+    let volume = base * 100 * RIDE_UNIT
+    let balance = track.pan.to_i64() * RIDE_UNIT
+    let at: u64 = 0
+    let ride = track.ride
+    for i in 0..bus.len() / 2 {
+        if !ride.is_empty() {
+            let frame = start + i
+            while at + 1 < ride.len() && ride[at + 1].at <= frame { at += 1 }
+            let next = std.num.min(at + 1, ride.len() - 1)
+            volume = base * between(ride, at, frame, ride[at].level, ride[next].level)
+            let pan = track.pan.to_i64() * RIDE_UNIT + between(ride, at, frame, ride[at].pan, ride[next].pan) - CENTRE
+            balance = std.num.clamp(pan, 0, 2 * CENTRE)
+        }
+        let left = if balance <= CENTRE { volume } else { volume * (2 * CENTRE - balance) / CENTRE }
+        let right = if balance >= CENTRE { volume } else { volume * balance / CENTRE }
+        out[i * 2] += bus[i * 2] * left / 1_000_000_000
+        out[i * 2 + 1] += bus[i * 2 + 1] * right / 1_000_000_000
+    }
+}
+
+pub fn Timeline.hears(timeline: Timeline, number: u64, only: Option<u64>) -> bool {
+    if only is .Some(track) { return number == track }
+    let hearing = timeline.tracks[number].hearing
+    if timeline.tracks.any({ track => track.hearing == .Solo }) { hearing == .Solo } else { hearing != .Mute }
+}
+
+pub fn Timeline.mix(timeline: Timeline, window: score.Window, only: Option<u64>, read: (u64, u64, u64) -> Vec<i64>) -> Vec<i64> {
+    let out = Vec.filled(window.count * 2, 0i64)
+    for number in 0..timeline.tracks.len() {
+        let track = timeline.tracks[number]
+        if track.level == 0 || !timeline.hears(number, only) { continue }
+        let bus: Vec<i64> = []
+        for clip in timeline.clips {
+            if clip.track != number || clip.gain == 0 { continue }
+            let part = clip.overlap(window) ?? continue
+            if bus.is_empty() { bus = Vec.filled(window.count * 2, 0i64) }
+            clip.add(mut bus, part, read(clip.source, clip.start + part.age, part.count))
+        }
+        if !bus.is_empty() { track.add(mut out, bus, window.start, timeline.master) }
+    }
+    out
+}
+
+@derive(Copy, Eq)
+pub struct Section {
+    pub start: u64
+    pub end: u64
+    pub only: Option<u64> = .None
+}
+
+@derive(Copy, Eq)
+pub struct Peaks {
+    pub peak: u64 = 0
+    pub clipped: u64 = 0
+}
+
+pub fn Peaks.limit(mut peaks: Peaks, samples: Vec<i64>) -> Vec<i64> {
+    let out = Vec.with_capacity<i64>(samples.len())
+    for sample in samples {
+        let kept = synth.limited(sample)
+        peaks.peak = std.num.max(peaks.peak, sample.unsigned_abs())
+        if kept != sample { peaks.clipped += 1 }
+        out.push(kept)
+    }
+    out
+}
+
+pub fn Timeline.section(timeline: Timeline, only: Option<str>, start: Option<str>, end: Option<str>) -> Section fails { soundloom.Error } {
+    let section = Section {
+        start: if start is .Some(text) { timeline.ruler.frame(text)? } else { 0 },
+        end: if end is .Some(text) { timeline.ruler.frame(text)? } else { timeline.length },
+        only: if only is .Some(name) { .Some(timeline.track_number(name)?) } else { .None },
+    }
+    if section.start >= section.end || section.end > timeline.length { fail .Refused("range outside timeline") }
+    section
+}
+
+pub fn Timeline.header(timeline: Timeline, section: Section) -> Vec<u8> fails { soundloom.Error } {
+    let cut = wav.Cut { start: section.start, end: section.end }
+    let marks = wav.Marks { cues: cut.cues(timeline.markers) }
+    wav.header(wav.Format.studio(RATE, .Stereo), section.end - section.start, marks)?
+}
+
+const MOST_CACHED: u64 = 60 * RATE
+
+pub struct Deck {
+    pub timeline: Timeline
+    priv players: Vec<Player>
+}
+
+fn Timeline.usage(timeline: Timeline, section: Section) -> Vec<u64> {
+    let usage = Vec.filled(timeline.sources.len(), 0u64)
+    let window = score.Window { start: section.start, count: section.end - section.start }
+    for clip in timeline.clips {
+        if clip.gain == 0 || timeline.tracks[clip.track].level == 0 || !timeline.hears(clip.track, section.only) { continue }
+        if clip.overlap(window) is .Some(part) { usage[clip.source] += part.count }
+    }
+    usage
+}
+
+fn Player.cached(player: Player, frames: u64) -> Player {
+    let samples = Vec.with_capacity<i16>(frames * 2)
+    score.Window { start: 0, count: frames }.each_block { block =>
+        for sample in player.read(block.start, block.count, 100) { samples.push(sample.to_i16()) }
+    }
+    .Samples(samples)
+}
+
+pub fn Timeline.deck(timeline: Timeline, materials: Vec<Material>, section: Section) -> Deck fails { soundloom.Error } {
+    let usage = timeline.usage(section)
+    let players: Vec<Player> = []
+    let left = MOST_CACHED
+    for i in 0..materials.len() {
+        let frames = timeline.sources[i].frames
+        let player: Player = if usage[i] == 0 { .Silent } else { materials[i].player()? }
+        if usage[i] > frames && frames <= left && !(player is .Samples(_)) {
+            player = player.cached(frames)
+            left -= frames
+        }
+        players.push(player)
+    }
+    Deck { timeline: timeline.clone(), players }
+}
+
+pub fn Deck.render(deck: Deck, window: score.Window, only: Option<u64>) -> Vec<i64> {
+    deck.timeline.mix(window, only) { source, start, count => deck.players[source].read(start, count, 100) }
+}
+
+pub fn Deck.play(deck: Deck, section: Section, emit: [u8] -> () fails E) -> Peaks fails E {
+    let peaks = Peaks {}
+    score.Window { start: section.start, count: section.end - section.start }.each_block { block =>
+        emit(wav.pcm16(peaks.limit(deck.render(block, section.only))))?
+    }?
+    peaks
+}

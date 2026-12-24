@@ -1,0 +1,140 @@
+namespace mix
+
+@derive(Copy, Eq, std.Json)
+pub enum Handle { Body, Start, End, Slip }
+
+@derive(std.Json)
+pub enum Edit {
+    SetClip { clip: u64, to: Clip }
+    AddClip { to: Clip }
+    Duplicate { clip: u64, track: u64, at: u64 }
+    Split { clip: u64, at: u64 }
+    Remove { clip: u64 }
+    Drag { clip: u64, handle: Handle, track: u64, frame: u64 }
+    SetFader { track: u64, level: u64, pan: u64, hearing: Hearing }
+    SetMaster { level: u64 }
+    Resize { frames: u64 }
+    MoveMarker { marker: u64, at: u64 }
+    SetPoint { track: u64, at: u64, level: u64, pan: u64 }
+    RemovePoint { track: u64, point: u64 }
+}
+
+const REFUSED: str = "Check positions, source trims, fades and the four-minute limit."
+
+fn check(valid: bool, why: str) fails { soundloom.Error } { if !valid { fail .Refused("$why") } }
+
+fn Timeline.set_clip(mut timeline: Timeline, number: u64, clip: Clip) fails { soundloom.Error } {
+    check(clip.start < clip.end && clip.at <= LONGEST_SESSION && clip.length() <= LONGEST_SESSION, REFUSED)?
+    let longer = std.num.max(timeline.length, clip.stop())
+    check(longer <= LONGEST_SESSION, REFUSED)?
+    let grown = Timeline { length: longer, ..timeline.clone() }
+    check(grown.holds(clip), REFUSED)?
+    timeline.length = longer
+    if number == timeline.clips.len() { timeline.clips.push(clip) } else { timeline.clips[number] = clip }
+}
+
+fn Clip.dragged(clip: Clip, handle: Handle, track: u64, frame: u64) -> Option<Clip> {
+    let moved = clip
+    match handle {
+        .Body => {
+            moved.track = track
+            moved.at = frame
+        },
+        .Start => {
+            if frame >= clip.stop() || clip.start + frame < clip.at { return .None }
+            moved.start = clip.start + frame - clip.at
+            moved.at = frame
+        },
+        .End => {
+            if frame <= clip.at { return .None }
+            moved.end = clip.start + frame - clip.at
+        },
+        .Slip => {
+            moved.start = frame
+            moved.end = frame + clip.length()
+        },
+    }
+    moved.fade_in = std.num.min(moved.fade_in, moved.length())
+    moved.fade_out = std.num.min(moved.fade_out, moved.length())
+    .Some(moved)
+}
+
+pub fn Timeline.apply(mut timeline: Timeline, edit: Edit) fails { soundloom.Error } {
+    let clips = timeline.clips.len()
+    match edit {
+        .SetClip { clip, to } => {
+            check(clip < clips, REFUSED)?
+            timeline.set_clip(clip, to)?
+        },
+        .AddClip { to } => {
+            check(clips < MOST_CLIPS, REFUSED)?
+            timeline.set_clip(clips, to)?
+        },
+        .Duplicate { clip, track, at } => {
+            check(clip < clips && clips < MOST_CLIPS, REFUSED)?
+            timeline.set_clip(clips, Clip { track, at, ..timeline.clips[clip] })?
+        },
+        .Split { clip, at } => {
+            check(clip < clips && clips < MOST_CLIPS, REFUSED)?
+            let left = timeline.clips[clip]
+            let inside = at > left.at && at < left.stop()
+            check(inside && at - left.at >= left.fade_in && left.stop() - at >= left.fade_out, "Split inside a clip, outside its fades.")?
+            let middle = left.start + at - left.at
+            timeline.clips.push(Clip { at, start: middle, fade_in: 0, ..left })
+            timeline.clips[clip] = Clip { end: middle, fade_out: 0, ..left }
+        },
+        .Remove { clip } => {
+            check(clip < clips && clips > 1, "Keep at least one clip.")?
+            let _ = timeline.clips.try_remove(clip)
+        },
+        .Drag { clip, handle, track, frame } => {
+            check(clip < clips && frame <= LONGEST_SESSION, REFUSED)?
+            let moved = timeline.clips[clip].dragged(handle, track, frame) ?? fail .Refused(REFUSED)
+            timeline.set_clip(clip, moved)?
+        },
+        .SetFader { track, level, pan, hearing } => {
+            check(track < timeline.tracks.len() && level <= LOUDEST && pan <= 100, REFUSED)?
+            timeline.tracks[track].level = level
+            timeline.tracks[track].pan = pan
+            timeline.tracks[track].hearing = hearing
+        },
+        .SetMaster { level } => {
+            check(level <= LOUDEST, REFUSED)?
+            timeline.master = level
+        },
+        .Resize { frames } => {
+            let fits = timeline.clips.all { clip => clip.stop() <= frames }
+            let marked = timeline.markers.all { marker => marker.frame < frames }
+            check(fits && marked && frames > 0 && frames <= LONGEST_SESSION, "Length must include every clip and marker.")?
+            timeline.length = frames
+        },
+        .MoveMarker { marker, at } => {
+            check(marker < timeline.markers.len() && at < timeline.length, "Choose a position before the end.")?
+            timeline.markers[marker].frame = at
+        },
+        .SetPoint { track, at, level, pan } => {
+            check(track < timeline.tracks.len() && at <= LONGEST_SESSION && level <= LOUDEST && pan <= 100, REFUSED)?
+            timeline.set_point(track, Point { at, level, pan })?
+        },
+        .RemovePoint { track, point } => {
+            check(track < timeline.tracks.len() && point < timeline.tracks[track].ride.len(), REFUSED)?
+            let ride = timeline.tracks[track].ride.clone()
+            check(point > 0 || ride.len() == 1, "Erase the origin after all other points.")?
+            let _ = ride.try_remove(point)
+            timeline.tracks[track].ride = ride
+        },
+    }
+}
+
+fn Timeline.set_point(mut timeline: Timeline, track: u64, point: Point) fails { soundloom.Error } {
+    let ride = timeline.tracks[track].ride.clone()
+    if ride.is_empty() && point.at > 0 { ride.push(Point { at: 0, level: 100, pan: 50 }) }
+    let at = ride.view_of().partition_point { known => known.at < point.at }
+    if at < ride.len() && ride[at].at == point.at {
+        ride[at] = point
+    } else {
+        check(ride.len() < MOST_POINTS, REFUSED)?
+        ride.insert(at, point) ?? {}
+    }
+    timeline.tracks[track].ride = ride
+}

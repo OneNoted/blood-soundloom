@@ -75,6 +75,15 @@ pub fn Selector.parse(text: str) -> Selector fails { soundloom.Error } {
     .Between { start: Time.parse(edges.before)?, end: Time.parse(edges.after)? }
 }
 
+pub fn Selector.text(selector: Selector) -> str {
+    match selector {
+        .Whole => "",
+        .Between { start, end } => "${start.text()}..${end.text()}",
+        .FromCue { label } => "cue:$label",
+        .Loop { number } => "loop:$number",
+    }
+}
+
 pub fn Selector.cut(selector: Selector, rate: u64, frames: u64, marks: Marks) -> Cut fails { soundloom.Error } {
     let cut = Cut { end: frames }
     match selector {

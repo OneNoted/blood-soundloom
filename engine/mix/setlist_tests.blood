@@ -1,0 +1,70 @@
+namespace mix
+
+fn scheduled(text: str, lengths: Vec<u64>) -> SetList fails { soundloom.Error } {
+    let list = SetList.parse(text)?
+    list.schedule(lengths)?
+    list
+}
+
+test "a set names files, levels and transitions" {
+    let songs = SetList.parse("; live album\nIntro 80 1 +250 open.loom\nScene 95 3 -800 music/take 2.slt\n")?.songs
+    assert songs.len() == 2 && songs[0].origin.path == "open.loom" && songs[0].transition == .Gap(6000)
+    assert songs[1].origin.path == "music/take 2.slt" && songs[1].transition == .Overlap(19200) && songs[1].plays == 3 && songs[1].gain == 95
+}
+
+test "ambiguous sets are refused" {
+    let bad = [
+        "", "Song 100 1 -500 a.loom", "a 100 0 0 song.loom", "a 30 1 0 /bad", "a 33 1 0 a/../b", "a 25 2 0 one\na 25 1 0 two",
+        "a 101 1 0 x", "a 35 33 0 foo", "a 30 1 0",
+    ]
+    for text in bad { assert (try SetList.parse(text)).is_err() }
+}
+
+test "crossfades pull later cues forward" {
+    let list = scheduled("A 80 2 0 a\nB 90 1 -500 b\nC 75 1 200 c", [24000, 48000, 9600])?
+    assert list.cues.len() == 4 && list.cues[1].label == "A.2" && list.cues[2].frame == 36000 && list.cues[3].frame == 88800
+    assert list.frames == 98400 && list.table().ends_with("98400,4100,\n")
+}
+
+test "three songs never overlap at once, and a set ends within an hour" {
+    let cases: Vec<Vec<u64>> = [[24000, 24000, 24000], [25000, 25000, 200], [86_400_000, 48000, 48000]]
+    for lengths in cases { assert (try scheduled("A 80 1 0 a\nB 80 1 -750 b\nC 90 1 -500 c", lengths)).is_err() }
+}
+
+test "scores and projects share the time of the set" {
+    let song = score.parse("tempo 120\nrate 44100\nsine 24 A4:96")?
+    let project = studio.Project.from_song(song)?
+    assert Material.Score(song).frames()? == 48000 && Material.Studio(project).frames()? == 48000
+    let origin = Origin.parse("a.slp")?
+    assert (try origin.material([1, 2])).is_err() && (try Origin.parse("a.mp3")?.material([1])).is_err()
+}
+
+test "a crossfade includes both ends and survives blocks" {
+    let tail: Vec<i64> = [1000, -1000, 1000, -1000, 1000, -1000, 1000, -1000, 1000, -1000]
+    let head: Vec<i64> = [-1000, 1000, -1000, 1000, -1000, 1000, -1000, 1000, -1000, 1000, 333, 444]
+    let whole = head.clone()
+    crossfade(mut whole, tail, 0)
+    assert whole == [1000, -1000, 500, -500, 0, 0, -500, 500, -1000, 1000, 333, 444]
+    let late = head.slice(6, 12)
+    crossfade(mut late, tail, 3)
+    assert late == whole.slice(6, 12)
+}
+
+test "levels scale scores, projects and recordings alike" {
+    let song: Player = .Score(score.parse("tempo 120\nsquare 50@25 A4:24")?)
+    assert song.read(960, 1, 50) == [-8192, -4096]
+    assert Player.Samples([-16384, -8192]).read(0, 1, 50) == [-8192, -4096]
+    let format = wav.Format.studio(RATE, .Mono)
+    let tape: Player = .Audio { format, data: wav.pcm16([-16384]), resampler: wav.Resampler.new(RATE, RATE)? }
+    assert tape.read(0, 1, 50) == [-8192, -8192]
+}
+
+test "a set plays its songs, gaps and fades in order" {
+    let tape = Material.Audio { format: wav.Format.studio(RATE, .Mono), data: wav.pcm16(Vec.filled(480, 1000i64)) }
+    let list = scheduled("A 100 2 1 a.wav\nB 50 1 -10 b.wav", [480, 480])?
+    let out: Vec<u8> = []
+    list.play([tape.clone(), tape]) { bytes => out.push_bytes(bytes) }?
+    assert out.len() == list.frames * 4 && list.frames == 24 + 960 - 240 + 480
+    let heard = [out.view_of().load_i16_le(frame * 4) for frame in [0u64, 24, 700, 744, 983, 1223]]
+    assert heard == [0, 1000, 1000, 1000, 500, 500]
+}

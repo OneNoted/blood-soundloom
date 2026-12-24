@@ -1,0 +1,19 @@
+namespace parse
+
+test "a decimal has at most two places" {
+    let good: Vec<(str, f64)> = [("-3.25", -3.25), ("+1.2", 1.2), ("0", 0.0), ("-60", -60.0)]
+    for (text, value) in good { assert decimal(text, -60.0, 24.0)? == value }
+    for text in ["", "3.", ".5", "1.123", "0x20", "NaN", "-61", "1e1", "1.2.3", "++4", "123456789"] {
+        assert (try decimal(text, -60.0, 24.0)).is_err()
+    }
+}
+
+test "names start with a letter or an underscore" {
+    for text in ["a", "_1", "Verse_2"] { assert is_name(text) }
+    for text in ["", "1a", "a-b", "é", "a b"] { assert !is_name(text) }
+}
+
+test "semitones reach almost eight octaves" {
+    assert semitones("-12")? == -12 && semitones("95")? == 95
+    for text in ["-", "96", "-96", "--1", "1.5"] { assert (try semitones(text)).is_err() }
+}

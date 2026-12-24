@@ -1,0 +1,5 @@
+namespace staff
+
+pub struct Checked { pub song: score.Song }
+
+pub fn check(text: str) -> Checked fails { soundloom.Error } { Checked { song: score.parse(text)? } }
