@@ -259,7 +259,7 @@ $("reset").onclick = () => {
   mixer()
 }
 $("print").onclick = () => window.print()
-$("wav").onclick = () => safely(() => download(measured(perform()).wav, document.title + ".wav", "audio/wav"))
+$("wav").onclick = () => safely(() => download(measured(perform()).wav, title + ".wav", "audio/wav"))
 window.addEventListener("resize", fitTransport)
 window.addEventListener("keydown", event => {
   if (/INPUT|SELECT|TEXTAREA|BUTTON/.test(event.target.tagName) || event.defaultPrevented) return

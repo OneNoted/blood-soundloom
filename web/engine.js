@@ -10,7 +10,11 @@ export const unpacked = text => Uint8Array.from(atob(text), c => c.charCodeAt(0)
 export class Engine {
   static async start(page, text) {
     const plain = new Blob([unpacked(text)]).stream().pipeThrough(new DecompressionStream("gzip"))
-    const {instance} = await WebAssembly.instantiate(await new Response(plain).arrayBuffer(), {})
+    return Engine.load(page, new Response(plain))
+  }
+
+  static async load(page, response) {
+    const {instance} = await WebAssembly.instantiate(await (await response).arrayBuffer(), {})
     return new Engine(page, instance.exports)
   }
 

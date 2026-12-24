@@ -130,7 +130,6 @@ function showFindings({findings, total}) {
 function showScore(facts, reset, anchor) {
   const before = {parts: score?.parts ?? [], first: number("first"), last: number("last"), cursor, bars: measures?.length}
   $("paper").innerHTML = facts.body
-  document.title = title
   mount(facts, $("visible").value)
   const view = $("visible").value
   $("visible").replaceChildren(new Option("All parts", ""), ...facts.parts.map(name => new Option(name, name)))
@@ -212,6 +211,7 @@ function restore(from, to) {
 function accept(text, name) {
   if (baseline !== written() && !confirm("Replace unsaved score edits?")) return false
   title = name
+  if (score) document.title = name
   baseline = source.value = text
   undoStack.length = redoStack.length = 0
   $("visible").replaceChildren(new Option("All parts", ""))
@@ -237,7 +237,7 @@ function encoded(text) {
 
 function playerPage() {
   const page = new DOMParser().parseFromString(pristine, "text/html")
-  page.title = title
+  page.title = page.querySelector("#paper h1").textContent = title
   page.body.dataset.mode = "player"
   page.body.dataset.part = $("visible").value
   page.getElementById("project").textContent = encoded(written())
