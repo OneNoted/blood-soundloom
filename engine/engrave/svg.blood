@@ -179,8 +179,9 @@ fn Book.draw_bar(book: Book, mut out: str, checked: staff.Checked, stave: Stave,
         out.push("</g>")
     }
     let edge = frame.x + frame.width
-    out.push("<path class='stem' d='M$edge 0v-40'/>")
-    if bar + 1 == stave.line.bars.len() { out.push("<path class='terminal' d='M${edge - 5} 0v-40'/>") }
+    if bar + 1 == stave.line.bars.len() {
+        out.push("<path class='stem' d='M${edge - 6} 0v-40'/><path class='terminal' d='M${edge - 1} 0v-40'/>")
+    } else { out.push("<path class='stem' d='M$edge 0v-40'/>") }
     out.push("</g>")
 }
 
