@@ -107,7 +107,7 @@ test "staffs change key and register" {
         assert said("register duet.staff low.staff Bass -1")?.contains("keep its shift within -9..12 semitones\n[2]") && said("register duet.staff up.staff Bass 1")? == "Saved up.staff\n"
         assert said("motion duet.staff Air Bass")?.lines().len() == 5 && said("origins duet.staff")?.lines().len() == 9
         assert said("events duet.staff")?.lines().len() == 9 && said("chart amen.choir")?.contains("G")
-        assert said("pitch Db4")? == "C#4: MIDI 61, 277.183 Hz\n"
+        assert said("pitch Db4")? == "Db4: MIDI 61, 277.183 Hz\n"
     }
 }
 

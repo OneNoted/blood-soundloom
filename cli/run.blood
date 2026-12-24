@@ -32,7 +32,7 @@ fn run(move command: Command) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { 
             let text = read_staff(score)?
             target.save(std.bytes.of_str(try { staff.change_register(text, part, octaves)? } catch { error => fail at(score, error) }))?
         },
-        .Pitch { note } => print("${note.key.name()}: MIDI ${note.key.midi()}, ${hertz(note.key)} Hz\n")?,
+        .Pitch { note } => print("${note.written.name()}: MIDI ${note.key.midi()}, ${hertz(note.key)} Hz\n")?,
         .Levels { file, from, to } => print(levels(file, from, to)?)?,
         .Tune { recording, listening } => print(tune(recording, listening)?)?,
         .Spectrum { recording, listening } => print(spectrum(recording, listening)?)?,

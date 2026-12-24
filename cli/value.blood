@@ -18,15 +18,19 @@ impl cli.Value for Moment {
 }
 
 @derive(Copy, Eq)
-pub struct Pitch { key: pitch.Key }
+pub struct Pitch {
+    key: pitch.Key
+    written: pitch.Written
+}
 
 impl cli.Value for Pitch {
     fn kind() -> cli.Kind { .One }
 
     fn read(move texts: Vec<str>) -> Pitch fails { cli.ValueError } {
         let text = only(texts)
-        let key = pitch.Key.parse(text) ?? fail cli.ValueError { text, expected: "a note from C0 to B7, such as F#3" }
-        Pitch { key }
+        let expected = "a note from C0 to B7, such as F#3"
+        let written = pitch.Written.parse(text) ?? fail cli.ValueError { text, expected }
+        Pitch { key: written.key() ?? fail cli.ValueError { text, expected }, written }
     }
 
     fn choices() -> Vec<str> { [] }
