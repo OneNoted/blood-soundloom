@@ -32,6 +32,17 @@ test "a pitch changes without touching its chord" {
     assert changed("-:36", "", scale, .Pitch { to: "Bb3" })? == "Bb3:36" && changed("F4:6", "F4", scale, .Add { pitch: "A4" })? == "F4+A4:6"
 }
 
+test "a note climbs the lines of the stave in the spelling of its key" {
+    let flat = pitch.Scale.parse("Eb", "major")?
+    assert changed("G4+D5:36!75", "D5", flat, .Step { steps: 1 })? == "G4+Eb5:36!75" && changed("?C#5", "C#5", flat, .Step { steps: -1 })? == "Bb4"
+    assert changed("Eb4", "Eb4", flat, .Step { steps: 7 })? == "Eb5" && changed("Bb3:12", "Bb3", flat, .Step { steps: 2 })? == "D4:12"
+    let raised = pitch.Scale.parse("G#", "harmonic-minor")?
+    assert changed("E4", "E4", raised, .Step { steps: 1 })? == "F4"
+    assert changed("G4", "G4", pitch.Scale.parse("D", "harmonic-minor")?, .Step { steps: -1 })? == "F4"
+    for steps in [-29i64, 28, 1000] { assert (try changed("C4", "C4", flat, .Step { steps })).is_err() }
+    assert (try changed("-:12", "", flat, .Step { steps: 1 })).is_err()
+}
+
 test "lengths and velocities stay explicit" {
     let scale = pitch.Scale.parse("C", "major")?
     assert changed("C4!55", "C4", scale, .Duration { ticks: 18 })? == "C4:18!55"

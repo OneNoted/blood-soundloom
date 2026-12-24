@@ -92,6 +92,11 @@ fn revised(token: score.Token, key: Option<pitch.Key>, scale: pitch.Scale, chang
             let moved = selected.moved(semitones) ?? fail .Refused("transposition exceeds C0 to B7")
             chord.tones[index] = score.Tone { written: scale.spell(moved), key: moved }
         },
+        .Step { steps } => {
+            if key.is_none() { fail .Refused("give the rest a pitch first") }
+            let written = scale.stepped(chord.tones[index].written, steps) ?? fail .Refused("transposition exceeds C0 to B7")
+            chord.tones[index] = score.Tone { written, key: written.key() ?? fail .Refused("transposition exceeds C0 to B7") }
+        },
         .Borrow => {
             if key.is_none() { fail .Refused("unsupported pitch edit") }
             chord.tones[index].borrowed = !chord.tones[index].borrowed

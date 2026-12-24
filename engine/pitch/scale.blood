@@ -64,6 +64,17 @@ pub fn Scale.spell_borrowed(scale: Scale, key: Key) -> Written {
     Written.near(Spelling.flat(key.class()), key) ?? scale.spell(key)
 }
 
+pub fn Scale.stepped(scale: Scale, written: Written, steps: i64) -> Option<Written> {
+    let step = written.step() + steps
+    if step < 0 { return .None }
+    let letter = Letter.at(step.to_u64() % 7)?
+    let degree = scale.degrees[(letter.index() + 7 - scale.tonic.letter.index()) % 7]
+    let spelling = Accidental.values().find { accidental =>
+        scale.above_tonic(Spelling { letter, accidental }.class()) == degree
+    }
+    .Some(Written { spelling: Spelling { letter, accidental: spelling ?? .Natural }, octave: step.to_u64() / 7 })
+}
+
 pub fn Scale.nearest(scale: Scale, key: Key, low: Key, high: Key) -> Option<Key> {
     let best: Option<Key> = .None
     for midi in low.midi()..=high.midi() {
