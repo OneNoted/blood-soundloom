@@ -2,4 +2,5 @@ Package {
     name: "soundloom"
     version: "0.29.0"
     caps: []
+    deps: [Dep { name: "xml", source: .Blood }]
 }

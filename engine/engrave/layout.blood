@@ -1,0 +1,122 @@
+namespace engrave
+
+const MOST_PARTS: u64 = 8
+const MOST_BARS: u64 = 512
+const MOST_HEADS: u64 = 16384
+const PAGE_WIDTH: u64 = 980
+const BARS_PER_SYSTEM: u64 = 4
+
+struct Column {
+    tick: u64
+    x: u64 = 0
+    left: u64 = 9
+    right: u64 = 14
+    chord: Option<staff.Mark> = .None
+    bpm: Option<u64> = .None
+}
+
+struct Measure {
+    start: u64
+    end: u64
+    width: u64 = 0
+    columns: Vec<Column> = []
+}
+
+pub struct Book {
+    staves: Vec<Stave> = []
+    measures: Vec<Measure> = []
+}
+
+pub fn Book.new(checked: staff.Checked, only: Option<str>) -> Book fails { soundloom.Error } {
+    let book = Book {}
+    let heads: u64 = 0
+    for part in 0..checked.staff.parts.len() {
+        let known = checked.staff.parts[part]
+        if only is .Some(name) && name != known.name { continue }
+        heads += checked.notes(part).len() + checked.written[part].extra_heads
+        if heads > MOST_HEADS || known.bars.len() > MOST_BARS { fail .Refused("print up to $MOST_BARS bars or $MOST_HEADS notes at a time") }
+        if book.staves.len() == MOST_PARTS { fail .Refused("print up to eight parts together, or select a part") }
+        book.staves.push(Stave.new(checked, part)?)
+    }
+    if book.staves.is_empty() { fail .Unknown { what: "part", name: "${only ?? ""}" } }
+    for bar in 0..checked.staff.bar_count() { book.measures.push(book.measure(bar, checked)) }
+    book
+}
+
+fn Book.measure(book: Book, bar: u64, checked: staff.Checked) -> Measure {
+    let span = book.staves[0].line.bars[bar]
+    let marks = checked.chart.view_of()
+    let tempos = checked.song.clock.marks.view_of()
+    let ticks: Vec<u64> = []
+    for stave in book.staves {
+        for i in stave.line.bars[bar].first..stave.line.bars[bar].limit { ticks.push(stave.line.events[i].start) }
+    }
+    for mark in marks { if mark.start >= span.start && mark.start < span.end { ticks.push(mark.start) } }
+    for tempo in tempos { if tempo.tick >= span.start && tempo.tick < span.end { ticks.push(tempo.tick) } }
+    ticks.sort()
+    ticks.dedup()
+    let measure = Measure { start: span.start, end: span.end }
+    for tick in ticks {
+        let column = Column { tick }
+        if marks.find_index({ mark => mark.start == tick }) is .Some(at) {
+            column.right = marks[at].name().len() * 9 + 12
+            column.chord = .Some(marks[at].clone())
+        }
+        if tempos.find_index({ tempo => tempo.tick == tick }) is .Some(at) {
+            column.right = std.num.max(column.right, 56)
+            column.bpm = .Some(tempos[at].bpm)
+        }
+        measure.columns.push(column)
+    }
+    for stave in book.staves { measure.make_room(stave, bar) }
+    measure.spread()
+    measure
+}
+
+fn Measure.make_room(mut measure: Measure, stave: Stave, bar: u64) {
+    let altered = Altered {}
+    let column: u64 = 0
+    for i in stave.line.bars[bar].first..stave.line.bars[bar].limit {
+        let event = stave.line.events[i]
+        while measure.columns[column].tick < event.start { column += 1 }
+        let right: u64 = 21
+        if !event.heads.is_empty() {
+            let chord = stave.place(event, mut altered)
+            measure.columns[column].left = std.num.max(measure.columns[column].left, chord.left.to_u64())
+            right = chord.right.to_u64() + 14
+        }
+        if Duration.of(event.ticks()).base.is_none() { right += 12 }
+        measure.columns[column].right = std.num.max(measure.columns[column].right, right)
+    }
+}
+
+fn Measure.spread(mut measure: Measure) {
+    let width: u64 = 8
+    for i in 0..measure.columns.len() {
+        let until = if i + 1 < measure.columns.len() { measure.columns[i + 1].tick } else { measure.end }
+        measure.columns[i].x = width + measure.columns[i].left
+        width = measure.columns[i].x + measure.columns[i].right + std.num.min((until - measure.columns[i].tick) / 2, 24)
+    }
+    measure.width = width + 5
+}
+
+fn Book.system_end(book: Book, start: u64) -> u64 {
+    let end = start + 1
+    let width = book.measures[start].width
+    while end < book.measures.len() && end - start < BARS_PER_SYSTEM && width + book.measures[end].width <= PAGE_WIDTH {
+        width += book.measures[end].width
+        end += 1
+    }
+    end
+}
+
+@derive(Copy)
+struct Frame {
+    x: u64
+    width: u64
+}
+
+fn Measure.x(measure: Measure, frame: Frame, column: u64) -> u64 {
+    let known = measure.columns[column]
+    frame.x + known.x + (frame.width - measure.width) * (known.tick - measure.start) / (measure.end - measure.start)
+}

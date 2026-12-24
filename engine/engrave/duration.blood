@@ -1,0 +1,66 @@
+namespace engrave
+
+const WHOLE: u64 = 96
+const HALF: u64 = 48
+const QUARTER: u64 = 24
+
+@derive(Copy)
+pub struct Duration {
+    pub ticks: u64
+    pub base: Option<u64> = .None
+    pub dotted: bool = false
+    pub flags: u64 = 0
+}
+
+pub fn Duration.of(ticks: u64) -> Duration {
+    let base = WHOLE
+    let flags: u64 = 0
+    while base >= 3 {
+        if ticks == base || ticks * 2 == base * 3 { return Duration { ticks, base: .Some(base), dotted: ticks != base, flags } }
+        base /= 2
+        if base < QUARTER { flags += 1 }
+    }
+    Duration { ticks }
+}
+
+fn Duration.is_open(duration: Duration) -> bool { if duration.base is .Some(base) { base >= HALF } else { false } }
+
+fn Duration.has_stem(duration: Duration) -> bool { if duration.base is .Some(base) { base < WHOLE } else { false } }
+
+@derive(Copy)
+pub struct Beam {
+    pub limit: u64
+    pub flags: u64 = 0
+    pub down: bool = false
+    pub y: i64 = 0
+}
+
+const HIGHEST_STEM: i64 = -20
+
+pub fn Stave.beam(stave: Stave, number: u64, index: u64, meter: staff.Meter) -> Beam {
+    let events = stave.line.events
+    let bar = stave.line.bars[number]
+    let event = events[index]
+    let alone = Beam { limit: index + 1 }
+    let duration = Duration.of(event.ticks())
+    if event.heads.len() != 1 || duration.flags == 0 { return alone }
+    let pulse = meter.pulse()
+    let phase = if number == 0 && meter.pickup != 0 { meter.ticks() - meter.pickup } else { 0 }
+    let stop = event.start + pulse - (event.start - bar.start + phase) % pulse
+    let low: i64 = 100
+    let high: i64 = -100
+    let limit = index
+    while limit < bar.limit {
+        let next = events[limit]
+        if next.heads.len() != 1 || next.end > stop || next.ticks() != duration.ticks { break }
+        let y = stave.y(next.heads[0].written)
+        low = std.num.min(low, y)
+        high = std.num.max(high, y)
+        limit += 1
+    }
+    if limit < index + 2 { return alone }
+    let down = low + high <= 2 * HIGHEST_STEM
+    let length = 30 + duration.flags.to_i64() * 3
+    let y = if down { std.num.max(high + length, HIGHEST_STEM) } else { std.num.min(low - length, HIGHEST_STEM) }
+    Beam { limit, flags: duration.flags, down, y }
+}

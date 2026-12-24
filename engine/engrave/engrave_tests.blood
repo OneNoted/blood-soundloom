@@ -1,0 +1,120 @@
+namespace engrave
+
+const TRIO: str = "tempo 120\nrate 16000\nkey D minor\nmeter 3/4 pickup 12\npart Air 2 A3 C6 bell 16\n| A4:12\n| F4+Bb4:36 -:12 E4\n| ?C#5:12 D5:48\npart Low mono C2 C4 sine 20\n| -:12\n| Bb2:72\n| A2:12 D3:48"
+const HELD: str = "tempo 120\nkey C major\nmeter 4/4\nrule leap Solo 5\npart Solo mono C4 C6 sine 20\n| C4:48 E4:48!62\n| ~:72 G4\npart Keys 2 C3 G5 organ 15\n| C3+G3:96\n| ~:24 ~:72"
+
+fn count(text: str, part: str) -> u64 { text.split(part).len() - 1 }
+
+test "a chord is one attack that knows where each of its notes was written" {
+    let checked = staff.check(TRIO)?
+    let stave = Stave.new(checked, 0)?
+    assert stave.treble && stave.line.bars.len() == 3 && stave.line.events.len() == 6
+    let chord = stave.line.events[1]
+    assert chord.start == 12 && chord.end == 48 && chord.heads.len() == 2
+    assert chord.heads[1].written.name() == "Bb4" && chord.heads[1].written.step() == 34
+    assert chord.heads[0].place.line == 7 && chord.heads[1].note == 2
+    assert stave.line.events[2].heads.is_empty() && stave.line.events[2].end == 60
+    assert stave.line.events[4].heads[0].written.name() == "C#5"
+    let bass = Stave.new(checked, 1)?
+    assert !bass.treble && bass.line.events[0].heads.is_empty() && bass.line.events[0].end == 12
+    assert bass.line.bars[2].start == 84 && bass.line.bars[2].end == 144
+}
+
+test "note values carry dots and flags, and other lengths keep their tick count" {
+    let dotted = Duration.of(36)
+    assert dotted.base == .Some(24) && dotted.dotted && dotted.flags == 0
+    assert Duration.of(9).flags == 2 && Duration.of(3).flags == 3
+    assert Duration.of(8).base.is_none() && Duration.of(8).ticks == 8
+}
+
+test "seconds and crowded accidentals move to different columns" {
+    let checked = staff.check("tempo 110\nkey C major\nmeter 3/4\npart Keys 4 C3 C6 bell 20\n| ?C#4+?D#4+G4 C4+D4 G4")?
+    let stave = Stave.new(checked, 0)?
+    let altered = Altered {}
+    let chord = stave.place(stave.line.events[0], mut altered)
+    assert chord.heads[0].x != chord.heads[1].x && chord.heads[0].sign_x != chord.heads[1].sign_x
+    assert chord.heads[0].sign == .Some(.Sharp)
+    let next = stave.place(stave.line.events[1], mut altered)
+    assert next.heads[0].sign == .Some(.Natural) && next.heads[1].sign == .Some(.Natural)
+    assert stave.place(stave.line.events[2], mut altered).heads[0].sign.is_none()
+}
+
+test "stems point away from the middle line" {
+    let stave = Stave.new(staff.check(TRIO)?, 0)?
+    let altered = Altered {}
+    let low = stave.place(stave.line.events[1], mut altered)
+    let high = stave.place(stave.line.events[5], mut altered)
+    assert !low.down && high.down && high.heads[0].y == -30 && high.stem_end >= 2
+}
+
+test "columns merge attacks, tempo changes and chords of all parts" {
+    let source = "tempo 110\nat 12 96\nkey C major\nmeter 4/4\nharmony hold Keys\nchords C:48 F\npart Keys 3 C3 F5 organ 15\n| C3+E3+G3:48 F3+A3+C4:48\npart Air mono C4 C6 sine 20\n| G4 A4 C5:48"
+    let checked = staff.check(source)?
+    let columns = Book.new(checked, .None)?.measures[0].columns.clone()
+    assert [column.tick for column in columns] == [0, 12, 24, 48]
+    assert columns[1].bpm == .Some(96) && columns[3].chord.is_some() && columns[1].chord.is_none()
+    assert columns[3].x > columns[2].x
+    let solo = Book.new(checked, .Some("Keys"))?
+    assert solo.staves.len() == 1 && solo.measures[0].columns.len() == 3
+    assert (try Book.new(checked, .Some("Trumpet"))).is_err()
+}
+
+test "a system holds whole measures and at least one" {
+    let book = Book.new(staff.check(TRIO)?, .None)?
+    assert book.system_end(0) == 3
+    book.measures[0].width = PAGE_WIDTH + 1
+    assert book.system_end(0) == 1
+    for measure in book.measures {
+        for i in 1..measure.columns.len() { assert measure.columns[i].x > measure.columns[i - 1].x }
+    }
+}
+
+test "beams follow simple beats and compound pulses, and stop at rests" {
+    let source = "tempo 120\nkey C major\nmeter 6/8\npart Air mono C4 C6 sine 20\n| C4:12 D4:12 E4:12 F4:12 G4:12 A4:12\n| C5:12 -:12 G4:12 E4:12 F4:12 G4:12"
+    let checked = staff.check(source)?
+    let stave = Stave.new(checked, 0)?
+    let meter = checked.staff.meter
+    let first = stave.beam(0, 0, meter)
+    assert first.limit == 3 && first.flags == 1 && !first.down
+    assert stave.beam(0, 3, meter).limit == 6
+    assert stave.beam(1, 6, meter).flags == 0 && stave.beam(1, 8, meter).flags == 0
+    assert stave.beam(0, 0, staff.Meter { beats: 3, unit: 4 }).limit == 2
+    assert count(sheet(checked, "Groups", .None)?, "class='beam'") == 3
+}
+
+test "the printed page stands alone and escapes its title" {
+    let page = sheet(staff.check(TRIO)?, "<study> & friends", .Some("Low"))?
+    assert page.contains("&lt;study&gt; &amp; friends") && !page.contains("<study>") && !page.contains("<script")
+    assert page.contains("@media print") && page.contains("D minor") && page.contains("3/4")
+    assert page.contains("data-rate='16000'") && page.contains(">Low</text>") && !page.contains(">Air</text>")
+    assert title_of("examples/staff/copper-steps.staff") == "copper steps"
+}
+
+test "drawn notes link back to the source, the audio frame and the part" {
+    let page = sheet(staff.check(TRIO)?, "Trio", .None)?
+    for part in ["data-note='2'", "data-line='7'", "href='#flat'", "class='dot'", "data-bar='3'", "data-frame='4000'", "data-frame='48000'", "href='#treble'", "href='#bass'", ">Air</text>", "data-start='4000' data-end='16000'", "120 bpm"] {
+        assert page.contains(part)
+    }
+}
+
+test "lengths without a note value are printed as ticks" {
+    let page = sheet(staff.check("tempo 120\nkey C major\nmeter 1/4\npart Air mono C4 C6 sine 20\n| C4:8 -:16")?, "Ticks", .None)?
+    assert page.contains(">8t<") && page.contains(">16t<") && page.contains("class='ledger'")
+}
+
+test "a held chord is tied note by note and shows its attack in every bar" {
+    let page = sheet(staff.check(HELD)?, "Held", .None)?
+    assert count(page, "class='tie'") == 5 && count(page, "data-held='1'") == 3
+    assert count(page, "data-note='1' data-key='64'") == 2
+}
+
+test "a tie across a line break is drawn as two halves" {
+    let page = sheet(staff.check("tempo 120\nkey C major\nmeter 4/4\npart Air mono C4 C6 sine 20\n| C4:96\n| ~:96\n| ~:96\n| ~:96\n| ~:96")?, "Held", .None)?
+    assert count(page, "class='system'") == 2 && count(page, "class='tie'") == 5
+    assert count(page, "data-side='in'") == 1 && count(page, "data-side='out'") == 1
+}
+
+test "only a repeated pitch offers a tie" {
+    let page = sheet(staff.check("tempo 110\nkey C major\nmeter 4/4\npart Air mono C4 C6 sine 20\n| C4 C4 ~ G4")?, "Air", .None)?
+    assert count(page, "data-connect='1'") == 1
+}

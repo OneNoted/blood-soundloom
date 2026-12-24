@@ -1,0 +1,182 @@
+namespace musicxml
+
+fn push_pitch(mut out: str, written: pitch.Written) {
+    out.push("<pitch><step>${written.spelling.letter.symbol()}</step>")
+    let alter = written.spelling.accidental.semitones()
+    if alter != 0 { out.push("<alter>$alter</alter>") }
+    out.push("<octave>${written.octave}</octave></pitch>")
+}
+
+fn push_chord_pitch(mut out: str, role: str, spelling: pitch.Spelling) {
+    out.push("<$role><$role-step>${spelling.letter.symbol()}</$role-step>")
+    let alter = spelling.accidental.semitones()
+    if alter != 0 { out.push("<$role-alter>$alter</$role-alter>") }
+    out.push("</$role>")
+}
+
+fn push_chord(mut out: str, chord: Option<pitch.Chord>, offset: u64) {
+    out.push("<harmony>")
+    if chord is .Some(known) {
+        push_chord_pitch(mut out, "root", known.root)
+        out.push("<kind text='${known.quality.suffix()}'>${kind_of(known.quality)}</kind>")
+        if known.bass is .Some(bass) { push_chord_pitch(mut out, "bass", bass) }
+        if known.quality == .AddedNinth {
+            out.push("<degree><degree-value>9</degree-value><degree-alter>0</degree-alter><degree-type>add</degree-type></degree>")
+        }
+    } else { out.push("<root><root-step text=''>C</root-step></root><kind text='N.C.'>none</kind>") }
+    if offset != 0 { out.push("<offset>$offset</offset>") }
+    out.push("</harmony>\n")
+}
+
+@derive(Copy)
+struct Group {
+    flags: u64 = 0
+    first: bool = false
+    last: bool = false
+    triplet: bool = false
+}
+
+fn Group.beam(group: Group) -> str { if group.first { "begin" } else if group.last { "end" } else { "continue" } }
+
+fn push_length(mut out: str, value: Value, stop: bool, start: bool, group: Group) {
+    out.push("<duration>${value.ticks}</duration>")
+    if stop { out.push("<tie type='stop'/>") }
+    if start { out.push("<tie type='start'/>") }
+    out.push("<type>${value.kind.name()}</type>")
+    if value.dotted { out.push("<dot/>") }
+    if value.normal is .Some(normal) {
+        out.push("<time-modification><actual-notes>3</actual-notes><normal-notes>$normal</normal-notes></time-modification>")
+    }
+    for flag in 0..group.flags { out.push("<beam number='${flag + 1}'>${group.beam()}</beam>") }
+    let edge = group.triplet && (group.first || group.last)
+    if stop || start || edge {
+        out.push("<notations>")
+        if stop { out.push("<tied type='stop'/>") }
+        if start { out.push("<tied type='start'/>") }
+        if edge { out.push("<tuplet type='${if group.first { "start" } else { "stop" }}'/>") }
+        out.push("</notations>")
+    }
+    out.push("</note>\n")
+}
+
+fn push_event(mut out: str, event: staff.Event, group: Group) {
+    let at = event.start
+    while at < event.end {
+        let value = Value.fitting(event.end - at)
+        if event.heads.is_empty() {
+            out.push("<note><rest/>")
+            push_length(mut out, value, false, false, group)
+        }
+        for i in 0..event.heads.len() {
+            let head = event.heads[i]
+            out.push("<note dynamics='${head.velocity}'>")
+            if i > 0 { out.push("<chord/>") }
+            push_pitch(mut out, head.written)
+            let stop = event.tie_in || at != event.start
+            let start = event.tie_out || at + value.ticks < event.end
+            push_length(mut out, value, stop, start, if i == 0 { group } else { Group {} })
+        }
+        at += value.ticks
+    }
+}
+
+fn triplet_unit(event: staff.Event) -> Option<u64> {
+    let value = Value.fitting(event.ticks())
+    if value.ticks == event.ticks() && value.normal == .Some(2) { .Some(value.ticks) } else { .None }
+}
+
+fn triplet_at(events: Vec<staff.Event>, at: u64, limit: u64) -> Option<u64> {
+    if at + 2 > limit { return .None }
+    let first = triplet_unit(events[at])?
+    let second = triplet_unit(events[at + 1])?
+    if first == 2 * second || second == 2 * first { return .Some(2) }
+    if at + 3 <= limit && first == second && triplet_unit(events[at + 2]) == .Some(first) { .Some(3) } else { .None }
+}
+
+fn push_bar(mut out: str, stave: engrave.Stave, number: u64, meter: staff.Meter) {
+    let bar = stave.line.bars[number]
+    let events = stave.line.events
+    let at = bar.first
+    while at < bar.limit {
+        let beam = stave.beam(number, at, meter)
+        let limit = beam.limit
+        let flags = beam.flags
+        let triplet = triplet_at(events, at, bar.limit)
+        if triplet is .Some(count) {
+            limit = at + count
+            if count == 3 { flags = engrave.Duration.of(Value.fitting(events[at].ticks()).kind.ticks()).flags }
+            for i in at..limit { if events[i].heads.is_empty() { flags = 0 } }
+        }
+        for i in at..limit {
+            let group = Group { flags, first: i == at, last: i + 1 == limit, triplet: triplet.is_some() }
+            push_event(mut out, events[i], if flags > 0 || triplet.is_some() { group } else { Group {} })
+        }
+        at = limit
+    }
+}
+
+fn push_attributes(mut out: str, staff_: staff.Staff, stave: engrave.Stave) {
+    let mode: pitch.Mode = if staff_.scale.mode == .HarmonicMinor { .Minor } else { staff_.scale.mode }
+    out.push("<attributes><divisions>$DIVISIONS</divisions><key><fifths>${staff_.scale.fifths()}</fifths><mode>${mode.name()}</mode></key>")
+    out.push("<time><beats>${staff_.meter.beats}</beats><beat-type>${staff_.meter.unit}</beat-type></time>")
+    out.push(if stave.treble { "<clef><sign>G</sign><line>2</line>" } else { "<clef><sign>F</sign><line>4</line>" })
+    if stave.is_raised() { out.push("<clef-octave-change>1</clef-octave-change>") }
+    if stave.is_lowered() { out.push("<clef-octave-change>-1</clef-octave-change>") }
+    out.push("</clef></attributes>\n")
+}
+
+fn push_tempo(mut out: str, bpm: u64, offset: u64) {
+    out.push("<direction placement='above'><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>$bpm</per-minute></metronome></direction-type>")
+    if offset != 0 { out.push("<offset sound='yes'>$offset</offset>") }
+    out.push("<sound tempo='$bpm'/></direction>\n")
+}
+
+fn push_part_entry(mut out: str, name: str, track: score.Track, number: u64) {
+    let id = "P${number + 1}"
+    out.push("<score-part id='$id'><part-name>$name</part-name>")
+    out.push("<score-instrument id='$id-I'><instrument-name>${track.voice.name()}</instrument-name></score-instrument><midi-instrument id='$id-I'>")
+    if number < 15 { out.push("<midi-channel>${if number < 9 { number + 1 } else { number + 2 }}</midi-channel>") }
+    if track.program is .Some(program) { out.push("<midi-program>$program</midi-program>") }
+    let distance = (track.pan.to_i64() - 50).unsigned_abs()
+    let sign = if track.pan < 50 { "-" } else { "" }
+    let fraction = if distance % 5 == 0 { "" } else { ".${distance * 18 % 10}" }
+    out.push("<volume>${track.gain}</volume><pan>$sign${distance * 9 / 5}$fraction</pan></midi-instrument></score-part>\n")
+}
+
+fn push_part(mut out: str, checked: staff.Checked, number: u64, leads: bool) fails { soundloom.Error } {
+    let stave = engrave.Stave.new(checked, number)?
+    let meter = checked.staff.meter
+    out.push("<part id='P${number + 1}'>\n")
+    for i in 0..stave.line.bars.len() {
+        let bar = stave.line.bars[i]
+        let implicit = if bar.end - bar.start < meter.ticks() { " implicit='yes'" } else { "" }
+        out.push("<measure number='${if meter.pickup != 0 { i } else { i + 1 }}'$implicit>\n")
+        if i == 0 { push_attributes(mut out, checked.staff, stave) }
+        if leads {
+            for mark in checked.chart {
+                if mark.start >= bar.start && mark.start < bar.end { push_chord(mut out, mark.chord, mark.start - bar.start) }
+            }
+            for tempo in checked.song.clock.marks {
+                if tempo.tick >= bar.start && tempo.tick < bar.end { push_tempo(mut out, tempo.bpm, tempo.tick - bar.start) }
+            }
+        }
+        push_bar(mut out, stave, i, meter)
+        if i + 1 == stave.line.bars.len() { out.push("<barline location='right'><bar-style>light-heavy</bar-style></barline>") }
+        out.push("</measure>\n")
+        if out.len() > LARGEST { fail .Refused("MusicXML exceeds 16 MiB, export a single part or shorter movement") }
+    }
+    out.push("</part>\n")
+}
+
+pub fn write(checked: staff.Checked, title: str, only: Option<str>) -> str fails { soundloom.Error } {
+    let out = "<?xml version='1.0' encoding='UTF-8'?>\n<score-partwise version='4.0'>\n"
+    out.push("<work><work-title>${engrave.escaped(title)}</work-title></work>\n<part-list>\n")
+    let parts = checked.staff.parts
+    let chosen = [i for i in 0..parts.len() if only.is_none() || only == .Some(parts[i].name.clone())]
+    if chosen.is_empty() { fail .Unknown { what: "part", name: "${only ?? ""}" } }
+    for number in chosen { push_part_entry(mut out, parts[number].name, checked.song.tracks[number], number) }
+    out.push("</part-list>\n")
+    for number in chosen { push_part(mut out, checked, number, number == chosen[0])? }
+    out.push("</score-partwise>\n")
+    out
+}

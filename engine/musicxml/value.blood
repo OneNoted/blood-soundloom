@@ -1,0 +1,76 @@
+namespace musicxml
+
+const DIVISIONS: u64 = score.BEAT
+
+@derive(Copy, Eq, std.Enum)
+pub enum NoteType {
+    Whole
+    Half
+    Quarter
+    Eighth
+    @std.Name(text: "16th")
+    Sixteenth
+    @std.Name(text: "32nd")
+    ThirtySecond
+}
+
+fn NoteType.ticks(kind: NoteType) -> u64 { 96 >> kind.index() }
+
+@derive(Copy)
+struct Value {
+    kind: NoteType
+    ticks: u64
+    dotted: bool = false
+    normal: Option<u64> = .None
+}
+
+fn Value.fitting(ticks: u64) -> Value {
+    for kind in NoteType.values() {
+        let plain = kind.ticks()
+        if plain * 3 == ticks * 2 { return Value { kind, ticks, dotted: true } }
+        if plain * 2 == ticks * 3 { return Value { kind, ticks, normal: .Some(2) } }
+        if plain <= ticks { return Value { kind, ticks: plain } }
+    }
+    Value { kind: .ThirtySecond, ticks: 1, normal: .Some(1) }
+}
+
+fn kind_of(quality: pitch.Quality) -> str {
+    match quality {
+        .Major | .AddedNinth => "major",
+        .Minor => "minor",
+        .Diminished => "diminished",
+        .Augmented => "augmented",
+        .SuspendedSecond => "suspended-second",
+        .SuspendedFourth => "suspended-fourth",
+        .Power => "power",
+        .MajorSixth => "major-sixth",
+        .MinorSixth => "minor-sixth",
+        .Dominant => "dominant",
+        .MinorSeventh => "minor-seventh",
+        .MajorSeventh => "major-seventh",
+        .DiminishedSeventh => "diminished-seventh",
+        .HalfDiminished => "half-diminished",
+        .MajorMinor => "major-minor",
+        .DominantNinth => "dominant-ninth",
+        .MajorNinth => "major-ninth",
+        .MinorNinth => "minor-ninth",
+    }
+}
+
+fn thousandths(text: str) -> i64 fails { soundloom.Error } {
+    let unsigned = std.text.strip_prefix(text, "-") ?? std.text.strip_prefix(text, "+") ?? text
+    let parts = unsigned.split(".")
+    if parts.len() > 2 { fail .Refused("expected a decimal, got $text") }
+    let value = parse.number(parts[0], 0, 1_000_000)? * 1000
+    if parts.len() == 2 {
+        let digits = parts[1]
+        if digits.is_empty() || digits.len() > 10 { fail .Refused("invalid decimal $text") }
+        let unit: u64 = 100
+        for i in 0..digits.len() {
+            if !std.text.is_ascii_digit(digits.byte(i)) { fail .Refused("invalid decimal $text") }
+            value += unit * (digits.byte(i) - '0').to_u64()
+            unit /= 10
+        }
+    }
+    if text.starts_with("-") { -value.to_i64() } else { value.to_i64() }
+}

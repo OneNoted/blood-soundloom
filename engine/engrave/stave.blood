@@ -1,0 +1,109 @@
+namespace engrave
+
+const LINE_GAP: i64 = 5
+const HEAD_STEP: i64 = 11
+const MIDDLE_C: u64 = 60
+const DEGREES: u64 = 56
+
+pub struct Stave {
+    pub line: staff.Line
+    pub treble: bool
+    pub bottom: i64
+    priv low: i64
+    priv high: i64
+}
+
+pub fn Stave.new(checked: staff.Checked, part: u64) -> Stave fails { soundloom.Error } {
+    let line = checked.line(part)?
+    let keys: Vec<u64> = []
+    for event in line.events { for head in event.heads { keys.push(head.key.midi()) } }
+    let range = checked.staff.parts[part]
+    let center = if keys.is_empty() { (range.low.midi() + range.high.midi()) / 2 } else { keys.fold(0) { sum, key => sum + key } / keys.len() }
+    let bottom: i64 = if center >= 84 { 37 } else if center >= MIDDLE_C { 30 } else if center >= 36 { 18 } else { 11 }
+    let low = bottom
+    let high = bottom + 8
+    for event in line.events {
+        for head in event.heads {
+            low = std.num.min(low, head.written.step())
+            high = std.num.max(high, head.written.step())
+        }
+    }
+    Stave { line, treble: center >= MIDDLE_C, bottom, low, high }
+}
+
+pub fn Stave.is_raised(stave: Stave) -> bool { stave.bottom == 37 }
+
+pub fn Stave.is_lowered(stave: Stave) -> bool { stave.bottom == 11 }
+
+fn Stave.y(stave: Stave, written: pitch.Written) -> i64 { (stave.bottom - written.step()) * LINE_GAP }
+
+fn Stave.top(stave: Stave) -> u64 { 46 + ((stave.high - stave.bottom) * LINE_GAP).to_u64() }
+
+fn Stave.height(stave: Stave) -> u64 { stave.top() + 40 + ((stave.bottom - stave.low) * LINE_GAP).to_u64() }
+
+struct Altered { degrees: [bool; 56] = [false; 56] }
+
+@derive(Copy)
+struct PlacedHead {
+    x: i64
+    y: i64
+    sign_x: i64 = 0
+    sign: Option<Sign> = .None
+}
+
+@derive(Copy, Eq, std.Enum)
+enum Sign { Flat, Natural, Sharp }
+
+struct PlacedChord {
+    heads: Vec<PlacedHead> = []
+    down: bool
+    stem_start: i64
+    stem_end: i64
+    left: i64 = 8
+    right: i64 = 8
+}
+
+fn Altered.sign(mut altered: Altered, written: pitch.Written) -> Option<Sign> {
+    let degree = written.step().to_u64()
+    let was = altered.degrees[degree]
+    altered.degrees[degree] = written.spelling.accidental != .Natural
+    match written.spelling.accidental {
+        .Flat => .Some(.Flat),
+        .Sharp => .Some(.Sharp),
+        .Natural => if was { .Some(.Natural) } else { .None },
+    }
+}
+
+fn Stave.place(stave: Stave, event: staff.Event, mut altered: Altered) -> PlacedChord {
+    let steps = [head.written.step() for head in event.heads]
+    let low = steps.fold(100i64) { low, step => std.num.min(low, step) }
+    let high = steps.fold(-100i64) { high, step => std.num.max(high, step) }
+    let down = low + high >= 2 * (stave.bottom + 4)
+    let direction: i64 = if down { 1 } else { -1 }
+    let origin = if down { high } else { low }
+    let far = (stave.bottom - if down { low } else { high }) * LINE_GAP + 32 * direction
+    let stem_end = if down { std.num.max(far, HIGHEST_STEM) } else { std.num.min(far, HIGHEST_STEM) }
+    let chord = PlacedChord { down, stem_start: (stave.bottom - origin) * LINE_GAP, stem_end }
+    for head in event.heads {
+        let y = stave.y(head.written)
+        let x: i64 = 0
+        while chord.heads.any({ other => (y - other.y).abs() <= LINE_GAP && x == other.x }) { x -= direction * HEAD_STEP }
+        chord.left = std.num.max(chord.left, 8 - x)
+        chord.right = std.num.max(chord.right, x + 8)
+        chord.heads.push(PlacedHead { x, y, sign: altered.sign(head.written) })
+    }
+    chord.place_signs()
+    chord
+}
+
+fn PlacedChord.place_signs(mut chord: PlacedChord) {
+    let start = -chord.left - 7
+    for i in 0..chord.heads.len() {
+        let head = chord.heads[i]
+        if head.sign.is_none() { continue }
+        let x = start
+        while chord.heads.slice(0, i).any({ other => other.sign_x == x && (head.y - other.y).abs() < 30 }) { x -= HEAD_STEP }
+        chord.heads[i].sign_x = x
+        chord.left = std.num.max(chord.left, 6 - x)
+    }
+}

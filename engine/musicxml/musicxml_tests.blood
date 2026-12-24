@@ -1,0 +1,208 @@
+namespace musicxml
+
+const TRIO: str = "tempo 120\nkey D minor\nmeter 3/4 pickup 12\npart Air 2 A3 C6 bell 16\n| A4:12\n| F4+Bb4:36 -:12 E4\n| ?C#5:12 D5:48\npart Low mono C2 C4 sine 20\n| -:12\n| Bb2:72\n| A2:12 D3:48"
+const HELD: str = "tempo 120\nkey C major\nmeter 4/4\npart Solo mono C4 C6 sine 20\n| C4:48 E4:48!62\n| ~:72 G4\npart Keys 2 C3 G5 organ 15\n| C3+G3:96\n| ~:24 ~:72"
+
+fn count(text: str, part: str) -> u64 { text.split(part).len() - 1 }
+
+fn printed(source: str, only: Option<str>) -> str fails { soundloom.Error } { write(staff.check(source)?, "Study", only)? }
+
+fn solo(meter: str, bar: str) -> str fails { soundloom.Error } {
+    printed("tempo 110\nkey C major\nmeter $meter\npart Reed mono C4 C6 sine 20\n| $bar", .None)?
+}
+
+fn score_of(measures: str) -> str {
+    "<score-partwise><part-list><score-part id='p'><part-name>Test</part-name></score-part></part-list><part id='p'>$measures</part></score-partwise>"
+}
+
+fn why(measures: str) -> str { try { read(score_of(measures))? } catch { error => error.message() } }
+
+fn tone(step: str, octave: u64, ticks: u64, more: str) -> str {
+    "<note><pitch><step>$step</step><octave>$octave</octave></pitch><duration>$ticks</duration>$more</note>"
+}
+
+fn minor(root: str) -> str { "<harmony><root><root-step>$root</root-step></root><kind>minor</kind></harmony>" }
+
+fn sound_of(entry: str) -> str fails { soundloom.Error } {
+    Import { document: Document.read("<score-partwise>$entry</score-partwise>")? }.sound(1)?
+}
+
+const COUNT: str = "<attributes><divisions>24</divisions></attributes>"
+
+test "every length splits into note values that MusicXML can name" {
+    assert Value.fitting(60).ticks == 48 && Value.fitting(12).kind == .Eighth
+    for ticks: u64 in 1..961 {
+        let value = Value.fitting(ticks)
+        let plain = value.kind.ticks()
+        assert value.ticks > 0 && value.ticks <= ticks
+        if value.normal is .Some(normal) { assert 3 * value.ticks == plain * normal } else {
+            assert value.ticks == if value.dotted { plain * 3 / 2 } else { plain }
+        }
+    }
+}
+
+test "a pickup is measure zero and a single part can be exported alone" {
+    let text = write(staff.check(TRIO)?, "<L & R>", .Some("Low"))?
+    assert text.contains("<work-title>&lt;L &amp; R&gt;</work-title>")
+    assert text.contains("<part-name>Low</part-name>") && !text.contains("Air")
+    assert text.contains("<fifths>-1</fifths><mode>minor</mode>") && text.contains("<clef><sign>F</sign><line>4</line>")
+    assert text.contains("<measure number='0' implicit='yes'>") && text.contains("<measure number='2' implicit='yes'>")
+    assert text.contains("<sound tempo='120'/>") && (try printed(TRIO, .Some("Wind"))).is_err()
+}
+
+test "a tempo change between attacks is written once for all parts" {
+    let text = printed("tempo 120\nat 5 102\nkey C major\nmeter 4/4\npart Air mono C4 C6 sine:41 52@70\n| C5:96\npart Low mono C2 C4 pluck 20\n| C3:96", .None)?
+    assert count(text, "<sound tempo='102'/>") == 1 && text.contains("<offset sound='yes'>5</offset>")
+    assert text.contains("<midi-program>41</midi-program><volume>52</volume><pan>36</pan>") && count(text, "<part id=") == 2
+}
+
+test "every chord quality is written as structured harmony" {
+    for quality in pitch.Quality.values() {
+        let text = ""
+        push_chord(mut text, .Some(pitch.Chord.parse("C${quality.suffix()}")?), 0)
+        assert text.contains("<kind text='${quality.suffix()}'>${kind_of(quality)}</kind>") && !text.contains("<offset>")
+    }
+    let text = ""
+    push_chord(mut text, .Some(pitch.Chord.parse("Bbadd9/D")?), 24)
+    assert text.contains("<root-step>B</root-step><root-alter>-1</root-alter>") && text.contains("<degree-value>9</degree-value>")
+    assert text.contains("<bass-step>D</bass-step>") && text.contains("<offset>24</offset>")
+}
+
+test "beams divide a compound measure at the dotted beat" {
+    let text = solo("6/8", "C4:12 D4:12 E4:12 F4:12 G4:12 A4:12")?
+    for edge in ["begin", "continue", "end"] { assert count(text, "<beam number='1'>$edge</beam>") == 2 }
+}
+
+test "triplet brackets span rests, beams do not, and an incomplete run gets neither" {
+    let text = solo("3/4", "C4:8 D4:8 E4:8 F4:8 -:8 A4:8 G4:6 A4:6 B4:6 C5:6")?
+    assert count(text, "<tuplet type='start'/>") == 2 && count(text, "<tuplet type='stop'/>") == 2
+    assert count(text, "<beam number='1'>begin</beam>") == 2 && count(text, "<beam number='2'>continue</beam>") == 2
+    let open = solo("3/4", "C4:8 D4:8 E4:56")?
+    assert !open.contains("<tuplet") && !open.contains("<beam")
+    let swing = solo("4/4", "C4:16 D4:8 E4:8 F4:16 G4:16 A4:16 B4:16")?
+    assert count(swing, "<tuplet type='start'/>") == 3 && count(swing, "<tuplet type='stop'/>") == 3 && !swing.contains("<beam")
+}
+
+test "the document keeps nested elements, attributes and text apart" {
+    let document = Document.read("\u{feff}<?xml version='1.0'?>\n<!DOCTYPE score-partwise PUBLIC 'example' 'unused.dtd'>\n<score-partwise><!-- page --><part id = 'A'><measure><note><rest/></note><note><duration> 12 </duration></note></measure></part><part id=\"B\"/></score-partwise>")?
+    let parts = document.children(0, "part")
+    assert parts.len() == 2 && document.attribute(parts[1], "id") == .Some("B")
+    let bar = document.child(parts[0], "measure").get()?
+    let notes = document.children(bar, "note")
+    assert !document.has(parts[0], "note") && document.has(notes[0], "rest") && document.text(notes[1], "duration") == "12"
+}
+
+test "anything but one complete score-partwise document is refused" {
+    let accepted: Vec<str> = []
+    for source in ["", "<score-timewise/>", "<score-partwise>", "<score-partwise><a></score-partwise>", "<score-partwise x='1' x='2'/>", "<score-partwise/><score-partwise/>", "<score-partwise><!-- broken</score-partwise>", "</score-partwise>", "<score-partwise/>junk", "<score-partwise><part id='x></part></score-partwise>", "PK\u{3}\u{4}"] {
+        if (try Document.read(source)).is_ok() { accepted.push(source.clone()) }
+    }
+    assert accepted == []
+    let deep = "<score-partwise>${"<a>".repeat(50)}"
+    assert (try { Document.read(deep)?; "" } catch { error => error.message() }).contains("depth")
+}
+
+test "durations scale from any division and chords count once" {
+    let first = "${tone("C", 4, 480, "")}<note><chord/><pitch><step>E</step><octave>4</octave></pitch><duration>480</duration></note>"
+    let text = read(score_of("<measure><attributes><divisions>480</divisions></attributes>$first<forward><duration>480</duration></forward><attributes><divisions>4</divisions></attributes><note><rest/><duration>8</duration></note></measure>"))?
+    assert text.contains("part Test 2 C4 B4 sine 20@50\n| C4+E4:24 -:24 -:48\n")
+}
+
+test "ties join within a bar, hold across bars, and mark borrowed pitches" {
+    let start = "<tie type='start'/>"
+    let stop = "<tie type='stop'/>"
+    let joined = read(score_of("<measure>$COUNT${tone("C", 4, 48, start)}${tone("C", 4, 24, stop)}${tone("D", 4, 24, start)}</measure><measure>${tone("D", 4, 96, stop)}</measure>"))?
+    assert joined.contains("| C4:72 D4:24\n| ~:96\n")
+    let sharp = "<note><pitch><step>D</step><alter>1</alter><octave>4</octave></pitch><duration>96</duration></note>"
+    assert read(score_of("<measure>$COUNT$sharp</measure>"))?.contains("| ?D#4:96")
+    for (bars, part) in [
+        ("<measure>$COUNT${tone("C", 4, 96, stop)}</measure>", "earlier attack"),
+        ("<measure>$COUNT${tone("C", 4, 96, start)}</measure>", "final bar"),
+        ("<measure>$COUNT${tone("C", 4, 48, start)}${tone("E", 4, 48, stop)}</measure>", "same pitches"),
+        ("<measure>$COUNT${tone("C", 4, 96, start)}</measure><measure>${tone("E", 4, 96, stop)}</measure>", "same pitches"),
+    ] { assert why(bars).contains(part) }
+}
+
+test "notes that would need a guess are refused with part and measure" {
+    let rest = "<rest/><duration>24</duration>"
+    for (body, part) in [
+        ("<note><rest/><duration>0</duration></note>", "ticks"), ("<note><grace/><duration>24</duration></note>", "grace"),
+        ("<note><unpitched/><duration>24</duration></note>", "pitched notes"), ("<note>$rest<tie type='stop'/></note>", "rest cannot"),
+        ("<note>$rest<duration>24</duration></note>", "one duration"), ("<note><chord/>$rest</note>", "without an attack"),
+        ("<note><pitch><step>A</step><alter>0.5</alter><octave>3</octave></pitch><duration>24</duration></note>", "whole semitone"),
+        ("<backup><duration>12</duration></backup>", "voices"), ("<barline><repeat direction='forward'/></barline>", "repeats"),
+        ("<forward><duration>0</duration></forward>", "empty forward"), ("<attributes><transpose/></attributes>", "concert pitch"),
+        ("<attributes><staves>2</staves></attributes>", "staves"),
+        ("<note>$rest<voice>2</voice></note><note>$rest<voice>1</voice></note>", "voices"),
+        ("${tone("C", 4, 24, "")}<note><chord/><pitch><step>C</step><octave>4</octave></pitch><duration>24</duration></note>", "distinct"),
+        ("${tone("C", 4, 24, "")}<note><chord/><pitch><step>E</step><octave>4</octave></pitch><duration>12</duration></note>", "matching"),
+    ] {
+        let text = why("<measure>$COUNT$body</measure>")
+        assert text.contains(part) && text.contains("Test measure 1")
+    }
+}
+
+test "tempo cues from any part move to the head of the score" {
+    let bar = "<attributes><divisions>240</divisions><key><fifths>-1</fifths><mode>minor</mode></key><time><beats>6</beats><beat-type>8</beat-type></time></attributes>"
+    let text = read(score_of("<measure>$bar<sound tempo='112'/><direction><offset>80</offset><sound tempo='95.8'/></direction>${tone("D", 4, 720, "")}</measure>"))?
+    assert text.starts_with("tempo 112\nrate 24000\nat 8 96\nkey D minor\nmeter 6/8\n")
+    assert why("<measure>$COUNT<sound tempo='96'/><sound tempo='104'/>${tone("C", 4, 96, "")}</measure>").contains("conflicting tempo")
+    let mark = "<direction><direction-type><metronome><beat-unit>quarter</beat-unit><beat-unit-dot/><per-minute>60</per-minute></metronome></direction-type><offset>-24</offset></direction>"
+    assert read(score_of("<measure>$COUNT${tone("C", 4, 48, "")}$mark${tone("C", 4, 48, "")}</measure>"))?.contains("\nat 24 90\n")
+    assert why("<measure>$COUNT$mark${tone("C", 4, 96, "")}</measure>").contains("before start")
+}
+
+test "key and time changes inside the score are refused" {
+    for change in ["<time><beats>3</beats><beat-type>4</beat-type></time>", "<key><fifths>1</fifths></key>"] {
+        let bars = "<measure>$COUNT${tone("C", 4, 96, "")}</measure><measure><attributes>$change</attributes>${tone("C", 4, 96, "")}</measure>"
+        assert why(bars).contains("split at")
+    }
+}
+
+test "instruments restore their voice, program, level and pan" {
+    let entry = "<score-part id='P2'><score-instrument id='I'><instrument-name>triangle</instrument-name></score-instrument><midi-instrument id='I'><midi-program>60</midi-program><volume>23.1</volume><pan>-12.6</pan></midi-instrument></score-part>"
+    assert sound_of(entry)? == "triangle:60 23@43"
+    assert sound_of("<score-part><midi-instrument><midi-program>13</midi-program></midi-instrument></score-part>")? == "bell:13 20@50"
+    assert (try sound_of("<score-part><midi-instrument><pan>-91</pan></midi-instrument></score-part>")).is_err()
+    let used: Vec<str> = []
+    assert unused_name("Low Horn", mut used) == "Low_Horn" && unused_name("Low Horn", mut used) == "Low_Horn_2"
+    assert unused_name("2+3", mut used) == "Part_2_3"
+}
+
+test "a score survives the way out and back" {
+    let checked = staff.check(TRIO)?
+    let text = read(write(checked, "Duet", .None)?)?
+    let back = staff.check(text)?
+    assert text.contains("meter 3/4 pickup 12") && text.contains("?C#5:12 D5:48")
+    assert back.song.ticks == checked.song.ticks
+    for part: u64 in 0..2 {
+        let before = checked.notes(part)
+        let after = back.notes(part)
+        assert before.len() == after.len()
+        for i in 0..before.len() { assert before[i].key == after[i].key && before[i].start == after[i].start && before[i].end == after[i].end }
+    }
+    let held = read(printed(HELD, .None)?)?
+    assert held.contains("| ~:72 G4:24") && held.contains("| ~:96") && held.contains("E4:48!62")
+    let drone = read(solo("12/1", "G4:960 ~:192\n| ~:960 ~:192\n| ~:960 ~:192")?)?
+    assert staff.check(drone)?.notes(0)[0].end == 3456
+}
+
+test "chords and their basses survive in an extracted part" {
+    let source = "tempo 110\nkey F major\nmeter 4/4\nharmony chart\nchords Bbadd9/D:48 D7/F#\nchords Gm9:24 -\npart Keys mono C3 C5 sine 20\n| C3:96\n| C3:96\npart Air mono C4 C6 sine 20\n| G4 A4 C5:48\n| D5:96"
+    let text = read(printed(source, .Some("Air"))?)?
+    assert text.contains("harmony chart\nchords Bbadd9/D:48 D7/F#\nchords Gm9:24 -\n") && staff.check(text)?.chart.len() == 4
+}
+
+test "sparse chords carry on and doubled cues collapse" {
+    let rest = "<note><rest/><duration>24</duration></note>"
+    let first = "<measure>$COUNT$rest${minor("D")}${minor("D")}${tone("D", 4, 72, "")}</measure>"
+    let text = read(score_of("$first<measure>${tone("D", 4, 24, "")}${minor("F")}${tone("D", 4, 72, "")}</measure>"))?
+    assert text.contains("harmony chart\nchords -:24 Dm\nchords Dm:24 Fm\n")
+    assert why("<measure>$COUNT${minor("D")}${minor("G")}${tone("D", 4, 96, "")}</measure>").contains("conflicting chords")
+}
+
+test "parts need matching entries and equal lengths" {
+    for source in ["<score-partwise/>", "<score-partwise><part-list/></score-partwise>", "<score-partwise><part-list><score-part id='a'/></part-list><part id='b'/></score-partwise>"] {
+        assert (try read(source)).is_err()
+    }
+}

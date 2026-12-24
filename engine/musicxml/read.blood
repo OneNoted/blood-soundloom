@@ -1,0 +1,461 @@
+namespace musicxml
+
+const LONGEST_BAR: u64 = 3072
+const MOST_CUES: u64 = 65536
+
+struct Cue {
+    tick: u64
+    chord: str
+}
+
+struct Import {
+    document: Document
+    scale: Option<pitch.Scale> = .None
+    meter: Option<staff.Meter> = .None
+    cues: Vec<Cue> = []
+    tempos: Vec<(u64, u64)> = []
+}
+
+struct Attack {
+    keys: Vec<pitch.Key> = []
+    ticks: u64
+    velocity: u64 = 100
+    tied_in: bool = false
+    tied_out: bool = false
+}
+
+struct Bar {
+    attacks: Vec<Attack> = []
+    ticks: u64 = 0
+}
+
+struct Part {
+    name: str
+    sound: str
+    bars: Vec<Bar> = []
+}
+
+fn to_ticks(text: str, divisions: u64) -> u64 fails { soundloom.Error } {
+    if divisions == 0 { fail .Refused("set divisions before writing notes") }
+    let count = parse.number(text, 0, 1_000_000_000)? * DIVISIONS
+    if count % divisions != 0 { fail .Refused("$text at $divisions divisions is off the 24-tick grid") }
+    count / divisions
+}
+
+fn Import.key(import_: Import, node: u64) -> pitch.Key fails { soundloom.Error } {
+    let document = import_.document
+    let name = "${document.text(node, "step")}${document.text(node, "octave")}"
+    let natural = pitch.Key.parse(name) ?? fail .Refused("expected pitch between C0 and B7")
+    let alter = document.text(node, "alter")
+    if alter.is_empty() { return natural }
+    let delta = thousandths(alter)?
+    let whole = if alter.contains(".") { alter.split(".")[1].replace("0", "").is_empty() } else { true }
+    if !whole || delta.abs() > 2000 { fail .Refused("expected a whole semitone alteration") }
+    natural.moved(delta / 1000) ?? fail .Refused("pitch outside C0 to B7")
+}
+
+fn Import.read_ties(import_: Import, node: u64, mut attack: Attack) fails { soundloom.Error } {
+    let document = import_.document
+    let ties = document.children(node, "tie")
+    if ties.is_empty() && document.child(node, "notations") is .Some(marks) { ties = document.children(marks, "tied") }
+    for tie in ties {
+        match document.attribute(tie, "type") ?? "" {
+            "start" => { attack.tied_out = true },
+            "stop" => { attack.tied_in = true },
+            "continue" => {
+                attack.tied_in = true
+                attack.tied_out = true
+            },
+            _ => fail .Refused("unknown tie type"),
+        }
+    }
+}
+
+fn Import.note(import_: Import, node: u64, divisions: u64) -> Attack fails { soundloom.Error } {
+    let document = import_.document
+    if document.has(node, "grace") || document.has(node, "cue") { fail .Refused("write out grace and cue notes first") }
+    if document.children(node, "duration").len() != 1 { fail .Refused("expected one duration per note") }
+    let ticks = to_ticks(document.text(node, "duration"), divisions)?
+    if ticks == 0 || ticks > LONGEST_BAR { fail .Refused("note outside one to $LONGEST_BAR ticks") }
+    let attack = Attack { ticks }
+    if document.attribute(node, "dynamics") is .Some(text) {
+        let level = thousandths(text)?
+        if level <= 0 { fail .Refused("expected positive note dynamics") }
+        attack.velocity = std.num.clamp((level + 500) / 1000, 1, 100).to_u64()
+    }
+    import_.read_ties(node, mut attack)?
+    let written = document.child(node, "pitch")
+    if document.has(node, "rest") {
+        if written.is_some() || document.has(node, "chord") || attack.tied_in || attack.tied_out {
+            fail .Refused("a rest cannot carry pitches, chords or ties")
+        }
+        return attack
+    }
+    attack.keys.push(import_.key(written ?? fail .Refused("use pitched notes or explicit rests"))?)
+    attack
+}
+
+fn Attack.join(mut attack: Attack, member: Attack) fails { soundloom.Error } {
+    if attack.keys.is_empty() || member.keys.is_empty() { fail .Refused("expected a chord member after a note") }
+    if attack.keys.len() == 8 || attack.keys.contains(member.keys[0]) { fail .Refused("choose up to eight distinct pitches per attack") }
+    let alike = attack.ticks == member.ticks && attack.velocity == member.velocity
+    if !alike || attack.tied_in != member.tied_in || attack.tied_out != member.tied_out {
+        fail .Refused("chord members need matching durations, ties and velocities")
+    }
+    attack.keys.push(member.keys[0])
+}
+
+fn check_tie(before: Attack, after: Attack) fails { soundloom.Error } {
+    if before.keys.len() != after.keys.len() { fail .Refused("tie must hold the full chord") }
+    if !after.keys.all({ key => before.keys.contains(key) }) { fail .Refused("tie must keep the same pitches") }
+}
+
+fn Bar.add(mut bar: Bar, move attack: Attack) fails { soundloom.Error } {
+    let last = bar.attacks.len()
+    if bar.ticks + attack.ticks > LONGEST_BAR { fail .Refused("bar longer than $LONGEST_BAR ticks") }
+    bar.ticks += attack.ticks
+    if last > 0 && bar.attacks[last - 1].tied_out != attack.tied_in { fail .Refused("unmatched tie in measure") }
+    if last > 0 && attack.tied_in {
+        check_tie(bar.attacks[last - 1], attack)?
+        bar.attacks[last - 1].ticks += attack.ticks
+        bar.attacks[last - 1].tied_out = attack.tied_out
+        return
+    }
+    bar.attacks.push(attack)
+}
+
+fn check_barline(bars: Vec<Bar>, bar: Bar, last: bool) fails { soundloom.Error } {
+    if bar.attacks.is_empty() { fail .Refused("write out rests in empty measures") }
+    let head = bar.attacks[0]
+    if bars.is_empty() {
+        if head.tied_in { fail .Refused("tie without an earlier attack") }
+    } else {
+        let before = bars[bars.len() - 1].attacks
+        let tail = before[before.len() - 1]
+        if tail.tied_out != head.tied_in { fail .Refused("unmatched tie at barline") }
+        if tail.tied_out { check_tie(tail, head)? }
+    }
+    if last && bar.attacks[bar.attacks.len() - 1].tied_out { fail .Refused("tie beyond final bar") }
+}
+
+fn Import.offset(import_: Import, node: u64, tick: u64, divisions: u64) -> u64 fails { soundloom.Error } {
+    let text = import_.document.text(node, "offset")
+    if text.is_empty() { return tick }
+    if !text.starts_with("-") { return tick + to_ticks(text, divisions)? }
+    let earlier = to_ticks(text[1..], divisions)?
+    if earlier > tick { fail .Refused("cue before start of score") }
+    tick - earlier
+}
+
+fn Import.read_attributes(mut import_: Import, node: u64, tick: u64) fails { soundloom.Error } {
+    if import_.document.has(node, "transpose") { fail .Refused("export in concert pitch without transposition") }
+    if import_.document.has(node, "measure-style") { fail .Refused("write out repeated or grouped measures") }
+    let staves = import_.document.text(node, "staves")
+    if !staves.is_empty() && staves != "1" { fail .Refused("separate staves into individual parts") }
+    if import_.document.child(node, "key") is .Some(key) {
+        let mode = match import_.document.text(key, "mode") { "" | "ionian" => "major", "aeolian" => "minor", other => other }
+        let known = pitch.Mode.from_name(mode) ?? fail .Refused("unknown mode $mode, try major or minor")
+        let scale = pitch.Scale.from_fifths(parse.semitones(import_.document.text(key, "fifths"))?, known)?
+        let before = import_.scale ?? if tick == 0 { scale } else { plain_scale() }
+        if before != scale { fail .Refused("split at key changes") }
+        import_.scale = .Some(scale)
+    }
+    if import_.document.child(node, "time") is .Some(time) {
+        let meter = staff.Meter.parse("${import_.document.text(time, "beats")}/${import_.document.text(time, "beat-type")}")?
+        let before = import_.meter ?? if tick == 0 { meter } else { COMMON_TIME }
+        if before != meter { fail .Refused("split at time signature changes") }
+        import_.meter = .Some(meter)
+    }
+}
+
+const COMMON_TIME: staff.Meter = staff.Meter { beats: 4, unit: 4 }
+
+fn plain_scale() -> pitch.Scale { pitch.Scale.new(pitch.Spelling { letter: .C }, .Major) }
+
+fn Import.speed(import_: Import, node: u64) -> Option<i64> fails { soundloom.Error } {
+    let document = import_.document
+    let sound: Option<u64> = if document.tag(node) == "sound" { .Some(node) } else { document.child(node, "sound") }
+    if sound is .Some(at) && document.attribute(at, "tempo") is .Some(tempo) { return .Some(thousandths(tempo)?) }
+    let kind = document.child(node, "direction-type") ?? return .None
+    let mark = document.child(kind, "metronome") ?? return .None
+    if !document.has(mark, "per-minute") { return .None }
+    let unit = NoteType.from_name(document.text(mark, "beat-unit")) ?? fail .Refused("unknown metronome unit")
+    let speed = thousandths(document.text(mark, "per-minute"))? * unit.ticks().to_i64() / 24
+    .Some(if document.has(mark, "beat-unit-dot") { speed * 3 / 2 } else { speed })
+}
+
+fn Import.read_tempo(mut import_: Import, node: u64, tick: u64, divisions: u64) fails { soundloom.Error } {
+    let speed = import_.speed(node)? ?? return
+    let bpm = (speed + 500) / 1000
+    if bpm < 30 || bpm > 300 { fail .Refused("expected tempo between 30 and 300 quarter notes per minute") }
+    import_.tempos.push((import_.offset(node, tick, divisions)?, bpm.to_u64()))
+}
+
+fn Import.chord_pitch(import_: Import, node: u64, role: str) -> str fails { soundloom.Error } {
+    let base = import_.document.child(node, role) ?? fail .Refused("expected a chord $role")
+    let letter = import_.document.text(base, "$role-step")
+    if letter.len() != 1 || pitch.Spelling.parse(letter).is_none() { fail .Refused("invalid $role pitch") }
+    match import_.document.text(base, "$role-alter") {
+        "" | "0" => letter,
+        "1" => "$letter#",
+        "-1" => "${letter}b",
+        _ => fail .Refused("unsupported $role alteration"),
+    }
+}
+
+fn is_blank(text: str) -> bool { text.is_empty() || text == "0" }
+
+fn Import.quality(import_: Import, node: u64) -> pitch.Quality fails { soundloom.Error } {
+    let document = import_.document
+    let kind = document.text(node, "kind")
+    let degrees = document.children(node, "degree")
+    if !degrees.is_empty() {
+        let first = degrees[0]
+        let added = document.text(first, "degree-type") == "add" && document.text(first, "degree-value") == "9"
+        if kind == "major" && degrees.len() == 1 && added && document.text(first, "degree-alter") == "0" { return .AddedNinth }
+        fail .Refused("unsupported altered chord, simplify the harmony first")
+    }
+    for quality in pitch.Quality.values() { if kind_of(quality) == kind { return quality } }
+    fail .Refused("unsupported chord kind $kind")
+}
+
+fn Import.read_chord(mut import_: Import, node: u64, tick: u64, divisions: u64) fails { soundloom.Error } {
+    let at = import_.offset(node, tick, divisions)?
+    if import_.cues.len() >= MOST_CUES { fail .Refused("too many harmony cues") }
+    if import_.document.text(node, "kind") == "none" {
+        import_.cues.push(Cue { tick: at, chord: "-" })
+        return
+    }
+    if import_.document.children(node, "kind").len() != 1 { fail .Refused("expected one chord per cue") }
+    let name = "${import_.chord_pitch(node, "root")?}${import_.quality(node)?.suffix()}"
+    if import_.document.has(node, "bass") { name = "$name/${import_.chord_pitch(node, "bass")?}" }
+    else if !is_blank(import_.document.text(node, "inversion")) { fail .Refused("spell out the inversion bass") }
+    import_.cues.push(Cue { tick: at, chord: pitch.Chord.parse(name)?.name() })
+}
+
+fn Import.read_measure(mut import_: Import, node: u64, mut divisions: u64, origin: u64) -> Bar fails { soundloom.Error } {
+    let items = import_.document.children(node, "")
+    let bar = Bar {}
+    let voice = ""
+    let i: u64 = 0
+    while i < items.len() {
+        let item = items[i]
+        let tick = origin + bar.ticks
+        i += 1
+        match import_.document.tag(item) {
+            "attributes" => {
+                import_.read_attributes(item, tick)?
+                let count = import_.document.text(item, "divisions")
+                if !count.is_empty() { divisions = parse.number(count, 1, 1_000_000)? }
+            },
+            "note" => {
+                if import_.document.has(item, "chord") { fail .Refused("chord member without an attack") }
+                let attack = import_.note(item, divisions)?
+                let own = import_.document.text(item, "voice")
+                if !own.is_empty() && !voice.is_empty() && own != voice { fail .Refused("separate voices into individual parts") }
+                if !own.is_empty() { voice = own }
+                while i < items.len() && import_.document.tag(items[i]) == "note" && import_.document.has(items[i], "chord") {
+                    attack.join(import_.note(items[i], divisions)?)?
+                    i += 1
+                }
+                bar.add(attack)?
+            },
+            "forward" => {
+                let ticks = to_ticks(import_.document.text(item, "duration"), divisions)?
+                if ticks == 0 { fail .Refused("empty forward movement") }
+                bar.add(Attack { ticks })?
+            },
+            "backup" => fail .Refused("export independent voices as separate parts"),
+            "harmony" => import_.read_chord(item, tick, divisions)?,
+            "direction" | "sound" => import_.read_tempo(item, tick, divisions)?,
+            "barline" => if import_.document.has(item, "repeat") || import_.document.has(item, "ending") {
+                fail .Refused("write out repeats and alternate endings")
+            },
+            _ => {},
+        }
+    }
+    bar
+}
+
+fn Import.read_part(mut import_: Import, node: u64, name: str, sound: str) -> Part fails { soundloom.Error } {
+    let part = Part { name: name.clone(), sound: sound.clone() }
+    let measures = import_.document.children(node, "measure")
+    if measures.is_empty() { fail .Refused("$name needs at least one measure") }
+    let divisions: u64 = 0
+    let tick: u64 = 0
+    for i in 0..measures.len() {
+        let bar = try {
+            let read = import_.read_measure(measures[i], mut divisions, tick)?
+            check_barline(part.bars, read, i + 1 == measures.len())?
+            read
+        } catch { error => fail .In { name: "$name measure ${i + 1}", error } }
+        tick += bar.ticks
+        score.check_size(0, tick)?
+        part.bars.push(bar)
+    }
+    part
+}
+
+fn unused_name(text: str, mut used: Vec<str>) -> str {
+    let name = ""
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if std.text.is_ascii_alnum(c) || c == '_' {
+            if name.is_empty() && std.text.is_ascii_digit(c) { name.push("Part_") }
+            name.push_byte(c)
+        } else if !name.is_empty() && !name.ends_with("_") { name.push("_") }
+        if name.len() >= 48 { break }
+    }
+    if name.is_empty() { name = "Part" }
+    let base = name[..std.num.min(name.len(), 45)].clone()
+    let number: u64 = 2
+    while used.contains(name) {
+        name = "${base}_$number"
+        number += 1
+    }
+    used.push(name.clone())
+    name
+}
+
+fn Import.sound(import_: Import, node: u64) -> str fails { soundloom.Error } {
+    let document = import_.document
+    let voice: Option<synth.Voice> = .None
+    if document.child(node, "score-instrument") is .Some(declared) {
+        voice = synth.Voice.from_name(document.text(declared, "instrument-name")).filter { known => known != .Drums }
+    }
+    let program: Option<u64> = .None
+    let level: u64 = 20
+    let pan: u64 = 50
+    if document.child(node, "midi-instrument") is .Some(instrument) {
+        if document.has(instrument, "midi-unpitched") { fail .Refused("choose pitched instruments") }
+        if document.has(instrument, "midi-program") { program = .Some(parse.number(document.text(instrument, "midi-program"), 1, 128)?) }
+        if document.has(instrument, "volume") {
+            let percent = thousandths(document.text(instrument, "volume"))?
+            if percent < 0 || percent > 100_000 { fail .Refused("volume outside 0 to 100") }
+            level = ((percent + 500) / 1000).to_u64()
+        }
+        if document.has(instrument, "pan") {
+            let angle = thousandths(document.text(instrument, "pan"))?
+            if angle < -90_000 || angle > 90_000 { fail .Refused("pan outside -90 to 90") }
+            pan = ((90_900 + angle) / 1800).to_u64()
+        }
+    }
+    if program is .Some(number) { "${(voice ?? studio.voice_for_program(number)).name()}:$number $level@$pan" } else {
+        "${(voice ?? .Sine).name()} $level@$pan"
+    }
+}
+
+fn Import.prelude(import_: Import, meter: staff.Meter) -> str fails { soundloom.Error } {
+    let tempos = import_.tempos.clone()
+    tempos.sort_by { a, b => a.0.cmp(b.0) }
+    let first = if !tempos.is_empty() && tempos[0].0 == 0 { tempos[0].1 } else { 120 }
+    let out = "tempo $first\nrate 24000\n"
+    let (last_tick, last_bpm) = (0u64, first)
+    for (tick, bpm) in tempos {
+        if tick == last_tick {
+            if bpm != last_bpm { fail .Refused("conflicting tempo directions at tick $tick") }
+            continue
+        }
+        out.push("at $tick $bpm\n")
+        last_tick = tick
+        last_bpm = bpm
+    }
+    out.push("key ${(import_.scale ?? plain_scale()).name()}\nmeter ${meter.beats}/${meter.unit}")
+    if meter.pickup > 0 { out.push(" pickup ${meter.pickup}") }
+    out.push("\n")
+    out
+}
+
+fn Import.chart(import_: Import, meter: staff.Meter, count: u64) -> str fails { soundloom.Error } {
+    if import_.cues.is_empty() { return "" }
+    let cues = import_.cues.clone()
+    cues.sort_by { a, b => a.tick.cmp(b.tick) }
+    let out = "harmony chart\n"
+    let next: u64 = 0
+    let tick: u64 = 0
+    let chord = "-"
+    for bar in 0..count {
+        let end = meter.bar_start(bar + 1, count)
+        out.push("chords")
+        while next < cues.len() && cues[next].tick < end {
+            let cue = cues[next]
+            if cue.tick > tick { out.push(" $chord:${cue.tick - tick}") }
+            else if next > 0 && cues[next - 1].tick == tick && cue.chord != chord { fail .Refused("conflicting chords at tick $tick") }
+            tick = cue.tick
+            chord = cue.chord.clone()
+            next += 1
+        }
+        out.push(" $chord\n")
+        tick = end
+    }
+    if next < cues.len() { fail .Refused("harmony after end of music") }
+    out
+}
+
+fn Attack.text(attack: Attack, scale: pitch.Scale) -> str {
+    if attack.keys.is_empty() { return score.rests(attack.ticks) }
+    if attack.tied_in { return score.holds(attack.ticks) }
+    let ticks = std.num.min(attack.ticks, score.LONGEST_EVENT)
+    let tones = [score.Tone { written: scale.spell(key), key, borrowed: !scale.contains(key) } for key in attack.keys]
+    let velocity: Option<u64> = if attack.velocity == 100 { .None } else { .Some(attack.velocity) }
+    " ${score.Token.Tones { tones, ticks: .Some(ticks), velocity }.text()}${score.holds(attack.ticks - ticks)}"
+}
+
+fn Part.text(part: Part, scale: pitch.Scale, meter: staff.Meter) -> str fails { soundloom.Error } {
+    let keys: Vec<pitch.Key> = []
+    let voices: u64 = 1
+    for bar in part.bars {
+        for attack in bar.attacks {
+            voices = std.num.max(voices, attack.keys.len())
+            keys.append_copy(attack.keys)
+        }
+    }
+    let low = keys.fold(107u64) { low, key => std.num.min(low, key.midi()) } / 12 * 12
+    let high = keys.fold(12u64) { high, key => std.num.max(high, key.midi()) } / 12 * 12 + 11
+    let range = if keys.is_empty() { "C3 B5" } else { "${key_name(low)} ${key_name(high)}" }
+    let out = "\npart ${part.name} ${if voices == 1 { "mono" } else { "$voices" }} $range ${part.sound}\n"
+    for i in 0..part.bars.len() {
+        let bar = part.bars[i]
+        let target = meter.bar_ticks(i, part.bars.len())?
+        if bar.ticks != target {
+            fail .In { name: "${part.name} measure ${i + 1}", error: .Refused("expected $target ticks, found ${bar.ticks}") }
+        }
+        out.push("|")
+        for attack in bar.attacks { out.push(attack.text(scale)) }
+        out.push("\n")
+    }
+    out
+}
+
+fn key_name(midi: u64) -> str { (pitch.Key.from_midi(midi.to_i64()) ?? pitch.HIGHEST).name() }
+
+pub fn read(source: str) -> str fails { soundloom.Error } {
+    let import_ = Import { document: Document.read(source)? }
+    let list = import_.document.child(0, "part-list") ?? fail .Refused("MusicXML needs a part-list")
+    let entries = import_.document.children(list, "score-part")
+    let nodes = import_.document.children(0, "part")
+    if nodes.is_empty() || nodes.len() > 64 || nodes.len() != entries.len() {
+        fail .Refused("declare one to 64 parts with corresponding score-part entries")
+    }
+    let parts: Vec<Part> = []
+    let used: Vec<str> = []
+    let ids: Vec<str> = []
+    for entry in entries {
+        let id = import_.document.attribute(entry, "id") ?? ""
+        if id.is_empty() || ids.contains(id) { fail .Refused("expected unique score-part ids") }
+        let node = nodes.find({ node => import_.document.attribute(node, "id") == .Some(id.clone()) }) ?? fail .Refused("missing part $id")
+        ids.push(id)
+        let name = unused_name(import_.document.text(entry, "part-name"), mut used)
+        let part = import_.read_part(node, name, import_.sound(entry)?)?
+        if !parts.is_empty() && part.bars.len() != parts[0].bars.len() {
+            fail .Refused("measure count for $name differs from ${parts[0].name}")
+        }
+        parts.push(part)
+    }
+    let meter = import_.meter ?? COMMON_TIME
+    if parts[0].bars[0].ticks < meter.ticks() { meter.pickup = parts[0].bars[0].ticks }
+    let text = "${import_.prelude(meter)?}${import_.chart(meter, parts[0].bars.len())?}"
+    for part in parts { text.push(part.text(import_.scale ?? plain_scale(), meter)?) }
+    let _ = staff.check(text)?
+    text
+}

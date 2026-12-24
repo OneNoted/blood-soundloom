@@ -1,0 +1,100 @@
+namespace musicxml
+
+pub const LARGEST: u64 = 16_777_216
+const MOST_NODES: u64 = 500_000
+const DEEPEST: u64 = 48
+
+struct Node {
+    tag: str
+    after: u64
+    text: str = ""
+    attributes: Vec<(str, str)> = []
+}
+
+pub struct Document { priv nodes: Vec<Node> = [] }
+
+fn read_tag(token: xml.Token, buffer: [u8], after: u64) -> Node {
+    let node = Node { tag: std.text.from_utf8_lossy(token.local(buffer)), after }
+    let attributes = token.attrs(buffer)
+    while attributes.next(buffer) is .Some(attribute) {
+        node.attributes.push((std.text.from_utf8_lossy(attribute.local(buffer)), attribute.value(buffer)))
+    }
+    node
+}
+
+fn scan(source: str) -> Vec<Node> fails { xml.Error, soundloom.Error } {
+    let scanner = xml.Scanner.new()
+    scanner.push(std.bytes.of_str(source))
+    scanner.finish()
+    let nodes: Vec<Node> = []
+    let open: Vec<u64> = []
+    while scanner.next()? is .Token { token } {
+        match token.kind {
+            .StartTag | .EmptyTag => {
+                if open.len() >= DEEPEST || nodes.len() >= MOST_NODES { fail .Refused("MusicXML exceeds element count or depth limit") }
+                if open.is_empty() && !nodes.is_empty() { fail .Refused("expected a single score-partwise document") }
+                nodes.push(read_tag(token, scanner.buffer(), nodes.len() + 1))
+                if token.kind == .StartTag { open.push(nodes.len() - 1) }
+            },
+            .EndTag => {
+                let at = open.try_pop() ?? fail .Refused("unexpected closing tag")
+                if !token.named(scanner.buffer(), nodes[at].tag) { fail .Refused("expected closing ${nodes[at].tag}") }
+                nodes[at].after = nodes.len()
+            },
+            .Text | .Cdata => {
+                let text = xml.decode(token.content(scanner.buffer())).trim()
+                if text.is_empty() { continue }
+                if open.is_empty() { fail .Refused("expected a single score-partwise document") }
+                nodes[open[open.len() - 1]].text.push(text)
+            },
+            .Comment | .Pi | .Declaration => {},
+        }
+    }
+    if nodes.is_empty() || !open.is_empty() { fail .Refused("incomplete MusicXML document") }
+    nodes
+}
+
+pub fn Document.read(source: str) -> Document fails { soundloom.Error } {
+    if source.len() > LARGEST { fail .Refused("choose uncompressed MusicXML up to 16 MiB") }
+    if !source.trim_start().starts_with("<") && !source.starts_with("\u{feff}") { fail .Refused("expected uncompressed MusicXML at byte 0") }
+    let plain = std.text.strip_prefix(source, "\u{feff}") ?? source
+    let nodes = try { scan(plain)? } catch {
+        soundloom.Error.Refused(why) => fail .Refused("$why"),
+        xml.Error.Malformed { at, .. } => fail .Refused("malformed XML at byte $at"),
+        _ => fail .Refused("incomplete MusicXML document"),
+    }
+    if nodes[0].tag != "score-partwise" { fail .Refused("expected a single score-partwise document") }
+    Document { nodes }
+}
+
+fn Document.tag(document: Document, node: u64) -> view str from { document } { document.nodes[node].tag }
+
+fn Document.children(document: Document, parent: u64, tag: str) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let at = parent + 1
+    while at < document.nodes[parent].after {
+        if tag.is_empty() || document.nodes[at].tag == tag { out.push(at) }
+        at = document.nodes[at].after
+    }
+    out
+}
+
+fn Document.child(document: Document, parent: u64, tag: str) -> Option<u64> {
+    let at = parent + 1
+    while at < document.nodes[parent].after {
+        if document.nodes[at].tag == tag { return .Some(at) }
+        at = document.nodes[at].after
+    }
+    .None
+}
+
+fn Document.has(document: Document, parent: u64, tag: str) -> bool { document.child(parent, tag).is_some() }
+
+fn Document.text(document: Document, parent: u64, tag: str) -> str {
+    if document.child(parent, tag) is .Some(at) { document.nodes[at].text.clone() } else { "" }
+}
+
+fn Document.attribute(document: Document, node: u64, name: str) -> Option<str> {
+    for (key, value) in document.nodes[node].attributes { if key == name { return .Some(value.clone()) } }
+    .None
+}
