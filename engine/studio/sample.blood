@@ -1,0 +1,215 @@
+namespace studio
+
+pub const RATE: u64 = 24000
+pub const LONGEST_SAMPLE: u64 = 5 * RATE
+const UNIT: u64 = 1 << 20
+const SNAP_REACH: u64 = 120
+
+@derive(Copy, Eq, std.Enum, std.Json)
+pub enum Playback { Once, Loop, PingPong }
+
+@derive(Copy, Eq, std.Json)
+pub struct Trim {
+    pub playback: Playback = .Once
+    pub reversed: bool = false
+    pub start: u64 = 0
+    pub end: u64
+    pub loop_start: u64 = 0
+    pub loop_end: u64
+}
+
+pub struct Sample {
+    pub root: pitch.Key
+    pub trim: Trim
+    pub frames: Vec<i16>
+}
+
+pub fn Sample.new(root: pitch.Key, move frames: Vec<i16>) -> Sample {
+    let end = frames.len()
+    Sample { root, trim: Trim { end, loop_end: end }, frames }
+}
+
+pub fn Trim.fits(trim: Trim, frames: u64) -> bool {
+    if trim.start >= trim.end || trim.end > frames { return false }
+    if trim.loop_start < trim.start || trim.loop_end > trim.end || trim.loop_end <= trim.loop_start { return false }
+    trim.playback != .PingPong || trim.loop_end - trim.loop_start > 1
+}
+
+pub fn Sample.set_trim(mut sample: Sample, trim: Trim) fails { soundloom.Error } {
+    if !trim.fits(sample.frames.len()) { fail .Refused("Ping-pong needs at least two loop frames inside the trim.") }
+    sample.trim = trim
+}
+
+@derive(Copy)
+struct Playing {
+    trim: Trim
+    lead: u64
+    cycle: u64
+    stride: u64
+}
+
+fn Sample.at_key(sample: Sample, key: pitch.Key, rate: u64) -> Playing {
+    let trim = sample.trim
+    let top = key.microhertz() * RATE * (UNIT / 64)
+    let bottom = sample.root.microhertz() * rate
+    Playing {
+        trim,
+        lead: if trim.reversed { trim.end - trim.loop_end } else { trim.loop_start - trim.start },
+        cycle: trim.loop_end - trim.loop_start,
+        stride: top / bottom * 64 + (top % bottom * 64 + bottom / 2) / bottom,
+    }
+}
+
+fn Playing.length(playing: Playing, gate: u64) -> u64 {
+    if playing.trim.playback != .Once { return gate }
+    std.num.min(((playing.trim.end - playing.trim.start) * UNIT + playing.stride - 1) / playing.stride, gate)
+}
+
+fn Playing.position(playing: Playing, step: u64) -> Option<u64> {
+    let trim = playing.trim
+    let frame = step
+    if trim.playback == .Once {
+        if step >= trim.end - trim.start { return .None }
+    } else if step >= playing.lead {
+        let age = step - playing.lead
+        if trim.playback == .Loop {
+            frame = playing.lead + age % playing.cycle
+        } else {
+            let period = 2 * (playing.cycle - 1)
+            let phase = age % period
+            frame = playing.lead + if phase < playing.cycle { phase } else { period - phase }
+        }
+    }
+    .Some(if trim.reversed { trim.end - 1 - frame } else { trim.start + frame })
+}
+
+fn Sample.frame(sample: Sample, playing: Playing, step: u64) -> i64 {
+    if playing.position(step) is .Some(at) { sample.frames[at].to_i64() } else { 0 }
+}
+
+fn Sample.value(sample: Sample, playing: Playing, age: u64) -> i64 {
+    let phase = age * playing.stride
+    let part = (phase % UNIT).to_i64()
+    let near = sample.frame(playing, phase / UNIT)
+    if part == 0 { return near }
+    let far = sample.frame(playing, phase / UNIT + 1)
+    (near * (UNIT.to_i64() - part) + far * part) / UNIT.to_i64()
+}
+
+pub fn Sample.cursor(sample: Sample, age: u64) -> u64 { sample.at_key(sample.root, RATE).position(age) ?? sample.trim.end }
+
+pub fn Sample.read(file: [u8], root: Option<pitch.Key>, fallback: pitch.Key) -> Sample fails { soundloom.Error } {
+    let recording = wav.Recording.read(file)?
+    let format = recording.format
+    let resampler = wav.Resampler.new(format.rate, RATE)?
+    let count = resampler.frame(recording.frames)
+    if count == 0 || count > LONGEST_SAMPLE { fail .Refused("choose a sample up to five seconds long") }
+    let marks = resampler.marks(recording.marks(file)?, count)
+    let tuned: Option<pitch.Key> = if root.is_some() { root } else if marks.tuning is .Some(tuning) {
+        pitch.Key.from_midi(std.num.min(tuning.root, 128).to_i64())
+    } else { .Some(fallback) }
+    let key = tuned ?? fail .Refused("choose a sample root between C0 and B7")
+    let mixed = resampler.convert(format, recording.audio(file), 0, count)
+    let sample = Sample.new(key, mono(mixed, format.channels))
+    if !marks.loops.is_empty() { sample.follow(marks.loops[0])? }
+    sample
+}
+
+fn mono(samples: Vec<i64>, channels: wav.Channels) -> Vec<i16> {
+    if channels == .Mono { return [wav.to_16_bits(sample).to_i16() for sample in samples] }
+    [wav.to_16_bits((samples[i * 2] + samples[i * 2 + 1]) / 2).to_i16() for i in 0..samples.len() / 2]
+}
+
+fn Sample.follow(mut sample: Sample, ring: wav.Loop) fails { soundloom.Error } {
+    if ring.direction is .Other(_) { fail .Refused("unknown loop direction") }
+    let playback: Playback = if ring.direction == .PingPong && ring.end - ring.start > 1 { .PingPong } else { .Loop }
+    let trim = Trim { playback, reversed: ring.direction == .Backward, loop_start: ring.start, loop_end: ring.end, ..sample.trim }
+    if !trim.fits(sample.frames.len()) { fail .Refused("invalid loop after sample conversion") }
+    sample.trim = trim
+}
+
+fn write_wav(frames: [i16], root: pitch.Key, move loops: Vec<wav.Loop>) -> Vec<u8> fails { soundloom.Error } {
+    let marks = wav.Marks { tuning: .Some(wav.Tuning { root: root.midi() }), loops }
+    let file = wav.header(wav.Format.studio(RATE, .Mono), frames.len(), marks)?
+    for frame in frames { file.push_u16_le(frame.to_u16()) }
+    file
+}
+
+pub fn Sample.to_wav(sample: Sample) -> Vec<u8> fails { soundloom.Error } {
+    let trim = sample.trim
+    let direction: wav.Direction = if trim.playback == .PingPong { .PingPong } else if trim.reversed { .Backward } else { .Forward }
+    let ring = wav.Loop { start: trim.loop_start, end: trim.loop_end, direction }
+    write_wav(sample.frames, sample.root, if trim.playback == .Once { [] } else { [ring] })?
+}
+
+pub fn Sample.bake(sample: Sample) -> Vec<u8> fails { soundloom.Error } {
+    let trim = sample.trim
+    let frames = sample.frames.slice(trim.start, trim.end)
+    if trim.reversed { frames.reverse() }
+    let playing = sample.at_key(sample.root, RATE)
+    let ring = wav.Loop {
+        start: playing.lead, end: playing.lead + playing.cycle,
+        direction: if trim.playback == .PingPong { .PingPong } else { .Forward },
+    }
+    write_wav(frames, sample.root, if trim.playback == .Once { [] } else { [ring] })?
+}
+
+@derive(Copy, Eq, std.Json)
+pub enum Edge { Start, End, LoopStart, LoopEnd }
+
+pub fn Sample.drag(mut sample: Sample, edge: Edge, frame: u64, snap: bool) {
+    let trim = sample.trim
+    let shortest: u64 = if trim.playback == .PingPong { 2 } else { 1 }
+    let low: u64 = match edge { .Start => 0, .End => trim.start + shortest, .LoopStart => trim.start, .LoopEnd => trim.loop_start + shortest }
+    let high = match edge {
+        .Start => trim.end - shortest,
+        .End => sample.frames.len(),
+        .LoopStart => trim.loop_end - shortest,
+        .LoopEnd => trim.end,
+    }
+    let at = std.num.clamp(frame, low, high)
+    if snap { at = sample.quiet_near(at, low, high) }
+    match edge {
+        .Start => { trim.start = at },
+        .End => { trim.end = at },
+        .LoopStart => { trim.loop_start = at },
+        .LoopEnd => { trim.loop_end = at },
+    }
+    trim.loop_start = std.num.clamp(trim.loop_start, trim.start, trim.end - shortest)
+    trim.loop_end = std.num.clamp(trim.loop_end, trim.loop_start + shortest, trim.end)
+    sample.trim = trim
+}
+
+fn Sample.crosses(sample: Sample, frame: u64) -> bool {
+    let before = sample.frames[frame - 1]
+    let after = sample.frames[frame]
+    (before <= 0 && after >= 0) || (before >= 0 && after <= 0)
+}
+
+fn Sample.quiet_near(sample: Sample, at: u64, low: u64, high: u64) -> u64 {
+    let count = sample.frames.len()
+    if at == 0 || at >= count { return at }
+    for distance in 0..=SNAP_REACH {
+        if at > distance && at - distance >= low && sample.crosses(at - distance) { return at - distance }
+        if at + distance <= high && at + distance < count && sample.crosses(at + distance) { return at + distance }
+    }
+    at
+}
+
+pub fn Sample.outline(sample: Sample, start: u64, end: u64, columns: u64) -> Vec<i32> {
+    if start >= end || end > sample.frames.len() { return [] }
+    let out = Vec.with_capacity<i32>(columns * 2)
+    for i in 0..columns {
+        let first = start + i * (end - start) / columns
+        let stop = std.num.max(start + (i + 1) * (end - start) / columns, first + 1)
+        let low = sample.frames[first]
+        let high = low
+        for frame in sample.frames.view_of()[first..stop] {
+            low = std.num.min(low, frame)
+            high = std.num.max(high, frame)
+        }
+        out.push(low.to_i32())
+        out.push(high.to_i32())
+    }
+    out
+}

@@ -1,6 +1,7 @@
 namespace synth
 
-@derive(Copy, Eq, std.Enum)
+@derive(Copy, Eq, std.Enum, std.Json)
+@std.Json(rename_all: "snake_case")
 pub enum Voice { Triangle, Square, Pulse, Saw, Pluck, Drums, Sine, Organ, Bell, Pad }
 
 const CYCLE: u64 = 65536

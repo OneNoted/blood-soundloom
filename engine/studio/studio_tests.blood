@@ -1,0 +1,175 @@
+namespace studio
+
+fn tone(name: str) -> pitch.Key fails { NotFound } { pitch.Key.parse(name).get()? }
+
+fn note(name: str, velocity: u64, gate: u64, play: Play) -> Step fails { NotFound } {
+    Step { key: .Some(tone(name)?), velocity, gate, play }
+}
+
+fn at(pattern: u64, lane: u64, step: u64) -> Cell { Cell { pattern, lane, step } }
+
+const ONCE: Play = .Hits { count: 1 }
+
+test "a project survives its file" {
+    let project = Project.demo()
+    let bytes = project.to_bytes()
+    assert bytes.len() == PROJECT_BYTES && Project.read(bytes)?.to_bytes() == bytes
+    for at in [0u64, 2, 3, 4, 6, 8, 11, 16, 21, 32, 35, 38, 4189, 4190, 4191] {
+        let broken = bytes.clone()
+        broken[at] = 255
+        if at == 38 || at == 4191 { continue }
+        assert (try Project.read(broken)).is_err()
+    }
+    assert (try Project.read(bytes.view_of()[..4191])).is_err() && (try Project.read([83, 76, 1])).is_err()
+}
+
+test "the demo has four bars and two endings" {
+    let project = Project.demo()
+    assert project.playlist == [0, 1, 2, 3]
+    assert project.step(at(3, 1, 15)).key == pitch.Key.parse("D2") && project.step(at(0, 1, 15)).key.is_none()
+    assert project.step(at(0, 3, 0)).key != project.step(at(2, 3, 0)).key
+}
+
+test "transposing, rotating and pasting keep expression" {
+    let project = Project.blank()
+    project.apply(.SetStep { cell: at(0, 3, 0), step: note("C4", 50, 80, .Hits { count: 2 })? })?
+    project.apply(.SetStep { cell: at(0, 3, 1), step: note("E7", 90, 50, ONCE)? })?
+    assert (try project.apply(.Transpose { pattern: 0, lane: 3, semitones: 12 })).is_err()
+    assert project.step(at(0, 3, 0)).key == pitch.Key.parse("C4")
+    project.apply(.Transpose { pattern: 0, lane: 3, semitones: -12 })?
+    project.apply(.Rotate { pattern: 0, lane: 3, steps: 15 })?
+    project.apply(.Paste { from: 0, to: 1 })?
+    assert project.step(at(1, 3, 15)) == note("C3", 50, 80, .Hits { count: 2 })?
+    assert (try project.apply(.SetStep { cell: at(8, 0, 0), step: Step {} })).is_err()
+    assert (try project.apply(.SetStep { cell: at(0, 0, 0), step: note("C4", 90, 100, ONCE)? })).is_err()
+    assert (try project.apply(.Transpose { pattern: 0, lane: 0, semitones: 1 })).is_err()
+}
+
+test "the sequencer and the score play the same note" {
+    let project = Project.blank()
+    project.mix.master = 100
+    project.lanes[3].pan = 100
+    project.apply(.SetStep { cell: at(0, 3, 0), step: note("A4", 90, 100, ONCE)? })?
+    let out = project.render(.Pattern(0), 8000)
+    let song = score.parse("tempo 120\ntriangle 16 A4:6!90")?
+    let expected = song.mix_at(8000, score.Window { start: 0, count: 1000 }, false)
+    assert out.len() == 32000
+    for i in 0..1000 { assert out[i * 2] == 0 && out[i * 2 + 1] == expected[i] }
+}
+
+test "swing delays every second step and repeated hits share one step" {
+    assert step_frame(120, 30, 8000, 1) == 1300 && step_frame(120, 30, 8000, 2) == 2000
+    let project = Project.blank()
+    project.apply(.SetMix { mix: Mix { swing: 30, master: 100, ..project.mix } })?
+    project.lanes[3].pan = 100
+    project.apply(.SetStep { cell: at(0, 3, 0), step: note("A4", 90, 50, .Hits { count: 2 })? })?
+    let out = project.render(.Pattern(0), 8000)
+    assert out[801] == 0 && out[1403] != 0
+}
+
+test "the echo wraps around the loop into the other channel" {
+    let signal = Vec.filled(4000, 0i64)
+    signal[3000] = 10000
+    Mix {}.color(8000, mut signal)
+    assert signal[3000] == 10000 && signal[1001] == 0
+    Mix { echo: 50, echo_steps: 1 }.color(8000, mut signal)
+    assert signal[1001] == 5000 && signal[3000] == 10000
+    Mix { darken: 50, drive: 80 }.color(8000, mut signal)
+    assert signal[3002] > 0 && signal[3000] <= 32767
+}
+
+test "the playlist reaches its second bar" {
+    let project = Project.blank()
+    project.playlist = [0, 1]
+    project.apply(.SetStep { cell: at(1, 3, 0), step: note("C4", 75, 100, ONCE)? })?
+    let pcm = project.render(.Playlist, 8000)
+    assert pcm.len() == 64000 && pcm[80] == 0 && pcm[32080] != 0
+    project.mix.bpm = 137
+    assert project.frames(.Playlist, 24000) == 24000 * 8 * 60 / 137 && project.frames(.Pattern(0), 24000) == 24000 * 4 * 60 / 137
+}
+
+test "a held note crosses the bar and stops at the next attack" {
+    let project = Project.blank()
+    project.apply(.InsertBar { at: 1, pattern: 1 })?
+    project.apply(.SetStep { cell: at(0, 3, 15), step: note("A4", 100, 100, .Hold { steps: 4 })? })?
+    project.apply(.SetStep { cell: at(1, 3, 2), step: note("F4", 100, 100, ONCE)? })?
+    let pcm = project.render(.Playlist, 8000)
+    assert pcm[32000] < -3000 && pcm[34000] < -3000 && pcm[36000] == 0
+    assert project.sounding_steps([0, 1], 0, 3, 15) == 3 && project.sounding_steps([0], 0, 3, 15) == 1
+    let stream = project.perform_lane([0, 1], 3)
+    assert stream.bytes[12] == 135 && stream.bytes[13] == 4
+}
+
+test "fill spreads notes evenly and climbs the scale" {
+    let project = Project.blank()
+    project.lanes[3].root = tone("C4")?
+    project.apply(.Fill { pattern: 0, lane: 3, count: 5, from: 1, ladder: .Minor })?
+    let expected: Vec<(u64, str)> = [(1, "C4"), (5, "D4"), (8, "D#4"), (11, "F4"), (14, "G4")]
+    for (step, name) in expected { assert project.step(at(0, 3, step)).key == pitch.Key.parse(name) }
+    project.lanes[3].root = tone("E7")?
+    assert (try project.apply(.Fill { pattern: 0, lane: 3, count: 16, from: 0, ladder: .Major })).is_err()
+    assert project.step(at(0, 3, 1)).key == pitch.Key.parse("C4")
+    project.apply(.Fill { pattern: 0, lane: 3, count: 0, from: 0, ladder: .OneKey })?
+    assert project.step(at(0, 3, 1)).key.is_none()
+}
+
+test "playlist and lanes change without disturbing their neighbours" {
+    let project = Project.demo()
+    project.apply(.InsertBar { at: 1, pattern: 7 })?
+    assert project.playlist == [0, 7, 1, 2, 3]
+    project.apply(.RemoveBar { at: 2 })?
+    assert project.playlist == [0, 7, 2, 3] && (try project.apply(.RemoveBar { at: 8 })).is_err()
+    project.apply(.SetLane { lane: 3, voice: .Pluck, gain: 37, pan: 91, root: tone("D4")?, muted: true })?
+    assert project.step(at(0, 3, 0)).key == pitch.Key.parse("D2")
+    assert (try project.apply(.SetLane { lane: 3, voice: .Drums, gain: 40, pan: 50, root: tone("C4")?, muted: false })).is_err()
+    project.apply(.SetLane { lane: 3, voice: .Drums, gain: 40, pan: 50, root: tone("C2")?, muted: false })?
+    assert project.step(at(0, 3, 0)).key == pitch.Key.parse("C2")
+}
+
+test "envelopes keep to steps of four milliseconds" {
+    let project = Project.demo()
+    let shape = synth.Envelope { attack: 32, decay: 500, sustain: 33, release: 72 }
+    project.apply(.SetEnvelope { lane: 3, envelope: shape })?
+    assert Project.read(project.to_bytes())?.lanes[3].envelope == shape
+    assert (try project.apply(.SetEnvelope { lane: 3, envelope: synth.Envelope { attack: 31, ..shape } })).is_err()
+}
+
+test "drawing replaces what it covers and moving keeps dynamics" {
+    let project = Project.blank()
+    project.apply(.SetStep { cell: at(0, 3, 0), step: note("F3", 48, 86, ONCE)? })?
+    project.apply(.Draw { cell: at(0, 3, 2), steps: 4, key: tone("C4")? })?
+    project.apply(.Draw { cell: at(0, 3, 0), steps: 5, key: tone("F4")? })?
+    assert project.step(at(0, 3, 2)).key.is_none() && project.sounding_steps([0], 0, 3, 0) == 5
+    project.apply(.Draw { cell: at(0, 3, 4), steps: 2, key: tone("E4")? })?
+    assert project.sounding_steps([0], 0, 3, 0) == 4
+    assert (try project.apply(.Move { cell: at(0, 3, 0), to: 4, key: tone("A4")? })).is_err()
+    project.apply(.Move { cell: at(0, 3, 0), to: 8, key: tone("A4")? })?
+    assert project.step(at(0, 3, 8)) == note("A4", 48, 86, .Hold { steps: 5 })? && project.step(at(0, 3, 0)).key.is_none()
+    assert (try project.apply(.Draw { cell: at(0, 3, 13), steps: 5, key: tone("C5")? })).is_err()
+}
+
+test "the playhead follows swung steps" {
+    let mix = Mix { swing: 25 }
+    assert mix.step_at(8000, 16, 1249) == 0 && mix.step_at(8000, 16, 1250) == 1
+    assert mix.nearest_step(8000, 625) == 1 && mix.nearest_step(8000, 16000) == 16
+}
+
+test "recording snaps to steps and keeps quick taps" {
+    let project = Project.blank()
+    project.mix.swing = 25
+    project.apply(.Record { pattern: 2, lane: 3, rate: 8000, press: 1100, release: 4020, key: tone("C5")?, velocity: 81 })?
+    assert project.step(at(2, 3, 1)) == note("C5", 81, 100, .Hold { steps: 3 })?
+    project.apply(.Record { pattern: 2, lane: 3, rate: 8000, press: 15800, release: 16200, key: tone("F4")?, velocity: 50 })?
+    assert project.step(at(2, 3, 0)) == note("F4", 50, 100, ONCE)?
+    project.apply(.Record { pattern: 2, lane: 3, rate: 8000, press: 15100, release: 20100, key: tone("F5")?, velocity: 80 })?
+    assert project.step(at(2, 3, 15)).play == ONCE
+    assert (try project.apply(.Record { pattern: 2, lane: 3, rate: 8000, press: 800, release: 799, key: tone("B4")?, velocity: 50 })).is_err()
+}
+
+test "edits read from JSON" {
+    let edit = std.json.decode<Edit>(r#"{"Draw":{"cell":{"pattern":0,"lane":3,"step":2},"steps":4,"key":60}}"#)?
+    let project = Project.blank()
+    project.apply(edit)?
+    assert project.step(at(0, 3, 2)).play == .Hold { steps: 4 }
+    assert (try std.json.decode<Edit>(r#"{"Draw":{"cell":{"pattern":0,"lane":3,"step":2},"steps":4,"key":200}}"#)).is_err()
+}

@@ -1,0 +1,144 @@
+namespace studio
+
+pub const PROJECT_BYTES: u64 = 4192
+const LANES_AT: u64 = 32
+const STEPS_AT: u64 = 96
+const SLOT_BYTES: u64 = 24
+pub const LARGEST_SESSION: u64 = PROJECT_BYTES + 4 + LANES * (SLOT_BYTES + 2 * LONGEST_SAMPLE)
+const MAGIC: [u8; 3] = [83, 76, 1]
+const BANK_MAGIC: [u8; 4] = [83, 76, 75, 1]
+const LONGEST_HITS: u8 = 4
+
+fn Step.push(step: Step, mut out: Vec<u8>) {
+    out.push(if step.key is .Some(key) { key.midi().to_u8() } else { 0 })
+    out.push(step.velocity.to_u8())
+    out.push(step.gate.to_u8())
+    out.push(match step.play { .Hits { count } => count.to_u8(), .Hold { steps } => (steps + 3).to_u8() })
+}
+
+fn Step.read(bytes: [u8], voice: synth.Voice) -> Option<Step> {
+    let key: Option<pitch.Key> = .None
+    if bytes[0] != 0 {
+        let found = pitch.Key.from_midi(bytes[0].to_i64())?
+        if !voice.plays(found) { return .None }
+        key = .Some(found)
+    }
+    if bytes[1] == 0 || bytes[1] > 100 || bytes[2] == 0 || bytes[2] > 100 || bytes[3] == 0 { return .None }
+    let play: Play = if bytes[3] <= LONGEST_HITS { .Hits { count: bytes[3].to_u64() } } else { .Hold { steps: bytes[3].to_u64() - 3 } }
+    .Some(Step { key, velocity: bytes[1].to_u64(), gate: bytes[2].to_u64(), play })
+}
+
+fn pack(envelope: synth.Envelope) -> u32 {
+    let bits = (envelope.attack / 4 - 1) | (envelope.decay / 4 << 5) | ((100 - envelope.sustain) << 12) | ((envelope.release / 4 - 1) << 19)
+    bits.to_u32()
+}
+
+fn unpack(bits: u32) -> Option<synth.Envelope> {
+    let bits = bits.to_u64()
+    let lost = bits >> 12 & 127
+    if lost > 100 { return .None }
+    .Some(synth.Envelope {
+        attack: ((bits & 31) + 1) * 4, decay: (bits >> 5 & 127) * 4, sustain: 100 - lost, release: ((bits >> 19 & 31) + 1) * 4,
+    })
+}
+
+fn Lane.push(lane: Lane, mut out: Vec<u8>) {
+    out.push_bytes([
+        (lane.voice.index() + 1).to_u8(), lane.gain.to_u8(), lane.pan.to_u8(), lane.root.midi().to_u8(),
+        if lane.muted { 1 } else { 0 },
+    ])
+    out.push_u24_le(pack(lane.envelope))
+}
+
+fn Lane.read(bytes: [u8]) -> Option<Lane> {
+    if bytes[0] == 0 || bytes[1] > 100 || bytes[2] > 100 || bytes[4] > 1 { return .None }
+    let voice = synth.Voice.at(bytes[0].to_u64() - 1)?
+    let root = pitch.Key.from_midi(bytes[3].to_i64())?
+    if !voice.plays(root) { return .None }
+    .Some(Lane {
+        voice, root, gain: bytes[1].to_u64(), pan: bytes[2].to_u64(), muted: bytes[4] == 1,
+        envelope: unpack(bytes.load_u24_le(5))?,
+    })
+}
+
+pub fn Project.grid_bytes(project: Project) -> Vec<u8> {
+    let mix = project.mix
+    let out = MAGIC[..].to_vec()
+    for field in [mix.bpm, project.playlist.len(), mix.master, mix.swing, mix.echo, mix.echo_steps, mix.darken, mix.drive] {
+        out.push(field.to_u8())
+    }
+    out.resize_u8(16, 0)
+    for pattern in project.playlist { out.push(pattern.to_u8()) }
+    out.resize_u8(LANES_AT, 0)
+    for lane in project.lanes { lane.push(mut out) }
+    for step in project.steps { step.push(mut out) }
+    out
+}
+
+fn read_grid(bytes: [u8]) -> Option<Project> {
+    if bytes[..3] != MAGIC[..] || bytes[11..16].any({ byte => byte != 0 }) { return .None }
+    let field = [byte.to_u64() for byte in bytes[..11]]
+    let mix = Mix {
+        bpm: field[3], master: field[5], swing: field[6], echo: field[7], echo_steps: field[8], darken: field[9], drive: field[10],
+    }
+    let bars = field[4]
+    if !mix.is_valid() || bars == 0 || bars > MOST_BARS { return .None }
+    let playlist = [pattern.to_u64() for pattern in bytes[16..16 + bars]]
+    if playlist.any({ pattern => pattern >= PATTERNS }) || bytes[16 + bars..LANES_AT].any({ byte => byte != 0 }) { return .None }
+    let lanes: Vec<Lane> = []
+    for i in 0..LANES { lanes.push(Lane.read(bytes[LANES_AT + i * 8..LANES_AT + i * 8 + 8])?) }
+    let steps = Vec.with_capacity<Step>(PATTERNS * LANES * STEPS)
+    for i in 0..PATTERNS * LANES * STEPS {
+        let at = STEPS_AT + i * 4
+        steps.push(Step.read(bytes[at..at + 4], lanes[i / STEPS % LANES].voice)?)
+    }
+    .Some(Project { mix, playlist, lanes, steps })
+}
+
+fn Sample.push(sample: Sample, mut out: Vec<u8>) {
+    let trim = sample.trim
+    out.push_bytes([sample.root.midi().to_u8(), trim.playback.index().to_u8(), if trim.reversed { 1 } else { 0 }, 0])
+    for field in [sample.frames.len(), trim.start, trim.end, trim.loop_start, trim.loop_end] { out.push_u32_le(field.to_u32()) }
+    for frame in sample.frames { out.push_u16_le(frame.to_u16()) }
+}
+
+fn Sample.unpack(mut reader: std.bytes.Reader) -> Option<Option<Sample>> {
+    let head = reader.take(SLOT_BYTES)?.to_vec()
+    let word = [head.view_of().load_u32_le(at).to_u64() for at in [4u64, 8, 12, 16, 20]]
+    if word[0] == 0 { return if head.any({ byte => byte != 0 }) { .None } else { .Some(.None) } }
+    if word[0] > LONGEST_SAMPLE || head[2] > 1 || head[3] != 0 { return .None }
+    let trim = Trim {
+        playback: Playback.at(head[1].to_u64())?, reversed: head[2] == 1,
+        start: word[1], end: word[2], loop_start: word[3], loop_end: word[4],
+    }
+    if !trim.fits(word[0]) { return .None }
+    let data = reader.take(word[0] * 2)?
+    let frames = [data.load_i16_le(i * 2) for i in 0..word[0]]
+    .Some(.Some(Sample { root: pitch.Key.from_midi(head[0].to_i64())?, trim, frames }))
+}
+
+pub fn Project.has_samples(project: Project) -> bool { project.lanes.any { lane => lane.sample.is_some() } }
+
+pub fn Project.to_bytes(project: Project) -> Vec<u8> {
+    let out = project.grid_bytes()
+    if !project.has_samples() { return out }
+    out.push_bytes(BANK_MAGIC)
+    for lane in project.lanes {
+        if lane.sample is .Some(sample) { sample.push(mut out) } else { out.resize_u8(out.len() + SLOT_BYTES, 0) }
+    }
+    out
+}
+
+fn read_session(bytes: [u8]) -> Option<Project> {
+    if bytes.len() < PROJECT_BYTES || bytes.len() > LARGEST_SESSION { return .None }
+    let project = read_grid(bytes[..PROJECT_BYTES])?
+    if bytes.len() == PROJECT_BYTES { return .Some(project) }
+    let reader = std.bytes.Reader.new(bytes[PROJECT_BYTES..])
+    if reader.take(4)? != BANK_MAGIC[..] { return .None }
+    for i in 0..LANES { project.lanes[i].sample = Sample.unpack(mut reader)? }
+    if reader.is_empty() { .Some(project) } else { .None }
+}
+
+pub fn Project.read(bytes: [u8]) -> Project fails { soundloom.Error } {
+    read_session(bytes) ?? fail .Refused("invalid Studio project")
+}

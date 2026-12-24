@@ -1,0 +1,57 @@
+namespace studio
+
+const PULSES: u64 = 1200
+const PERCUSSION: u8 = 9
+
+fn program(voice: synth.Voice) -> u8 {
+    match voice {
+        .Triangle | .Square | .Pulse => 80,
+        .Saw => 81,
+        .Pluck => 24,
+        .Drums => 0,
+        .Sine => 79,
+        .Organ => 16,
+        .Bell => 14,
+        .Pad => 89,
+    }
+}
+
+fn Mix.pulse(mix: Mix, position: u64) -> u64 { position * (PULSES / 4) + position % 2 * mix.swing * 3 }
+
+fn Project.perform_lane(project: Project, bars: Vec<u64>, number: u64) -> midi.Stream {
+    let lane = project.lanes[number]
+    let channel = if lane.voice == .Drums { PERCUSSION } else { number.to_u8() }
+    let stream = midi.Stream.new()
+    if lane.voice != .Drums {
+        stream.at(0, [0xc0 | channel, program(lane.voice)])
+        stream.at(0, [0xb0 | channel, 10, ((lane.pan * 127 + 50) / 100).to_u8()])
+    }
+    let positions = if lane.muted || lane.gain == 0 { 0 } else { bars.len() * STEPS }
+    for position in 0..positions {
+        let bar = position / STEPS
+        let step = project.step(Cell { pattern: bars[bar], lane: number, step: position % STEPS })
+        let key = (step.key ?? continue).midi().to_u8()
+        let velocity = std.num.max(lane.gain * step.velocity * 127 / 10_000, 1).to_u8()
+        let start = project.mix.pulse(position)
+        let span = project.mix.pulse(position + project.sounding_steps(bars, bar, number, position % STEPS)) - start
+        let count: u64 = if step.play is .Hits { count } { count } else { 1 }
+        for hit in 0..count {
+            let on = start + span * hit / count
+            let length = std.num.max((start + span * (hit + 1) / count - on) * step.gate / 100, 1)
+            stream.at(on, [0x90 | channel, key, velocity])
+            stream.at(on + length, [0x80 | channel, key, 0])
+        }
+    }
+    stream.end(bars.len() * STEPS * (PULSES / 4))
+    stream
+}
+
+pub fn Project.to_midi(project: Project, span: Span) -> Vec<u8> {
+    let bars = project.bars(span)
+    let conductor = midi.Stream.new()
+    conductor.tempo(0, project.mix.bpm)
+    conductor.end(bars.len() * STEPS * (PULSES / 4))
+    let streams: Vec<midi.Stream> = [conductor]
+    for number in 0..LANES { streams.push(project.perform_lane(bars, number)) }
+    midi.file(PULSES.to_u16(), streams)
+}

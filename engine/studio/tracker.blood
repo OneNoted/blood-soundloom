@@ -1,0 +1,147 @@
+namespace studio
+
+const BLANK: Step = Step {}
+const LONGEST_TEXT: u64 = 65536
+
+fn letter(pattern: u64) -> str {
+    let out = ""
+    out.push_byte('A' + pattern.to_u8())
+    out
+}
+
+fn Step.text(step: Step) -> str {
+    let out = if step.key is .Some(key) { key.name() } else { "." }
+    if step.velocity != BLANK.velocity { out.push("!${step.velocity}") }
+    if step.gate != BLANK.gate { out.push(":${step.gate}") }
+    match step.play {
+        .Hits { count } => if count != 1 { out.push("*$count") },
+        .Hold { steps } => out.push("~$steps"),
+    }
+    out
+}
+
+pub fn Project.tracker(project: Project) -> str {
+    let mix = project.mix
+    let out = "SL1 ${mix.bpm} ${mix.master} ${mix.swing} ${mix.echo} ${mix.echo_steps} ${mix.darken} ${mix.drive}\n>"
+    for pattern in project.playlist { out.push(letter(pattern)) }
+    out.push("\n")
+    for i in 0..LANES {
+        let lane = project.lanes[i]
+        let shape = lane.envelope
+        out.push("${i + 1} ${lane.voice.index() + 1} ${lane.gain} ${lane.pan} ${lane.root.name()} ${if lane.muted { 1u64 } else { 0 }}")
+        out.push(" ${shape.attack} ${shape.decay} ${shape.sustain} ${shape.release}\n")
+    }
+    for row in 0..PATTERNS * LANES {
+        let steps = project.steps.view_of()[row * STEPS..(row + 1) * STEPS]
+        if steps.all({ step => step == BLANK }) { continue }
+        out.push("${letter(row / LANES)}${row % LANES + 1}")
+        for step in steps { out.push(" ${step.text()}") }
+        out.push("\n")
+    }
+    out
+}
+
+fn field(words: Vec<str>, at: u64) -> Option<u64> {
+    let text = words.get_view(at)?
+    if text.len() > 3 { return .None }
+    (try std.num.parse_u64(text)).ok()
+}
+
+fn read_mix(line: str) -> Option<Mix> {
+    let words = line.split_whitespace()
+    if words.len() != 8 || words[0] != "SL1" { return .None }
+    let mix = Mix {
+        bpm: field(words, 1)?, master: field(words, 2)?, swing: field(words, 3)?, echo: field(words, 4)?,
+        echo_steps: field(words, 5)?, darken: field(words, 6)?, drive: field(words, 7)?,
+    }
+    if mix.is_valid() { .Some(mix) } else { .None }
+}
+
+fn read_playlist(line: str) -> Option<Vec<u64>> {
+    if !line.starts_with(">") || line.len() < 2 || line.len() > MOST_BARS + 1 { return .None }
+    let patterns = [(line.byte(i).to_i64() - 65).to_u64() for i in 1..line.len()]
+    if patterns.all({ pattern => pattern < PATTERNS }) { .Some(patterns) } else { .None }
+}
+
+fn read_lane(line: str, number: u64) -> Option<Lane> {
+    let words = line.split_whitespace()
+    if words.len() != 10 || field(words, 0)? != number { return .None }
+    let envelope = synth.Envelope {
+        attack: field(words, 6)?, decay: field(words, 7)?, sustain: field(words, 8)?, release: field(words, 9)?,
+    }
+    let voice = field(words, 1)?
+    if voice == 0 || !fits_envelope(envelope) { return .None }
+    let lane = Lane {
+        voice: synth.Voice.at(voice - 1)?, gain: field(words, 2)?, pan: field(words, 3)?,
+        root: pitch.Key.parse(words[4])?, muted: field(words, 5)? == 1, envelope,
+    }
+    if field(words, 5)? > 1 || lane.gain > 100 || lane.pan > 100 || !lane.voice.plays(lane.root) { return .None }
+    .Some(lane)
+}
+
+fn read_step(word: str, voice: synth.Voice) -> Option<Step> {
+    let end = word.find_byte_from(0) { c => c == '!' || c == ':' || c == '*' || c == '~' } ?? word.len()
+    let step = Step { key: if word[..end] == "." { .None } else { .Some(pitch.Key.parse(word[..end])?) } }
+    if step.key is .Some(key) && !voice.plays(key) { return .None }
+    let order: u64 = 0
+    while end < word.len() {
+        let mark = word.byte(end)
+        let start = end + 1
+        end = word.find_byte_from(start) { c => c == '!' || c == ':' || c == '*' || c == '~' } ?? word.len()
+        let number = field([word[start..end].clone()], 0)?
+        let rank: u64 = match mark { '!' => 1, ':' => 2, _ => 3 }
+        if rank <= order { return .None }
+        order = rank
+        match mark {
+            '!' => { step.velocity = number },
+            ':' => { step.gate = number },
+            '*' => { step.play = .Hits { count: number } },
+            _ => { step.play = .Hold { steps: number } },
+        }
+    }
+    if step.velocity == 0 || step.velocity > 100 || step.gate == 0 || step.gate > 100 || !step.play.is_valid() { return .None }
+    .Some(step)
+}
+
+fn Project.read_row(mut project: Project, line: str) -> Option<u64> {
+    let words = line.split_whitespace()
+    if words.len() != STEPS + 1 || words[0].len() != 2 { return .None }
+    let pattern = (words[0].byte(0).to_i64() - 65).to_u64()
+    let lane = (words[0].byte(1).to_i64() - 49).to_u64()
+    if pattern >= PATTERNS || lane >= LANES { return .None }
+    let row = pattern * LANES + lane
+    for i in 0..STEPS { project.steps[row * STEPS + i] = read_step(words[i + 1], project.lanes[lane].voice)? }
+    .Some(row)
+}
+
+pub fn Project.parse(text: str) -> Project fails { soundloom.Error } {
+    if text.len() > LONGEST_TEXT { fail .Refused("project exceeds 64 KiB") }
+    let project = Project.blank()
+    let seen: Vec<u64> = []
+    let number: u64 = 0
+    for raw in text.split("\n") {
+        number += 1
+        let line = std.text.strip_suffix(raw, "\r") ?? raw.clone()
+        if !project.read_line(line, number, mut seen) { fail .Refused("invalid tracker line $number") }
+    }
+    if number < LANES + 2 { fail .Refused("invalid tracker line ${number + 1}") }
+    project
+}
+
+fn Project.read_line(mut project: Project, line: str, number: u64, mut seen: Vec<u64>) -> bool {
+    if number == 1 {
+        let .Some(mix) = read_mix(line) else { return false }
+        project.mix = mix
+    } else if number == 2 {
+        let .Some(playlist) = read_playlist(line) else { return false }
+        project.playlist = playlist
+    } else if number <= LANES + 2 {
+        let .Some(lane) = read_lane(line, number - 2) else { return number == LANES + 3 }
+        project.lanes[number - 3] = lane
+    } else if !line.is_empty() {
+        let .Some(row) = project.read_row(line) else { return false }
+        if seen.contains(row) { return false }
+        seen.push(row)
+    }
+    true
+}

@@ -1,0 +1,146 @@
+namespace studio
+
+fn file_of(events: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = [77, 84, 104, 100, 0, 0, 0, 6, 0, 0, 0, 1, 1, 224, 77, 84, 114, 107]
+    out.push_u32_be(events.len().to_u32())
+    out.push_bytes(events)
+    out
+}
+
+test "tracker text keeps pitch and expression of notes and rests" {
+    let project = Project.blank()
+    project.steps[3 * STEPS] = note("C#4", 72, 50, .Hits { count: 3 })?
+    project.steps[3 * STEPS + 1] = Step { velocity: 75 }
+    project.steps[3 * STEPS + 2] = note("B7", 90, 100, .Hold { steps: 4 })?
+    let rows = project.tracker().split("\n")
+    assert rows[10] == "A4 C#4!72:50*3 .!75 B7~4 . . . . . . . . . . . . ."
+    assert Project.parse(project.tracker())?.steps == project.steps
+}
+
+test "a tracker row accepts flats and refuses impossible steps" {
+    let voice: synth.Voice = .Triangle
+    assert read_step("Db4!72:50*3", voice).get()? == note("C#4", 72, 50, .Hits { count: 3 })?
+    for word in ["C4!0", "C4:101", "C4*5", "C4~1", "C4~253", "C4:50!50", "C4!50!50", "H4", "C4!", "", "C4!1000"] {
+        assert read_step(word, voice).is_none()
+    }
+    assert read_step("C4", .Drums).is_none()
+}
+
+test "tracker text round-trips a whole project" {
+    let project = Project.demo()
+    project.apply(.SetEnvelope { lane: 3, envelope: synth.Envelope { attack: 32, decay: 500, sustain: 33, release: 72 } })?
+    project.apply(.SetStep { cell: at(7, 7, 15), step: note("B7", 100, 100, .Hits { count: 4 })? })?
+    let text = project.tracker()
+    assert Project.parse(text)?.to_bytes() == project.to_bytes()
+    let complaint = try { Project.parse("${text}Z")?; "" } catch { error => error.message() }
+    assert complaint == "invalid tracker line 44"
+    let twice = try { Project.parse("${text}A1 . . . . . . . . . . . . . . . .\n")?; "" } catch { error => error.message() }
+    assert twice == "invalid tracker line 44"
+    for damage in ["", "SL1 120", text.replace("\n>ABCD", "\n>ABCZ"), text.replace("SL1 116", "SL1 59")] {
+        assert (try Project.parse(damage)).is_err()
+    }
+}
+
+test "a performance has a conductor and eight tracks" {
+    let bytes = Project.demo().to_midi(.Playlist)
+    let file = midi.read(bytes).get()?
+    assert file.division == 1200 && file.tracks.len() == 9 && bytes.len() < 100_000
+    assert file.tracks[0][0].message == .Tempo { micros: 517_241 }
+    assert file.tracks.all { track => track[track.len() - 1].tick == 4 * 4800 }
+    assert Project.demo().to_midi(.Pattern(0)).len() < bytes.len()
+}
+
+test "drum hits keep swing, repeats and gates" {
+    let project = Project.blank()
+    project.mix.swing = 20
+    project.lanes[0].gain = 100
+    project.steps[1] = note("C2", 100, 50, .Hits { count: 2 })?
+    let stream = project.perform_lane([0], 0)
+    assert stream.bytes == [130, 104, 153, 36, 127, 60, 137, 36, 0, 60, 153, 36, 127, 60, 137, 36, 0, 161, 36, 255, 47, 0]
+    project.lanes[0].muted = true
+    assert project.perform_lane([0], 0).bytes == [165, 64, 255, 47, 0]
+}
+
+test "running status becomes a held step" {
+    let events: Vec<u8> = [0, 144, 60, 90, 131, 96, 60, 0, 0, 255, 1, 1, 65, 0, 255, 47, 0]
+    let imported = import_midi(file_of(events))?
+    let step = imported.project.step(at(0, 0, 0))
+    assert step.key == pitch.Key.parse("C4") && step.play == .Hold { steps: 4 } && imported.project.mix.bpm == 120
+    assert imported.shifted == 0 && imported.shortened == 0
+    events[16] = 1
+    assert (try import_midi(file_of(events))).is_err()
+}
+
+test "overlapping notes go to lanes of their own" {
+    let events: Vec<u8> = [0, 144, 60, 90, 120, 144, 64, 90, 130, 104, 128, 60, 0, 60, 128, 64, 0, 0, 255, 47, 0]
+    let project = import_midi(file_of(events))?.project
+    assert project.step(at(0, 0, 0)).play == .Hold { steps: 4 }
+    let second = project.step(at(0, 1, 1))
+    assert second.key == pitch.Key.parse("E4") && second.play == .Hold { steps: 4 } && second.gate == 88
+}
+
+test "short gates survive and a freed lane is used again" {
+    let events: Vec<u8> = [0, 144, 60, 88, 0, 144, 64, 88, 60, 144, 64, 0, 60, 144, 60, 0, 120, 144, 60, 75, 60, 144, 60, 0, 0, 255, 47, 0]
+    let project = import_midi(file_of(events))?.project
+    assert project.step(at(0, 1, 0)).gate == 50 && project.step(at(0, 0, 0)).gate == 100
+    assert project.step(at(0, 0, 2)).key == pitch.Key.parse("C4") && project.step(at(0, 1, 2)).key.is_none()
+}
+
+test "every drum sound has its lane" {
+    let events: Vec<u8> = [0, 153, 36, 100, 120, 137, 36, 0, 0, 153, 42, 100, 120, 137, 42, 0, 0, 255, 47, 0]
+    let project = import_midi(file_of(events))?.project
+    assert project.lanes[1].voice == .Drums && project.lanes[1].root == tone("F#2")?
+}
+
+test "what Studio cannot hold is refused by name" {
+    let cases: Vec<(Vec<u8>, str)> = [
+        ([0, 255, 47, 0], "no notes in MIDI"),
+        ([0, 144, 2, 9, 0, 255, 47, 0], "note outside C0 to B7 or unsupported drum"),
+        ([0, 144, 60, 9, 1, 144, 60, 9, 0, 255, 47, 0], "overlapping copies of the same pitch"),
+        ([0, 255, 81, 3, 0, 0, 9, 0, 255, 47, 0], "expected one tempo from 60 through 220 BPM"),
+    ]
+    for (events, expected) in cases {
+        let message = try { import_midi(file_of(events))?; "" } catch { error => error.message() }
+        assert message == expected
+    }
+}
+
+test "equal bars share a pattern" {
+    let song = score.parse("tempo 120\ntriangle 30 C4:6 -:90 x12")?
+    let project = import_midi(midi.write(song, midi.Titles {})?)?.project
+    assert project.playlist == Vec.filled(12, 0u64) && project.step(at(1, 0, 0)).key.is_none()
+}
+
+test "a score becomes a project without rounding" {
+    let song = score.parse("tempo 120\npatch silk sine 20 24 68 36\npattern p D3+A3:48 -:24 B3!60\nsilk 21@15 @p x4\nsaw 30 G4:12")?
+    let project = Project.from_song(song)?
+    assert project.playlist == [0, 1, 1, 1] && project.mix.master == 100
+    assert project.lanes[1].voice == .Sine && project.lanes[1].pan == 15 && project.lanes[1].envelope.sustain == 68
+    assert project.step(at(0, 0, 0)) == note("D3", 100, 100, .Hold { steps: 8 })? && project.step(at(0, 1, 0)).key == pitch.Key.parse("A3")
+    assert project.step(at(0, 0, 12)).velocity == 60 && project.step(at(0, 2, 0)).key == pitch.Key.parse("G4")
+}
+
+test "scores that need more than Studio offers are refused" {
+    for line in ["saw 17 C4:7", "saw 10 C4\nat 6 80", "saw 55 C4\nvolume 1 0=75", "patch fast pad 2 0 100 2\nfast 25 A3"] {
+        let song = score.parse("tempo 120\n$line")?
+        assert (try Project.from_song(song)).is_err()
+    }
+}
+
+test "score to project to score keeps every sample" {
+    let original = score.parse("tempo 128\nrate 24000\npatch silk sine 20 24 68 36\nsilk 21@15 D3+A3:48 -:24 B3!60\nsaw 30 G4:12")?
+    let restored = score.parse(Project.from_song(original)?.to_score()?)?
+    assert restored.notes == original.notes && restored.ticks == original.ticks
+    for start in [0u64, 34999] {
+        let window = score.Window { start, count: 1000 }
+        assert restored.mix_at(RATE, window, true) == original.mix_at(RATE, window, true)
+    }
+}
+
+test "effects and uneven repeats cannot become a score" {
+    let project = Project.blank()
+    project.steps[4 * STEPS + 3] = note("C#5", 100, 100, .Hits { count: 4 })?
+    assert (try project.to_score()).is_err()
+    project.mix.master = 100
+    assert (try project.to_score()).is_err()
+}

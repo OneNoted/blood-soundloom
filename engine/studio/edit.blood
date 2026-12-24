@@ -1,0 +1,178 @@
+namespace studio
+
+@derive(Copy, Eq, std.Enum, std.Json)
+pub enum Ladder { OneKey, Major, Minor, Pentatonic }
+
+pub fn Ladder.steps(ladder: Ladder) -> Vec<u64> {
+    match ladder {
+        .OneKey => [0],
+        .Major => [0, 2, 4, 5, 7, 9, 11],
+        .Minor => [0, 2, 3, 5, 7, 8, 10],
+        .Pentatonic => [0, 3, 5, 7, 10],
+    }
+}
+
+@derive(std.Json)
+pub enum Edit {
+    SetMix { mix: Mix }
+    SetLane { lane: u64, voice: synth.Voice, gain: u64, pan: u64, root: pitch.Key, muted: bool }
+    SetEnvelope { lane: u64, envelope: synth.Envelope }
+    SetStep { cell: Cell, step: Step }
+    Draw { cell: Cell, steps: u64, key: pitch.Key }
+    Move { cell: Cell, to: u64, key: pitch.Key }
+    Transpose { pattern: u64, lane: u64, semitones: i64 }
+    Rotate { pattern: u64, lane: u64, steps: u64 }
+    Fill { pattern: u64, lane: u64, count: u64, from: u64, ladder: Ladder }
+    Paste { from: u64, to: u64 }
+    InsertBar { at: u64, pattern: u64 }
+    RemoveBar { at: u64 }
+    Record { pattern: u64, lane: u64, rate: u64, press: u64, release: u64, key: pitch.Key, velocity: u64 }
+}
+
+fn check(valid: bool) fails { soundloom.Error } { if !valid { fail .Refused("Outside the available range") } }
+
+pub fn Project.apply(mut project: Project, edit: Edit) fails { soundloom.Error } {
+    match edit {
+        .SetMix { mix } => {
+            check(mix.is_valid())?
+            project.mix = mix
+        },
+        .SetLane { lane, voice, gain, pan, root, muted } => {
+            check(lane < LANES && gain <= 100 && pan <= 100 && voice.plays(root))?
+            if voice == .Drums && project.lanes[lane].voice != .Drums { project.replace_keys(lane, root) }
+            project.lanes[lane].voice = voice
+            project.lanes[lane].gain = gain
+            project.lanes[lane].pan = pan
+            project.lanes[lane].root = root
+            project.lanes[lane].muted = muted
+        },
+        .SetEnvelope { lane, envelope } => {
+            check(lane < LANES && fits_envelope(envelope))?
+            project.lanes[lane].envelope = envelope
+        },
+        .SetStep { cell, step } => {
+            check(cell.is_valid() && step.velocity >= 1 && step.velocity <= 100 && step.gate >= 1 && step.gate <= 100)?
+            check(step.play.is_valid() && project.plays(cell.lane, step.key))?
+            project.steps[cell.index()] = step
+        },
+        .Draw { cell, steps, key } => project.draw(cell, steps, key)?,
+        .Move { cell, to, key } => {
+            let target = Cell { step: to, ..cell }
+            check(cell.is_valid() && target.is_valid() && project.plays(cell.lane, .Some(key)))?
+            check(project.step(cell).key.is_some() && (to == cell.step || project.step(target).key.is_none()))?
+            project.steps.swap(cell.index(), target.index())
+            project.steps[cell.index()].key = .None
+            project.steps[target.index()].key = .Some(key)
+        },
+        .Transpose { pattern, lane, semitones } => project.transpose(pattern, lane, semitones)?,
+        .Rotate { pattern, lane, steps } => {
+            check(pattern < PATTERNS && lane < LANES)?
+            let start = Cell { pattern, lane, step: 0 }.index()
+            let row = project.steps.slice(start, start + STEPS)
+            for i in 0..STEPS { project.steps[start + (i + steps) % STEPS] = row[i] }
+        },
+        .Fill { pattern, lane, count, from, ladder } => project.fill(pattern, lane, count, from, ladder)?,
+        .Paste { from, to } => {
+            check(from < PATTERNS && to < PATTERNS)?
+            let size = LANES * STEPS
+            let source = project.steps.slice(from * size, (from + 1) * size)
+            for i in 0..size { project.steps[to * size + i] = source[i] }
+        },
+        .InsertBar { at, pattern } => {
+            check(pattern < PATTERNS && at <= project.playlist.len() && project.playlist.len() < MOST_BARS)?
+            project.playlist.insert(at, pattern) ?? {}
+        },
+        .RemoveBar { at } => {
+            check(at < project.playlist.len() && project.playlist.len() > 1)?
+            let _ = project.playlist.try_remove(at)
+        },
+        .Record { pattern, lane, rate, press, release, key, velocity } => {
+            check(rate >= 8000 && rate <= 48000 && velocity >= 1 && velocity <= 100 && press <= release)?
+            let (start, stop) = project.mix.snap(rate, press, release)?
+            let cell = Cell { pattern, lane, step: start }
+            project.draw(cell, stop - start, key)?
+            project.steps[cell.index()].velocity = velocity
+            project.steps[cell.index()].gate = 100
+        },
+    }
+}
+
+fn Project.plays(project: Project, lane: u64, key: Option<pitch.Key>) -> bool {
+    let .Some(tone) = key else { return true }
+    project.lanes[lane].voice.plays(tone)
+}
+
+fn Project.replace_keys(mut project: Project, lane: u64, key: pitch.Key) {
+    for i in 0..project.steps.len() {
+        if i / STEPS % LANES == lane && project.steps[i].key.is_some() { project.steps[i].key = .Some(key) }
+    }
+}
+
+fn Project.draw(mut project: Project, cell: Cell, steps: u64, key: pitch.Key) fails { soundloom.Error } {
+    check(cell.is_valid() && steps >= 1 && steps <= STEPS - cell.step && project.plays(cell.lane, .Some(key)))?
+    let at = cell.index()
+    project.steps[at].key = .Some(key)
+    project.steps[at].play = Play.lasting(steps)
+    for i in 1..steps { project.steps[at + i].key = .None }
+}
+
+fn Project.transpose(mut project: Project, pattern: u64, lane: u64, semitones: i64) fails { soundloom.Error } {
+    check(pattern < PATTERNS && lane < LANES && semitones.abs() <= 95 && project.lanes[lane].voice != .Drums)?
+    let start = Cell { pattern, lane, step: 0 }.index()
+    let moved: Vec<Option<pitch.Key>> = []
+    for i in 0..STEPS {
+        let key = project.steps[start + i].key
+        let target: Option<pitch.Key> = if key is .Some(tone) { tone.moved(semitones) } else { .None }
+        check(key.is_none() || target.is_some())?
+        moved.push(target)
+    }
+    for i in 0..STEPS { project.steps[start + i].key = moved[i] }
+}
+
+fn Project.fill(mut project: Project, pattern: u64, lane: u64, count: u64, from: u64, ladder: Ladder) fails { soundloom.Error } {
+    check(pattern < PATTERNS && lane < LANES && count <= STEPS && from < STEPS)?
+    let root = project.lanes[lane].root
+    check(project.lanes[lane].voice != .Drums || ladder == .OneKey)?
+    let degrees = ladder.steps()
+    let keys = [root.moved(degrees[i % degrees.len()].to_i64()) for i in 0..count]
+    check(keys.all { key => key.is_some() })?
+    let next: u64 = 0
+    for i in 0..STEPS {
+        let step = (i + from) % STEPS
+        let key: Option<pitch.Key> = .None
+        if i * count % STEPS < count {
+            key = keys[next]
+            next += 1
+        }
+        project.steps[Cell { pattern, lane, step }.index()] = Step { key, velocity: if step % 4 == 0 { 100 } else { 78 }, gate: 90 }
+    }
+}
+
+pub fn Mix.step_at(mix: Mix, rate: u64, steps: u64, frame: u64) -> u64 {
+    if frame >= mix.frame(rate, steps) { return steps }
+    let low: u64 = 0
+    let high = steps
+    while low + 1 < high {
+        let middle = (low + high) / 2
+        if mix.frame(rate, middle) <= frame { low = middle } else { high = middle }
+    }
+    low
+}
+
+fn Mix.nearest_step(mix: Mix, rate: u64, frame: u64) -> u64 {
+    let step = mix.step_at(rate, STEPS, frame)
+    if step == STEPS { return step }
+    if mix.frame(rate, step + 1) - frame <= frame - mix.frame(rate, step) { step + 1 } else { step }
+}
+
+fn Mix.snap(mix: Mix, rate: u64, press: u64, release: u64) -> (u64, u64) fails { soundloom.Error } {
+    let frames = mix.frame(rate, STEPS)
+    check(press < frames)?
+    let start = mix.nearest_step(rate, press)
+    let stop = mix.nearest_step(rate, release)
+    if start == STEPS {
+        start = 0
+        stop = if release < frames { 1 } else { mix.nearest_step(rate, release - frames) }
+    }
+    (start, std.num.max(stop, start + 1))
+}

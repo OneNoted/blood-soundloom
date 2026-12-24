@@ -20,6 +20,8 @@ pub struct Stream {
     priv tick: u64 = 0
 }
 
+pub fn Stream.new() -> Stream { Stream {} }
+
 fn push_length(mut out: Vec<u8>, value: u64) {
     for shift in [21u64, 14, 7] { if value >> shift != 0 { out.push((value >> shift & 127 | 128).to_u8()) } }
     out.push((value & 127).to_u8())

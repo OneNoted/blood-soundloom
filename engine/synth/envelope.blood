@@ -2,7 +2,7 @@ namespace synth
 
 const FULL: u64 = 1000
 
-@derive(Copy, Eq)
+@derive(Copy, Eq, std.Json)
 pub struct Envelope {
     pub attack: u64 = 4
     pub decay: u64 = 0

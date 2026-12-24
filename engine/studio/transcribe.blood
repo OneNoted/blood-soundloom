@@ -1,0 +1,64 @@
+namespace studio
+
+const RATE_LINE: str = "rate 24000"
+
+pub fn Project.to_score(project: Project) -> str fails { soundloom.Error } {
+    let mix = project.mix
+    if mix.master != 100 || mix.swing != 0 || mix.echo != 0 || mix.darken != 0 || mix.drive != 0 {
+        fail .Refused("transcription needs master 100, straight swing and dry effects")
+    }
+    let out = "tempo ${mix.bpm}\n$RATE_LINE\n"
+    let drums = false
+    let used = false
+    for number in 0..LANES {
+        let lane = project.lanes[number]
+        let line = if lane.muted { "" } else { project.lane_text(number)? }
+        if line.is_empty() { continue }
+        if lane.voice == .Drums {
+            if drums { fail .Refused("scores support one drum kit") }
+            drums = true
+        }
+        let shape = lane.envelope
+        let name = "lane${number + 1}"
+        out.push("patch $name ${lane.voice.name()} ${shape.attack} ${shape.decay} ${shape.sustain} ${shape.release}\n")
+        out.push("$name ${lane.gain}@${lane.pan}$line\n")
+        used = true
+    }
+    if !used { fail .Refused("no unmuted notes") }
+    out
+}
+
+fn Project.lane_text(project: Project, number: u64) -> str fails { soundloom.Error } {
+    let bpm = project.mix.bpm
+    let bars = project.playlist
+    let out = ""
+    let written: u64 = 0
+    for position in 0..bars.len() * STEPS {
+        let bar = position / STEPS
+        let step = project.step(Cell { pattern: bars[bar], lane: number, step: position % STEPS })
+        let key = step.key ?? continue
+        let tick = position * TICKS_PER_STEP
+        let ticks = project.sounding_steps(bars, bar, number, position % STEPS) * TICKS_PER_STEP
+        let hits: u64 = if step.play is .Hits { count } { count } else { 1 }
+        let length = ticks * step.gate / (100 * hits)
+        if ticks % hits != 0 || length == 0 || length > score.LONGEST_EVENT {
+            fail .Refused("lane ${number + 1} tick $tick: duration outside the score grid")
+        }
+        let first = score.steady_frame(tick, bpm, RATE)
+        let span = score.steady_frame(tick + ticks, bpm, RATE) - first
+        for hit in 0..hits {
+            let start = tick + hit * ticks / hits
+            let attack = first + hit * span / hits
+            let end = attack + ((hit + 1) * span / hits - hit * span / hits) * step.gate / 100
+            if score.steady_frame(start, bpm, RATE) != attack || score.steady_frame(start + length, bpm, RATE) != end {
+                fail .Refused("lane ${number + 1} tick $tick: cannot match hit to exact sample")
+            }
+            out.push("${score.rests(start - written)} ${key.name()}")
+            if length != score.BEAT { out.push(":$length") }
+            if step.velocity != 100 { out.push("!${step.velocity}") }
+            written = start + length
+        }
+    }
+    if written > 0 { out.push(score.rests(bars.len() * STEPS * TICKS_PER_STEP - written)) }
+    out
+}

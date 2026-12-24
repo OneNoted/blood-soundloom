@@ -1,0 +1,119 @@
+namespace studio
+
+pub fn step_frame(bpm: u64, swing: u64, rate: u64, step: u64) -> u64 {
+    (step * 100 + step % 2 * swing) * rate * 15 / (bpm * 100)
+}
+
+pub fn Mix.frame(mix: Mix, rate: u64, step: u64) -> u64 { step_frame(mix.bpm, mix.swing, rate, step) }
+
+pub fn Project.frames(project: Project, span: Span, rate: u64) -> u64 {
+    project.mix.frame(rate, project.bars(span).len() * STEPS)
+}
+
+@derive(Copy)
+struct Strike {
+    start: u64
+    length: u64
+    key: pitch.Key
+    gain: i64
+    pan: i64
+    rate: u64
+}
+
+fn Strike.add(strike: Strike, mut out: Vec<i64>, age: u64, value: i64) {
+    let at = (strike.start + age) * 2
+    out[at] += value * std.num.min(100 - strike.pan, 50) / 50
+    out[at + 1] += value * std.num.min(strike.pan, 50) / 50
+}
+
+fn Lane.strike(lane: Lane, mut out: Vec<i64>, strike: Strike) {
+    if lane.sample is .Some(sample) {
+        let playing = sample.at_key(strike.key, strike.rate)
+        let length = playing.length(strike.length)
+        let contour = lane.envelope.over(length, strike.rate)
+        for age in 0..length {
+            strike.add(mut out, age, sample.value(playing, age) * contour.gain(age) * strike.gain / 10_000_000)
+        }
+        return
+    }
+    let tone = lane.voice.tone(strike.key, lane.envelope, strike.length, strike.rate)
+    for age in 0..strike.length { strike.add(mut out, age, tone.sample(age) * strike.gain / 10_000_000) }
+}
+
+fn Project.play_lane(project: Project, bars: Vec<u64>, number: u64, rate: u64, mut out: Vec<i64>) {
+    let lane = project.lanes[number]
+    if lane.muted || lane.gain == 0 { return }
+    for position in 0..bars.len() * STEPS {
+        let bar = position / STEPS
+        let cell = project.step(Cell { pattern: bars[bar], lane: number, step: position % STEPS })
+        let key = cell.key ?? continue
+        let start = project.mix.frame(rate, position)
+        let steps = project.sounding_steps(bars, bar, number, position % STEPS)
+        let span = project.mix.frame(rate, position + steps) - start
+        let count: u64 = if cell.play is .Hits { count } { count } else { 1 }
+        for hit in 0..count {
+            let offset = hit * span / count
+            let length = ((hit + 1) * span / count - offset) * cell.gate / 100
+            let gain = (lane.gain * cell.velocity).to_i64()
+            lane.strike(mut out, Strike { start: start + offset, length, key, gain, pan: lane.pan.to_i64(), rate })
+        }
+    }
+}
+
+fn saturate(value: i64, drive: i64) -> i64 {
+    if drive == 0 { return value }
+    let level = value.abs()
+    let result = level * (10 + drive) * 32768 / (327_680 + drive * level)
+    if value < 0 { -result } else { result }
+}
+
+fn Mix.color(mix: Mix, rate: u64, mut out: Vec<i64>) {
+    let frames = out.len() / 2
+    let echo = mix.echo.to_i64()
+    let dark = (mix.darken * 95 / 100).to_i64()
+    let drive = mix.drive.to_i64()
+    if frames == 0 || (echo == 0 && dark == 0 && drive == 0) { return }
+    let delay = step_frame(mix.bpm, 0, rate, mix.echo_steps) % frames
+    let dry = out.clone()
+    let history: [i64; 2] = [0, 0]
+    for frame in 0..frames {
+        let source = (frame + frames - delay) % frames
+        for channel in 0..2 {
+            let wet = dry[2 * source + 1 - channel] * echo / 100
+            let sample = synth.limited(out[2 * frame + channel] + wet)
+            history[channel] = (history[channel] * dark + sample * (100 - dark)) / 100
+            out[2 * frame + channel] = saturate(history[channel], drive)
+        }
+    }
+}
+
+pub fn Project.render(project: Project, span: Span, rate: u64) -> Vec<i64> {
+    let out = Vec.filled(project.frames(span, rate) * 2, 0i64)
+    let bars = project.bars(span)
+    for number in 0..LANES { project.play_lane(bars, number, rate, mut out) }
+    let master = project.mix.master.to_i64()
+    for i in 0..out.len() { out[i] = synth.limited(out[i] * master / 100) }
+    project.mix.color(rate, mut out)
+    out
+}
+
+pub fn Project.to_wav(project: Project, span: Span) -> Vec<u8> fails { soundloom.Error } {
+    let samples = project.render(span, RATE)
+    let file = wav.header(wav.Format.studio(RATE, .Stereo), samples.len() / 2, wav.Marks {})?
+    file.push_bytes(wav.pcm16(samples))
+    file
+}
+
+pub fn Lane.preview(lane: Lane, key: pitch.Key, frames: u64, rate: u64) -> Vec<i64> {
+    let out = Vec.filled(frames, 0i64)
+    if lane.sample is .Some(sample) {
+        let playing = sample.at_key(key, rate)
+        let length = playing.length(frames)
+        let contour = lane.envelope.over(length, rate)
+        for age in 0..length { out[age] = sample.value(playing, age) * contour.gain(age) / 4000 }
+        return out
+    }
+    let tone = lane.voice.tone(key, lane.envelope, frames, rate)
+    for age in 0..frames { out[age] = tone.sample(age) / 4000 }
+    out
+}

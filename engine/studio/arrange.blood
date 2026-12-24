@@ -1,0 +1,201 @@
+namespace studio
+
+const TICKS_PER_STEP: u64 = 6
+const BAR_STEPS: u64 = LANES * STEPS
+
+struct Sheet {
+    lanes: Vec<Lane> = []
+    bars: Vec<Vec<Step>> = []
+}
+
+fn Sheet.put(mut sheet: Sheet, lane: u64, position: u64, step: Step) {
+    while sheet.bars.len() <= position / STEPS { sheet.bars.push(Vec.filled(BAR_STEPS, Step {})) }
+    sheet.bars[position / STEPS][lane * STEPS + position % STEPS] = step
+}
+
+fn Sheet.is_free(sheet: Sheet, lane: u64, position: u64) -> bool {
+    position / STEPS >= sheet.bars.len() || sheet.bars[position / STEPS][lane * STEPS + position % STEPS].key.is_none()
+}
+
+fn Sheet.project(move sheet: Sheet, mix: Mix, bars: u64, crowded: str) -> Project fails { soundloom.Error } {
+    let project = Project.blank()
+    project.mix = mix
+    project.playlist = []
+    for i in 0..sheet.lanes.len() { project.lanes[i] = sheet.lanes[i].clone() }
+    let unique: Vec<Vec<Step>> = []
+    while sheet.bars.len() < bars { sheet.bars.push(Vec.filled(BAR_STEPS, Step {})) }
+    for bar in sheet.bars {
+        let known = unique.find_index { pattern => pattern == bar }
+        project.playlist.push(known ?? unique.len())
+        if known.is_some() { continue }
+        if unique.len() == PATTERNS { fail .Refused("$crowded") }
+        let start = unique.len() * BAR_STEPS
+        for i in 0..BAR_STEPS { project.steps[start + i] = bar[i] }
+        unique.push(bar.clone())
+    }
+    project
+}
+
+pub fn Project.from_song(song: score.Song) -> Project fails { soundloom.Error } {
+    let bpm = song.clock.marks[0].bpm
+    if song.clock.marks.len() != 1 || bpm < 60 || bpm > 220 { fail .Refused("Studio needs one tempo between 60 and 220") }
+    let bar = STEPS * TICKS_PER_STEP
+    if song.ticks > MOST_BARS * bar { fail .Refused("Studio supports sixteen four-beat bars") }
+    let sheet = Sheet {}
+    for track in song.tracks { sheet.add_track(track)? }
+    sheet.project(Mix { bpm, master: 100 }, (song.ticks + bar - 1) / bar, "Studio supports eight distinct bars")?
+}
+
+fn Sheet.add_track(mut sheet: Sheet, track: score.Track) fails { soundloom.Error } {
+    if !track.volume.is_empty() || !track.balance.is_empty() { fail .Refused("Studio cannot preserve automation curves") }
+    let first = sheet.lanes.len()
+    let lane = first
+    let previous: Option<u64> = .None
+    for note in track.phrase.notes {
+        if note.start % TICKS_PER_STEP != 0 || note.end % TICKS_PER_STEP != 0 {
+            fail .Refused("note at tick ${note.start} needs sixteenth-note boundaries")
+        }
+        let steps = (note.end - note.start) / TICKS_PER_STEP
+        if steps > LONGEST_HOLD { fail .Refused("hold exceeds $LONGEST_HOLD steps") }
+        lane = if previous == .Some(note.start) { lane + 1 } else { first }
+        previous = .Some(note.start)
+        if lane == sheet.lanes.len() {
+            if lane >= LANES { fail .Refused("split chords need more than eight lanes") }
+            if !fits_envelope(track.envelope) { fail .Refused("lane ${lane + 1}: Studio envelope times must fit 4 ms steps") }
+            let sound = Lane { voice: track.voice, gain: track.gain, pan: track.pan, root: note.key, envelope: track.envelope }
+            sheet.lanes.push(sound)
+        }
+        let step = Step { key: .Some(note.key), velocity: note.velocity, gate: 100, play: Play.lasting(steps) }
+        sheet.put(lane, note.start / TICKS_PER_STEP, step)
+    }
+}
+
+pub struct Imported {
+    pub project: Project
+    pub shifted: u64 = 0
+    pub shortened: u64 = 0
+}
+
+fn voice_of(program: u8) -> synth.Voice {
+    match program {
+        79 => .Sine,
+        80 => .Square,
+        81 => .Saw,
+        _ => match program / 8 { 1 => .Bell, 2 => .Organ, 4 => .Triangle, 11 => .Pad, _ => .Pluck },
+    }
+}
+
+pub fn voice_for_program(program: u64) -> synth.Voice { voice_of((program - 1).to_u8()) }
+
+@derive(Copy)
+struct Held {
+    channel: u8
+    key: u8
+    tick: u64
+    position: u64
+    lane: u64
+}
+
+@derive(Copy, Eq)
+struct Origin {
+    track: u64
+    channel: u8
+    sound: u8
+}
+
+struct Transcriber {
+    division: u64
+    sheet: Sheet = Sheet {}
+    origins: Vec<Origin> = []
+    held: Vec<Held> = []
+    programs: [u8; 16] = [0; 16]
+    pans: [u8; 16] = [64; 16]
+    steps: u64 = 0
+    bars: u64 = 1
+    shifted: u64 = 0
+    shortened: u64 = 0
+    bpm: Option<u64> = .None
+}
+
+fn Transcriber.tempo(mut work: Transcriber, tick: u64, micros: u64) fails { soundloom.Error } {
+    let bpm = if micros == 0 { 0 } else { (60_000_000 + micros / 2) / micros }
+    let known = work.bpm ?? if tick == 0 { bpm } else { 120 }
+    if bpm < 60 || bpm > 220 || bpm != known { fail .Refused("expected one tempo from 60 through 220 BPM") }
+    work.bpm = .Some(bpm)
+}
+
+fn Transcriber.release(mut work: Transcriber, channel: u8, key: u8, tick: u64) {
+    let at = work.held.find_index({ held => held.channel == channel && held.key == key }) ?? return
+    let held = work.held.swap_remove(at) ?? return
+    let hundredths = ((tick - held.tick) * 400 + work.division / 2) / work.division
+    let bar = held.position / STEPS
+    let cell = held.lane * STEPS + held.position % STEPS
+    if hundredths <= 100 {
+        work.sheet.bars[bar][cell].gate = std.num.max(hundredths, 1)
+        return
+    }
+    let steps = (hundredths + 99) / 100
+    if steps > LONGEST_HOLD {
+        work.shortened += 1
+        steps = LONGEST_HOLD
+        hundredths = LONGEST_HOLD * 100
+    }
+    work.sheet.bars[bar][cell].play = Play.lasting(steps)
+    work.sheet.bars[bar][cell].gate = std.num.max((hundredths + steps / 2) / steps, 1)
+}
+
+fn Transcriber.strike(mut work: Transcriber, track: u64, tick: u64, channel: u8, key: u8, velocity: u8) fails { soundloom.Error } {
+    let position = (tick * 4 + work.division / 2) / work.division
+    if position >= MOST_BARS * STEPS { fail .Refused("MIDI exceeds sixteen four-beat bars") }
+    if position * work.division != tick * 4 { work.shifted += 1 }
+    let drums = channel == PERCUSSION
+    let voice: synth.Voice = if drums { .Drums } else { voice_of(work.programs[channel]) }
+    let tone = pitch.Key.from_midi(key.to_i64()) ?? fail .Refused("note outside C0 to B7 or unsupported drum")
+    if !voice.plays(tone) { fail .Refused("note outside C0 to B7 or unsupported drum") }
+    let origin = Origin { track, channel, sound: if drums { key } else { work.programs[channel] } }
+    let lane = work.lane_for(origin, position)
+    if lane >= LANES { fail .Refused("performance needs more than eight lanes") }
+    if lane == work.origins.len() {
+        work.origins.push(origin)
+        work.sheet.lanes.push(Lane { voice, gain: 35, pan: (work.pans[channel].to_u64() * 100 + 63) / 127, root: tone })
+    }
+    if work.held.any({ held => held.channel == channel && held.key == key }) {
+        fail .Refused("overlapping copies of the same pitch")
+    }
+    work.sheet.put(lane, position, Step { key: .Some(tone), velocity: (velocity.to_u64() * 100 + 63) / 127 })
+    work.held.push(Held { channel, key, tick, position, lane })
+    work.steps = std.num.max(work.steps, position + 1)
+}
+
+fn Transcriber.lane_for(work: Transcriber, origin: Origin, position: u64) -> u64 {
+    for lane in 0..work.origins.len() {
+        if work.origins[lane] != origin || !work.sheet.is_free(lane, position) { continue }
+        if !work.held.any({ held => held.lane == lane }) { return lane }
+    }
+    work.origins.len()
+}
+
+pub fn import_midi(bytes: [u8]) -> Imported fails { soundloom.Error } {
+    let file = midi.read(bytes) ?? fail .Refused("expected a valid format 0 or 1 MIDI file")
+    let work = Transcriber { division: file.division }
+    for track in 0..file.tracks.len() {
+        for event in file.tracks[track] {
+            if event.tick > file.division * 4 * MOST_BARS { fail .Refused("MIDI exceeds sixteen four-beat bars") }
+            match event.message {
+                .NoteOn { channel, key, velocity } => work.strike(track, event.tick, channel, key, velocity)?,
+                .NoteOff { channel, key } => work.release(channel, key, event.tick),
+                .Program { channel, program } => { work.programs[channel] = program },
+                .Control { channel, controller, value } => if controller == 10 { work.pans[channel] = value },
+                .Tempo { micros } => work.tempo(event.tick, micros)?,
+                .End => { work.bars = std.num.max(work.bars, (event.tick + 4 * file.division - 1) / (4 * file.division)) },
+                .Other => {},
+            }
+        }
+        work.held.clear()
+    }
+    if work.origins.is_empty() { fail .Refused("no notes in MIDI") }
+    let bars = std.num.max(work.bars, (work.steps + STEPS - 1) / STEPS)
+    let mix = Mix { bpm: work.bpm ?? 120 }
+    let project = work.sheet.project(mix, bars, "more than eight distinct bars")?
+    Imported { project, shifted: work.shifted, shortened: work.shortened }
+}

@@ -1,0 +1,135 @@
+namespace studio
+
+fn staircase(playback: Playback, reversed: bool) -> Sample {
+    let sample = Sample.new(pitch.Key.parse("C4") ?? pitch.LOWEST, [0, 10, 20, 30, 40, 50, 60])
+    sample.trim = Trim { playback, reversed, start: 1, end: 6, loop_start: 2, loop_end: 5 }
+    sample
+}
+
+fn played(sample: Sample, name: str, rate: u64, count: u64) -> Vec<i64> {
+    let playing = sample.at_key(pitch.Key.parse(name) ?? pitch.LOWEST, rate)
+    [sample.value(playing, age) for age in 0..count]
+}
+
+fn sampled(lane: u64, sample: Sample) -> Project {
+    let project = Project.blank()
+    project.lanes[lane].sample = .Some(sample.clone())
+    project
+}
+
+test "a loop turns without repeating its edges" {
+    assert played(staircase(.PingPong, false), "C4", RATE, 10) == [10, 20, 30, 40, 30, 20, 30, 40, 30, 20]
+    assert played(staircase(.Loop, true), "C4", RATE, 8) == [50, 40, 30, 20, 40, 30, 20, 40]
+}
+
+test "between two frames a sample is interpolated" {
+    let once = staircase(.Once, false)
+    let slow = played(once, "C4", 48000, 11)
+    assert slow[3] == 25 && slow[9] == 25 && slow[10] == 0
+    let middle = tone("C4")?
+    assert once.at_key(middle, 48000).length(100) == 10 && once.at_key(tone("C5")?, RATE).length(100) == 3
+    assert played(once, "C5", RATE, 2)[1] == 30
+    assert played(staircase(.Loop, false), "C4", 48000, 8)[7] == 30 && staircase(.Loop, false).at_key(middle, 48000).length(100) == 100
+}
+
+test "a sample replaces the synthesizer of its lane only" {
+    let project = sampled(3, Sample.new(tone("C4")?, [4096, 4096]))
+    project.lanes[3].sample = .Some(Sample { trim: Trim { playback: .Loop, end: 2, loop_end: 2 }, root: tone("C4")?, frames: [4096, 4096] })
+    project.lanes[3].gain = 50
+    project.lanes[3].pan = 25
+    project.mix.master = 100
+    project.apply(.SetStep { cell: at(0, 3, 0), step: note("C4", 80, 50, ONCE)? })?
+    let pcm = project.render(.Playlist, 8000)
+    assert pcm[200] == 1638 && pcm[201] == 819 && pcm[1000] == 0 && pcm[1001] == 0
+    assert project.lanes[3].preview(tone("C4")?, 2000, 8000)[100] == 1024
+}
+
+test "a session keeps its samples behind the grid" {
+    let project = sampled(3, staircase(.PingPong, true))
+    let bytes = project.to_bytes()
+    assert bytes.len() == PROJECT_BYTES + 4 + 8 * 24 + 14 && Project.read(bytes)?.to_bytes() == bytes
+    assert Project.blank().to_bytes().len() == PROJECT_BYTES
+    let bank = PROJECT_BYTES + 4 + 3 * 24
+    for offset in [0u64, 1, 2, 3, 4, 9, 13, 17, 21] {
+        let broken = bytes.clone()
+        broken[bank + offset] = 250
+        assert (try Project.read(broken)).is_err()
+    }
+    bytes[PROJECT_BYTES + 5] = 1
+    assert (try Project.read(bytes)).is_err()
+    bytes[PROJECT_BYTES + 5] = 0
+    bytes.push(0)
+    assert (try Project.read(bytes)).is_err()
+}
+
+test "a trim that does not fit changes nothing" {
+    let sample = staircase(.Once, false)
+    let before = sample.trim
+    let bad = [
+        Trim { start: 3, end: 3, loop_start: 3, loop_end: 3 }, Trim { end: 8, loop_end: 7 }, Trim { start: 2, end: 6, loop_start: 1, loop_end: 5 },
+        Trim { playback: .PingPong, end: 7, loop_start: 2, loop_end: 3 },
+    ]
+    for trim in bad { assert (try sample.set_trim(trim)).is_err() && sample.trim == before }
+}
+
+test "a recording brings its tuning and its first loop" {
+    let format = wav.Format.studio(48000, .Stereo)
+    let loops: Vec<wav.Loop> = [wav.Loop { start: 5, end: 29, direction: .Backward }]
+    let file = wav.header(format, 48, wav.Marks { tuning: .Some(wav.Tuning { root: 67 }), loops })?
+    file.push_bytes(Vec.filled(192, 0u8))
+    let sample = Sample.read(file, .None, tone("C4")?)?
+    assert sample.root == tone("G4")? && sample.frames.len() == 24
+    assert sample.trim == Trim { playback: .Loop, reversed: true, end: 24, loop_start: 3, loop_end: 15 }
+    assert Sample.read(file, .Some(tone("A2")?), tone("C4")?)?.root == tone("A2")?
+    assert (try Sample.read(file.view_of()[..100], .None, tone("C4")?)).is_err()
+}
+
+test "stereo is averaged before it is rounded" {
+    assert mono([2_147_483_648, -2_147_483_648, 65536, 0], .Stereo) == [0, 1]
+}
+
+test "an untuned recording takes the key of its lane and at most five seconds" {
+    let format = wav.Format.studio(RATE, .Mono)
+    let file = wav.header(format, 8, wav.Marks {})?
+    for i in 0..8 { file.push_u16_le((i * 4096).to_u16()) }
+    let sample = Sample.read(file, .None, tone("F#2")?)?
+    assert sample.root == tone("F#2")? && sample.frames == [0, 4096, 8192, 12288, 16384, 20480, 24576, 28672]
+    let long = wav.header(format, LONGEST_SAMPLE + 1, wav.Marks {})?
+    long.push_bytes(Vec.filled(2 * LONGEST_SAMPLE + 2, 0u8))
+    assert (try Sample.read(long, .None, tone("C4")?)).is_err()
+}
+
+test "a sample leaves with its loop, whole or as it is played" {
+    let whole = Sample.read(staircase(.PingPong, true).to_wav()?, .None, tone("A4")?)?
+    assert whole.frames == [0, 10, 20, 30, 40, 50, 60] && whole.trim.playback == .PingPong && whole.trim.loop_start == 2
+    let source = staircase(.Loop, true)
+    source.trim.start = 0
+    let baked = Sample.read(source.bake()?, .None, tone("A4")?)?
+    assert baked.root == tone("C4")? && baked.frames == [50, 40, 30, 20, 10, 0]
+    assert baked.trim == Trim { playback: .Loop, end: 6, loop_start: 1, loop_end: 4 }
+    let once = Sample.read(staircase(.Once, false).bake()?, .None, tone("A4")?)?
+    assert once.frames == [10, 20, 30, 40, 50] && once.trim.playback == .Once && once.root == tone("C4")?
+}
+
+test "an outline shows both polarities" {
+    let sample = Sample.new(tone("C4")?, [-100, -20, 10, 40, -10, 80])
+    assert sample.outline(0, 6, 2) == [-100, 10, -10, 80] && sample.outline(3, 4, 2) == [40, 40, 40, 40]
+    assert sample.outline(4, 7, 2).is_empty()
+    assert sample.quiet_near(3, 1, 5) == 2 && sample.quiet_near(3, 3, 5) == 4 && sample.quiet_near(1, 0, 1) == 1
+}
+
+test "dragging an edge keeps a playable span" {
+    let sample = staircase(.PingPong, false)
+    sample.drag(.Start, 99, false)
+    assert sample.trim == Trim { playback: .PingPong, start: 4, end: 6, loop_start: 4, loop_end: 6 }
+    sample.drag(.End, 0, false)
+    assert sample.trim.end == 6
+    for edge in [Edge.Start, .LoopStart, .LoopEnd] { sample.drag(edge, 0, false) }
+    assert sample.trim.loop_end == 2 && sample.trim.fits(7)
+}
+
+test "the cursor shows the frame that is heard" {
+    let turning = staircase(.PingPong, true)
+    assert [turning.cursor(age) for age in 0..9] == [5, 4, 3, 2, 3, 4, 3, 2, 3]
+    assert staircase(.Once, false).cursor(5) == 6
+}

@@ -1,0 +1,165 @@
+namespace studio
+
+pub const LANES: u64 = 8
+pub const PATTERNS: u64 = 8
+pub const STEPS: u64 = 16
+pub const MOST_BARS: u64 = 16
+pub const LONGEST_HOLD: u64 = 252
+
+@derive(Copy, Eq, std.Json)
+pub enum Play {
+    Hits { count: u64 }
+    Hold { steps: u64 }
+}
+
+@derive(Copy, Eq, std.Json)
+pub struct Step {
+    pub key: Option<pitch.Key> = .None
+    pub velocity: u64 = 90
+    pub gate: u64 = 100
+    pub play: Play = .Hits { count: 1 }
+}
+
+@derive(Copy, Eq, std.Json)
+pub struct Cell {
+    pub pattern: u64
+    pub lane: u64
+    pub step: u64
+}
+
+pub struct Lane {
+    pub voice: synth.Voice
+    pub gain: u64
+    pub pan: u64
+    pub root: pitch.Key
+    pub muted: bool = false
+    pub envelope: synth.Envelope = synth.Envelope {}
+    pub sample: Option<Sample> = .None
+}
+
+@derive(Copy, Eq, std.Json)
+pub struct Mix {
+    pub bpm: u64 = 120
+    pub swing: u64 = 0
+    pub master: u64 = 80
+    pub echo: u64 = 0
+    pub echo_steps: u64 = 3
+    pub darken: u64 = 0
+    pub drive: u64 = 0
+}
+
+pub struct Project {
+    pub mix: Mix = Mix {}
+    pub playlist: Vec<u64> = [0]
+    pub lanes: Vec<Lane>
+    pub steps: Vec<Step>
+}
+
+pub fn Mix.is_valid(mix: Mix) -> bool {
+    mix.bpm >= 60 && mix.bpm <= 220 && mix.swing <= 40 && mix.master <= 100 && mix.echo <= 100
+        && mix.echo_steps >= 1 && mix.echo_steps <= 8 && mix.darken <= 100 && mix.drive <= 100
+}
+
+pub fn Play.is_valid(play: Play) -> bool {
+    match play {
+        .Hits { count } => count >= 1 && count <= 4,
+        .Hold { steps } => steps >= 2 && steps <= LONGEST_HOLD,
+    }
+}
+
+pub fn Play.lasting(steps: u64) -> Play { if steps <= 1 { .Hits { count: 1 } } else { .Hold { steps } } }
+
+pub fn Cell.is_valid(cell: Cell) -> bool { cell.pattern < PATTERNS && cell.lane < LANES && cell.step < STEPS }
+
+fn Cell.index(cell: Cell) -> u64 { (cell.pattern * LANES + cell.lane) * STEPS + cell.step }
+
+pub fn Project.step(project: Project, cell: Cell) -> Step { project.steps[cell.index()] }
+
+pub fn fits_envelope(envelope: synth.Envelope) -> bool {
+    envelope.attack >= 4 && envelope.attack <= 128 && envelope.release >= 4 && envelope.release <= 128
+        && envelope.decay <= 508 && envelope.sustain <= 100
+        && envelope.attack % 4 == 0 && envelope.decay % 4 == 0 && envelope.release % 4 == 0
+}
+
+const KICK: pitch.Key = key("C2")
+const SNARE: pitch.Key = key("D2")
+const HAT: pitch.Key = key("F#2")
+const TOM: pitch.Key = key("A2")
+const OPEN_HAT: pitch.Key = key("A#2")
+
+fn key(name: str) -> pitch.Key { pitch.Key.parse(name) ?? pitch.LOWEST }
+
+pub fn Project.blank() -> Project {
+    let sounds: Vec<(synth.Voice, pitch.Key)> = [
+        (.Drums, KICK), (.Drums, SNARE), (.Drums, HAT), (.Triangle, key("D2")),
+        (.Pluck, key("D4")), (.Pluck, key("F4")), (.Pulse, key("A4")), (.Saw, key("D5")),
+    ]
+    let lanes = [Lane { voice, gain: 16, pan: 50, root } for (voice, root) in sounds]
+    Project { lanes, steps: Vec.filled(PATTERNS * LANES * STEPS, Step {}) }
+}
+
+fn Project.put(mut project: Project, bar: u64, lane: u64, step: u64, key: Option<pitch.Key>, velocity: u64, gate: u64) {
+    project.steps[Cell { pattern: bar, lane, step }.index()] = Step { key, velocity, gate }
+}
+
+pub fn Project.demo() -> Project {
+    let project = Project.blank()
+    project.mix = Mix { bpm: 116, swing: 12, master: 92, echo: 16, darken: 14, ..project.mix }
+    project.playlist = [0, 1, 2, 3]
+    let levels = [29u64, 22, 14, 33, 17, 15, 11, 6]
+    let pans = [50u64, 54, 35, 50, 18, 83, 60, 44]
+    for lane in 0..LANES {
+        project.lanes[lane].gain = levels[lane]
+        project.lanes[lane].pan = pans[lane]
+    }
+    let chords = [("D2", 3i64), ("A#1", 4), ("F2", 4), ("C2", 4)]
+    let melody = "A4 C5 D5 F5 D5 C5 A4 F4 A4 C5 E5 F5 E5 C5 G4 E4".split(" ")
+    for bar in 0..chords.len() {
+        let (name, third) = chords[bar]
+        let root = key(name)
+        for beat in 0..4 {
+            let at = beat * 4
+            if beat % 2 == 0 {
+                project.put(bar, 0, at, .Some(KICK), 100, 100)
+                project.put(bar, 3, at, .Some(root), 95, 98)
+                project.put(bar, 3, at + 3, root.moved(12), 72, 72)
+            } else {
+                project.put(bar, 1, at, .Some(SNARE), 86, 100)
+                project.put(bar, 7, at + 1, root.moved(31), 72, 35)
+            }
+            project.put(bar, 2, at, .Some(HAT), 48, 55)
+            project.put(bar, 2, at + 2, .Some(HAT), 95, 84)
+            project.put(bar, 4, at + 2, root.moved(24), 86, 100)
+            project.put(bar, 5, at + 2, root.moved(24 + third), 86, 100)
+            project.put(bar, 6, at + beat % 2, .Some(key(melody[bar * 4 + beat])), 84, 88)
+        }
+        project.put(bar, 0, 6, .Some(KICK), 80, 95)
+        project.put(bar, 2, 14, .Some(OPEN_HAT), 80, 100)
+    }
+    project.put(3, 1, 14, .Some(TOM), 80, 100)
+    project.steps[Cell { pattern: 3, lane: 1, step: 15 }.index()] = Step { key: .Some(SNARE), velocity: 72, play: .Hits { count: 2 } }
+    project
+}
+
+@derive(Copy, Eq)
+pub enum Span {
+    Playlist
+    Pattern(u64)
+}
+
+pub fn Span.parse(pattern: Option<u64>) -> Span { if pattern is .Some(number) { .Pattern(number) } else { .Playlist } }
+
+pub fn Project.bars(project: Project, span: Span) -> Vec<u64> {
+    match span { .Playlist => project.playlist.clone(), .Pattern(number) => [number] }
+}
+
+pub fn Project.sounding_steps(project: Project, bars: Vec<u64>, bar: u64, lane: u64, step: u64) -> u64 {
+    let start = project.step(Cell { pattern: bars[bar], lane, step })
+    let .Hold { steps } = start.play else { return 1 }
+    for i in 1..steps {
+        let next = bar + (step + i) / STEPS
+        if next >= bars.len() { return i }
+        if project.step(Cell { pattern: bars[next], lane, step: (step + i) % STEPS }).key.is_some() { return i }
+    }
+    steps
+}

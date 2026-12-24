@@ -32,3 +32,19 @@ pub fn Key.microhertz(key: Key) -> u64 { MICROHERTZ[key.class()] << (key.midi() 
 pub fn Key.millihertz(key: Key) -> u64 { (key.microhertz() + 500) / 1000 }
 
 pub fn Key.name(key: Key) -> str { Written.sharp(key).name() }
+
+impl std.Json for Key {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) { x.midi().to_json(mut out, mut at) }
+
+    fn from_json(bytes: [u8], mut at: u64) -> Key fails { std.json.Bad } { Key.from_json_at(bytes, mut at, 0)? }
+
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Key fails { std.json.Bad } {
+        let start = at
+        let midi: i64 = std.Json.from_json_at(bytes, mut at, depth)?
+        Key.from_midi(midi) ?? fail std.json.Bad { at: start, field: .None, expected: "a key from 12 to 107", found: .Number }
+    }
+
+    fn absent() -> Key fails { std.json.Bad } {
+        fail std.json.Bad { at: 0, field: .None, expected: "a key from 12 to 107", found: .Missing }
+    }
+}
