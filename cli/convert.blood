@@ -3,6 +3,7 @@ namespace soundloom.cli
 fn convert(input: str, target: Target, part: Option<str>) needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
     let from = Kind.of(input)?
     let to = Kind.of(target.output)?
+    if to == .Wav && from != .Wav { return render(input, target, Selection.everything())? }
     if part.is_some() && !(from.is_staff() && (to == .Html || to == .Musicxml)) { fail .Refused("--part chooses a part of a staff for .musicxml or .html") }
     let bytes = match (from, to) {
         (.Mix, .Slx) => frozen(input)?,

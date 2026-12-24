@@ -84,6 +84,7 @@ test "the two endings say how to convert" {
         assert std.sys.Fs.read_text("flat.mix")? == std.sys.Fs.read_text("thaw.mix")?
         assert said("check back.staff")? == said("check duet.staff")?
         assert said("convert duet.staff air.html --part Air")? == "Saved air.html\n" && said("convert duet.staff x.html --part Horn")? == "soundloom: unknown part Horn\n[2]"
+        assert said("convert chime.loom chime.wav")? == "Saved chime.wav\n" && said("convert hit.wav x.wav")?.ends_with("[2]")
         assert said("convert chime.loom x.staff")? == "soundloom: cannot turn .loom into .staff\n[2]" && said("convert chime.loom x.mid --part A")?.ends_with("[2]")
     }
 }

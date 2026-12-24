@@ -7,6 +7,8 @@ struct Selection {
     peak: Option<u64>
 }
 
+fn Selection.everything() -> Selection { Selection { track: .None, from: .None, to: .None, peak: .None } }
+
 fn Selection.is_everything(selection: Selection) -> bool {
     selection.track.is_none() && selection.from.is_none() && selection.to.is_none() && selection.peak.is_none()
 }
