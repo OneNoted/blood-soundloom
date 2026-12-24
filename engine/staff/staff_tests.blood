@@ -55,7 +55,7 @@ test "origins list expanded patterns and chords in the order they sound" {
 test "a permission covers one written pitch and never the range" {
     let head = "tempo 90\nkey D minor\nmeter 1/8\npart Keys 3 D3 C6 bell 20\n| "
     let first = complaint("${head}?C#4+E4+F#4:12!40")
-    assert first.contains("1 staff violations") && first.contains("5:3 Keys bar 1 tick 0: F#4 outside D minor") && first.contains("write ?F#4")
+    assert first.contains("1 staff violation") && first.contains("5:3 Keys bar 1 tick 0: F#4 outside D minor") && first.contains("write ?F#4")
     assert complaint("${head}?C#7:12").contains("outside D3..C6")
 }
 

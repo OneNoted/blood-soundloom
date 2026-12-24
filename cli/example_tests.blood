@@ -1,0 +1,100 @@
+namespace soundloom.cli
+
+fn made(folder: str, source: str, ending: str) -> u32 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let output = std.path.join(folder, "out.$ending")
+    let verb = if ending == "wav" { "render" } else { "convert" }
+    if answer([verb.clone(), "examples/$source", output.clone(), "--replace"]) != 0 { return 0 }
+    std.hash.crc32(std.sys.Fs.read(output)?)
+}
+
+fn check_examples(expected: Vec<(str, str, u32)>) -> Vec<str> needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let folder = std.r#test.TempDir.new()?
+    defer { let _ = try folder.close() }
+    let changed: Vec<str> = []
+    for (source, ending, sum) in expected { if made(folder.path(), source, ending)? != sum { changed.push("$source as $ending") } }
+    changed
+}
+
+test "three repairs turn the workshop draft into the finished waltz" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Stdio.Capture } {
+        let folder = std.r#test.TempDir.new()?
+        defer { let _ = try folder.close() }
+        let draft = "examples/staff/lantern-draft.staff"
+        for (choice, name) in [("2", "one.staff"), ("1", "two.staff"), ("1", "three.staff")] {
+            let next = std.path.join(folder.path(), name)
+            assert answer(["resolve".clone(), draft, next.clone(), "1".clone(), choice.clone()]) == 0
+            draft = next
+        }
+        assert std.sys.Fs.read_text(draft)? == std.sys.Fs.read_text("examples/staff/lantern-waltz.staff")?
+        assert answer(["check".clone(), "examples/staff/lantern-draft.staff".clone()]) == 4 && answer(["check".clone(), draft.clone()]) == 0
+    }
+}
+
+test "the example scores sound the same in every release" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Stdio.Capture } {
+        assert check_examples([
+            ("afterglow.loom", "wav", 0xc58a58be),
+            ("afterglow.loom", "mid", 0xa577ba86),
+            ("chime.loom", "wav", 0xe9fc70a4),
+            ("chime.loom", "mid", 0xc9a1a06d),
+            ("estuary.loom", "wav", 0xaeae1770),
+            ("estuary.loom", "mid", 0x3a12dd6b),
+            ("icehouse.loom", "wav", 0xcd257134),
+            ("icehouse.loom", "mid", 0x578c90ef),
+            ("intervals.loom", "wav", 0x43c474d8),
+            ("intervals.loom", "mid", 0x02cd8d56),
+            ("jetty.loom", "wav", 0x624edcbb),
+            ("jetty.loom", "mid", 0x628458ec),
+            ("lantern.loom", "wav", 0x651d63f7),
+            ("lantern.loom", "mid", 0xe62e4b07),
+        ])? == []
+    }
+}
+
+test "the example staffs sound, print and export the same in every release" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Stdio.Capture } {
+        assert check_examples([
+            ("staff/blue-hour.staff", "wav", 0x40395d62),
+            ("staff/blue-hour.staff", "mid", 0x54e74bbe),
+            ("staff/blue-hour.staff", "musicxml", 0x18b88a58),
+            ("staff/blue-hour.staff", "html", 0x728c15f2),
+            ("staff/copper-steps.staff", "wav", 0x3cf5773e),
+            ("staff/copper-steps.staff", "mid", 0x6a07c05c),
+            ("staff/copper-steps.staff", "musicxml", 0x54196706),
+            ("staff/copper-steps.staff", "html", 0x3b106eab),
+            ("staff/glass-house.staff", "wav", 0x0a455659),
+            ("staff/glass-house.staff", "mid", 0x7d15736d),
+            ("staff/glass-house.staff", "musicxml", 0xf08708d3),
+            ("staff/glass-house.staff", "html", 0x057f8f4f),
+            ("staff/high-wire.staff", "wav", 0x55ce7e2d),
+            ("staff/high-wire.staff", "mid", 0x35c34a23),
+            ("staff/high-wire.staff", "musicxml", 0xc3948301),
+            ("staff/high-wire.staff", "html", 0xd27e0d37),
+            ("staff/lantern-waltz.staff", "wav", 0x51a9fe6d),
+            ("staff/lantern-waltz.staff", "mid", 0xd097c494),
+            ("staff/lantern-waltz.staff", "musicxml", 0x3c52e857),
+            ("staff/lantern-waltz.staff", "html", 0xa9c02aee),
+            ("staff/late-light.staff", "wav", 0x321357db),
+            ("staff/late-light.staff", "mid", 0x76a6fbc5),
+            ("staff/late-light.staff", "musicxml", 0xf491e5c9),
+            ("staff/late-light.staff", "html", 0x28d9e14f),
+            ("staff/sunroom.staff", "wav", 0xfdc28f3b),
+            ("staff/sunroom.staff", "mid", 0x96ec07de),
+            ("staff/sunroom.staff", "musicxml", 0x685d198c),
+            ("staff/sunroom.staff", "html", 0x661c9c39),
+        ])? == []
+    }
+}
+
+test "the example project, mixes and set sound the same in every release" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Stdio.Capture } {
+        assert check_examples([
+            ("low-tide.slt", "wav", 0x1c74f00e),
+            ("low-tide.slt", "mid", 0x307e0192),
+            ("overlap.mix", "wav", 0xf14e5d10),
+            ("overlap.mix", "slx", 0xd8a1393b),
+            ("night-ferry/night-ferry.mix", "wav", 0xb219c1a4),
+            ("shore.set", "wav", 0xe954fd9c),
+        ])? == []
+    }
+}

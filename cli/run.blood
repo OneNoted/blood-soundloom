@@ -1,13 +1,16 @@
 namespace soundloom.cli
 
-fn run(move command: Command) needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
+const FINE: u8 = 0
+const FOUND: u8 = 4
+
+fn run(move command: Command) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
     match move command {
         .Info { file } => print(describe(file)?)?,
         .Render { source, target, track, from, to, peak } => render(source, target, Selection { track, from, to, peak })?,
         .Convert { input, target, part } => convert(input, target, part)?,
         .Page { source, target, part, player } => write_page(source, target, part, player)?,
         .Kit { score, target } => write_kit(score, target)?,
-        .Check { score } => print("${read_checked(score)?.summary()}\n")?,
+        .Check { score } => return check(score)?,
         .Suggest { score, issue } => {
             let text = read_staff(score)?
             print(try { staff.suggestions(text, issue)? } catch { error => fail at(score, error) })?
@@ -59,6 +62,22 @@ fn run(move command: Command) needs { std.sys.Fs, std.sys.Stdio } fails { soundl
             target.save(known.to_bytes())?
         },
     }
+    FINE
+}
+
+fn check(path: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
+    let text = read_staff(path)?
+    let checked = try { staff.check(text)? } catch {
+        soundloom.Error.Breaks(report) => {
+            for issue in report.issues { print("$path:${issue.text}\n")? }
+            if report.total > report.issues.len() { print("showing the first ${report.issues.len()}\n")? }
+            print("${report.headline()}\n")?
+            return FOUND
+        },
+        error => fail at(path, error),
+    }
+    print("${checked.summary()}\n")?
+    FINE
 }
 
 fn hertz(key: pitch.Key) -> str {

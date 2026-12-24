@@ -1,0 +1,104 @@
+namespace staff
+
+const SHORT: str = "tempo 110\nkey C major\nmeter 3/4\nharmony hold A B C D\nchords C:24 G7/B:24 C\npart A mono G2 G3 sine 20\n| *\npart B mono C3 D4 sine 20\n| *\npart C mono G3 A4 sine 20\n| *\npart D mono C4 D5 sine 20\n| *\n"
+const RANGES: [(i64, i64); 4] = [(43, 55), (48, 62), (55, 69), (60, 74)]
+const GAPS: [i64; 3] = [19, 12, 12]
+
+fn placements(bass: i64, tones: Vec<i64>) -> Vec<[i64; 4]> {
+    let out: Vec<[i64; 4]> = []
+    let at: [i64; 4] = [43, 48, 55, 60]
+    loop {
+        let sounding = [at[voice] % 12 for voice in 0..4]
+        let spread = [0u64, 1, 2].all { voice => at[voice + 1] > at[voice] && at[voice + 1] - at[voice] <= GAPS[voice] }
+        if spread && sounding[0] == bass && sounding.all({ tone => tones.contains(tone) }) && tones.all({ tone => sounding.contains(tone) }) { out.push(at) }
+        let voice: u64 = 0
+        while voice < 4 && at[voice] == RANGES[voice].1 {
+            at[voice] = RANGES[voice].0
+            voice += 1
+        }
+        if voice == 4 { return out }
+        at[voice] += 1
+    }
+}
+
+fn register_price(chord: [i64; 4]) -> i64 {
+    let sum: i64 = 0
+    for voice in 0..4 { sum += (2 * chord[voice] - RANGES[voice].0 - RANGES[voice].1).abs() }
+    sum
+}
+
+fn motion_price(from: [i64; 4], to: [i64; 4]) -> i64 {
+    let sum: i64 = 0
+    for voice in 0..4 { sum += 4 * (to[voice] - from[voice]) * (to[voice] - from[voice]) }
+    sum
+}
+
+test "the voicing search finds what trying every placement finds" {
+    let best: Vec<([i64; 4], i64)> = []
+    let chart: Vec<(i64, Vec<i64>)> = [(0, [0, 4, 7]), (11, [2, 5, 7, 11]), (0, [0, 4, 7])]
+    for (bass, tones) in chart {
+        let next: Vec<([i64; 4], i64)> = []
+        for chord in placements(bass, tones) {
+            let least: Option<i64> = if best.is_empty() { .Some(0) } else { .None }
+            for (before, price) in best {
+                let total = price + motion_price(before, chord)
+                if least.is_none() || (least ?? 0) > total { least = .Some(total) }
+            }
+            next.push((chord, (least ?? 0) + register_price(chord)))
+        }
+        best = next
+    }
+    let cheapest = best.fold(i64.MAX) { least, known => std.num.min(least, known.1) }
+    let voiced = voice(SHORT)?
+    assert voiced.cost.to_i64() == cheapest
+    let checked = check(voiced.text)?
+    let price: i64 = 0
+    let before: Option<[i64; 4]> = .None
+    for at in 0..3 {
+        let chord: [i64; 4] = [0; 4]
+        for part in 0..4 { chord[part] = checked.notes(part)[at].key.midi().to_i64() }
+        price += register_price(chord) + if before is .Some(known) { motion_price(known, chord) } else { 0 }
+        before = .Some(chord)
+    }
+    assert price == cheapest
+}
+
+const FITTING: str = "tempo 110\nkey C major\nmeter 4/4\nrule spacing Air Mid 5 26\nrule spacing Mid Low 0 32\npart Air mono C4 G5 sine 20\n| E5:48 G5:48\npart Mid mono F3 D5 sine 20\n| E4:48 A4:48\npart Low mono G2 G3 sine 20\n| C3:48 D3:48\n"
+
+fn allowed(shifts: [i64; 3], policy: Policy) -> bool {
+    let lines: [(i64, i64); 3] = [(76, 79), (64, 69), (48, 50)]
+    let ranges: [(i64, i64); 3] = [(60, 79), (53, 74), (43, 55)]
+    if policy != .Fit && (shifts[0] != shifts[1] || shifts[1] != shifts[2]) { return false }
+    if (policy == .Up && shifts[0] < 0) || (policy == .Down && shifts[0] > 0) { return false }
+    for part in 0..3 { if lines[part].0 + shifts[part] < ranges[part].0 || lines[part].1 + shifts[part] > ranges[part].1 { return false } }
+    for (air, mid, low) in [(lines[0].0, lines[1].0, lines[2].0), (lines[0].1, lines[1].1, lines[2].1)] {
+        let upper = air + shifts[0] - mid - shifts[1]
+        let lower = mid + shifts[1] - low - shifts[2]
+        if upper < 5 || upper > 26 || lower < 0 || lower > 32 { return false }
+    }
+    true
+}
+
+test "the key plan is the one with the fewest detours in all keys and policies" {
+    let checked = check(FITTING)?
+    for policy in Policy.values() {
+        let choices = checked.keys(policy)?
+        for distance: i64 in 0..12 {
+            let near = if distance <= 6 { distance } else { distance - 12 }
+            let steps: Vec<i64> = if distance == 0 { [0] } else { [distance, distance - 12] }
+            let best: Option<([i64; 3], u64)> = .None
+            for a in steps {
+                for b in steps {
+                    for c in steps {
+                        let shifts = [a, b, c]
+                        let detours = [shift for shift in shifts if shift != near].len()
+                        if allowed(shifts, policy) && (best.is_none() || detours < (best ?? (shifts, 9)).1) { best = .Some((shifts, detours)) }
+                    }
+                }
+            }
+            let choice = choices[distance.to_u64()]
+            let found = [part.shift for part in choice.parts]
+            if best is .Some((shifts, _)) { assert found == [.Some(shift) for shift in shifts] } else { assert choice.reason.is_some() && found.all({ shift => shift.is_none() }) }
+        }
+    }
+}

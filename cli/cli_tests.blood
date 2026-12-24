@@ -91,7 +91,7 @@ test "the two endings say how to convert" {
 test "a finding is listed, repaired and gone" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         prepare()?
-        assert said("check fifths.staff")?.starts_with("soundloom: fifths.staff: 1 staff violations\n") && said("check fifths.staff")?.ends_with("[2]")
+        assert said("check fifths.staff")?.starts_with("fifths.staff:6:6 Air bar 1 tick 24: rule on line 4") && said("check fifths.staff")?.ends_with("\n1 staff violation\n[4]")
         assert said("suggest fifths.staff 1")?.starts_with("issue,choice,part,bar,tick,line,column,key,before,after,remaining\n1,1,")
         assert said("resolve fifths.staff fixed.staff 1 1")? == "Saved fixed.staff\n" && said("check fixed.staff")?.starts_with("checked C major")
         assert said("resolve fifths.staff x.staff 1 9")?.ends_with("[2]") && said("suggest fifths.staff 2")?.ends_with("[2]")
@@ -166,7 +166,7 @@ test "pages carry the project, the engine and the examples" {
         }
         assert said("page duet.staff air.html --player --part Air")? == "Saved air.html\n"
         assert std.sys.Fs.read_text("air.html")?.contains("<body data-mode=\"player\" data-part=\"Air\">")
-        assert said("page fifths.staff draft.html")? == "Saved draft.html\n" && said("page fifths.staff x.html --player")?.contains("staff violations")
+        assert said("page fifths.staff draft.html")? == "Saved draft.html\n" && said("page fifths.staff x.html --player")?.contains("staff violation")
         assert said("page duet.staff x.html --part Horn")?.ends_with("unknown part Horn\n[2]") && said("page beat.slt x.html --player")?.ends_with("[2]")
         assert said("page night.set x.html")?.contains("pages show") && said("page duet.staff x.wav")?.ends_with("[2]")
     }

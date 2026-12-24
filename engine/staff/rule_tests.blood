@@ -77,7 +77,7 @@ test "accents start after the pickup and look at held notes" {
     let head = "tempo 110\nkey C major\nmeter 3/4 pickup 12\nrule consonance Air Low 36\npart Air mono C3 G6 sine 30\n"
     let low = "part Low mono G2 D5 bell 15\n| C3:12\n| C3:72\n| C3:60"
     let message = complaint("$head| D4:12\n| E4:24 D4:48\n| G4:60\n$low")
-    assert message.contains("1 staff violations") && message.contains("second at absolute tick 48")
+    assert message.contains("1 staff violation") && message.contains("second at absolute tick 48")
     assert check("$head| D4:12\n| E4:24 D4:12 E4:36\n| G4:60\n$low")?.song.ticks == 144
 }
 

@@ -59,8 +59,10 @@ fn Report.note(mut report: Report, part: str, place: Place, reason: str, move re
 
 pub fn Report.is_clean(report: Report) -> bool { report.total == 0 }
 
+pub fn Report.headline(report: Report) -> str { "${report.total} staff violation${if report.total == 1 { "" } else { "s" }}" }
+
 pub fn Report.message(report: Report) -> str {
-    let out = "${report.total} staff violations"
+    let out = report.headline()
     for issue in report.issues { out.push("\n${issue.text}") }
     if report.total > report.issues.len() { out.push("\nshowing first $MOST_ISSUES diagnostics") }
     out
