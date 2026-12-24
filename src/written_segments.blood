@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct WrittenPitch {
+@derive(Copy)
+struct WrittenPitch {
     start: u64,
     end: u64,
     key: u64,

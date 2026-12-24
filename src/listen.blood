@@ -43,14 +43,14 @@ fn listen(rec: Recording, cmd: str) needs { std.sys.Fs, std.sys.Stdio, std.sys.E
     let reference = number(std.sys.Env.arg(5) ?? "440", 400, 480)?
     let samples = read_window(rec, start, length, channel)?
     if cmd == "spectrum" {
-        std.sys.Stdio.println("Hz,dBFS,tuning")
+        say("Hz,dBFS,tuning")
         for tone in spectrum(samples, rate, 10)? {
-            std.sys.Stdio.println("${hundredths(tone.hz)},${db_text(tone.level)},${tuning(tone.hz, reference)}")
+            say("${hundredths(tone.hz)},${db_text(tone.level)},${tuning(tone.hz, reference)}")
         }
     } else {
         let result = fundamental(samples, rate)?
-        if result.hz == 0.0 { std.sys.Stdio.println("unpitched"); return }
+        if result.hz == 0.0 { say("unpitched"); return }
         let note = tuning(result.hz, reference)
-        std.sys.Stdio.println("${hundredths(result.hz)} Hz, $note, clarity ${hundredths(result.clarity)}")
+        say("${hundredths(result.hz)} Hz, $note, clarity ${hundredths(result.clarity)}")
     }
 }

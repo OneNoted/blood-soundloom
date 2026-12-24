@@ -120,7 +120,7 @@ test "tracker cells preserve pitch and expression on notes and rests" {
 test "tracker rows parse notes flats and reject invalid gates" {
     let a: [u8; 4192] = [0; 4192]
     assert reset(mut a)
-    let line = std.text.to_bytes("A4 Db4!72:50*3 .!75 B7 . . . . . . . . . . . . .")
+    let line = std.bytes.of_str("A4 Db4!72:50*3 .!75 B7 . . . . . . . . . . . . .")
     assert read_row(line.view_of(), mut a)
     let i = cell(0, 3, 0)
     assert a[i] == 61 && a[i + 3] == 3 && a[i + 5] == 75

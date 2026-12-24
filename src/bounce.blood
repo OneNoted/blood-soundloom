@@ -1,12 +1,14 @@
 namespace soundloom
 
-copy struct Bounce {
+@derive(Copy)
+struct Bounce {
     start: u64 = 0,
     end: u64,
     track: u64 = 0,
 }
 
-copy struct MixPeaks {
+@derive(Copy)
+struct MixPeaks {
     peak: u64 = 0,
     clips: u64 = 0,
 }
@@ -79,5 +81,5 @@ fn bounce_cli(input: str, output: str) needs { std.sys.Stdio, std.sys.Env, std.s
     let selection = bounce_options(production.timeline, options)?
     let result = bounce(production, output, selection)?
     let peak = db_text(result.peak.to_f64() / 32768.0)
-    std.sys.Stdio.println("${selection.end - selection.start} frames, mix peak $peak dBFS, clipped ${result.clips} samples")
+    say("${selection.end - selection.start} frames, mix peak $peak dBFS, clipped ${result.clips} samples")
 }

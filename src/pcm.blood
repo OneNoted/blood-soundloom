@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct Pcm {
+@derive(Copy)
+struct Pcm {
     rate: u64,
     channels: u64,
     bits: u64,
@@ -56,7 +57,7 @@ fn pcm_format(fmt: Vec<u8>) -> Pcm fails { Invalid } {
             "truncated extensible WAV header", "expected extensible PCM", "unsupported speaker positions",
             "invalid valid-bit count",
         ]
-        fail Invalid { why: errors[status] }
+        fail Invalid { why: errors[status].clone() }
     }
     pcm_layout(fmt.view_of())
 }
@@ -93,7 +94,7 @@ fn encode_pcm(samples: Vec<i64>, pcm: Pcm) -> Vec<u8> {
 fn retime_format(fmt: Vec<u8>, rate: u64) -> Vec<u8> fails { Invalid } {
     let format = pcm_format(fmt)?
     if rate < 8000 || rate > 192000 { fail Invalid { why: "unsupported sample rate" } }
-    let bytes = fmt
+    let bytes = fmt.clone()
     for i in 0..4 {
         bytes[4 + i] = ((rate >> (8 * i)) & 255).to_u8()
         bytes[8 + i] = (((rate * format.stride) >> (8 * i)) & 255).to_u8()

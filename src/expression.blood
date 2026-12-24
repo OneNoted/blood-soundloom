@@ -37,7 +37,7 @@ fn atom(mut r: Reader) -> str fails { Invalid } {
         r.pos += 1
     }
     if r.pos == begin { fail Invalid { why: "expected a name or number at byte $begin" } }
-    r.text[begin..r.pos]
+    r.text[begin..r.pos].clone()
 }
 
 fn expression(mut r: Reader, depth: u64) fails { Invalid } {
@@ -59,7 +59,7 @@ fn expression(mut r: Reader, depth: u64) fails { Invalid } {
 }
 
 fn compile_expression(text: str) -> Vec<Op> fails { Invalid } {
-    let r = Reader { text: text }
+    let r = Reader { text: text.clone() }
     expression(mut r, 0)?
     skip_space(mut r)
     if r.pos != text.len() { fail Invalid { why: "unexpected input at byte ${r.pos}" } }

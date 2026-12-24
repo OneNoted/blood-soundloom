@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct SampleClock {
+@derive(Copy)
+struct SampleClock {
     input: u64,
     output: u64,
     radius: u64,
@@ -51,7 +52,7 @@ fn map_points(clock: SampleClock, cues: Vec<Cue>, frames: u64) -> Vec<Cue> {
     for cue in cues {
         let frame = target_frame(clock, cue.frame)
         if frame >= frames { frame = frames - 1 }
-        result.push(Cue { label: cue.label, frame: frame })
+        result.push(Cue { label: cue.label.clone(), frame: frame })
     }
     result
 }
@@ -59,10 +60,10 @@ fn map_points(clock: SampleClock, cues: Vec<Cue>, frames: u64) -> Vec<Cue> {
 fn map_loops(clock: SampleClock, loops: Vec<SampleLoop>) -> Vec<SampleLoop> {
     let result: Vec<SampleLoop> = []
     for item in loops {
-        let region = item
-        region.start = target_frame(clock, item.start)
-        region.end = target_frame(clock, item.end)
-        if region.end > region.start { result.push(region) }
+        let area = item
+        area.start = target_frame(clock, item.start)
+        area.end = target_frame(clock, item.end)
+        if area.end > area.start { result.push(area) }
     }
     result
 }

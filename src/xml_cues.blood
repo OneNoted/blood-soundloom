@@ -26,7 +26,7 @@ fn xml_chord_suffix(doc: Vec<XmlNode>, node: u64) -> str fails { Invalid } {
         fail Invalid { why: "unsupported altered chord, simplify the harmony first" }
     }
     for q in ["","m","dim","aug","sus2","sus4","5","6","m6","7","m7","maj7","dim7","m7b5","mMaj7","9","maj9","m9"] {
-        if xml_kind(q) == kind { return q }
+        if xml_kind(q) == kind { return q.clone() }
     }
     fail Invalid { why: "unsupported chord kind $kind" }
 }
@@ -64,7 +64,7 @@ fn write_xml_cues(mut out: Vec<u8>, h: XmlHeader, count: u64) fails { Invalid } 
         let end = at+bar_ticks(h.meter,bar,count)?
         out.push_str("chords")
         while index < order.len() && order[index]/65536 < end {
-            let cue = h.cues[order[index]%65536]
+            let cue = h.cues[order[index]%65536].clone()
             if cue.at > at { out.push_str(" $name:${cue.at-at}") }
             at = cue.at
             name = cue.name

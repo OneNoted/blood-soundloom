@@ -41,7 +41,7 @@ fn xml_part(mut out: Vec<u8>, score: CheckedScore, index: u64, first: bool) fail
 }
 
 pub fn musicxml(score: CheckedScore, title: str, name: str) -> Vec<u8> fails { Invalid } {
-    let out = std.text.to_bytes("<?xml version='1.0' encoding='UTF-8'?>\n<score-partwise version='4.0'>\n")
+    let out = std.bytes.of_str("<?xml version='1.0' encoding='UTF-8'?>\n<score-partwise version='4.0'>\n")
     out.push_str("<work><work-title>${xml_text(title)}</work-title></work>\n<part-list>\n")
     let selected: Vec<u64> = []
     for i in 0..score.staff.parts.len() {

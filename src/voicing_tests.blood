@@ -96,7 +96,7 @@ test "a cadence must be approached and a leading voice must resolve through a re
     limits.cadences.push(CadenceTarget { index: 1, high: 3, low: 0, style: "authentic" })
     assert link_cost(a,b,limits,k,1) >= 0
     assert link_cost(Voicing {},b,limits,k,1) < 0
-    let wrong = b
+    let wrong = b.clone()
     wrong.keys[0] = 52
     assert link_cost(a,wrong,limits,k,1) < 0
 }

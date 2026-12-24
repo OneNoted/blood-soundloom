@@ -19,8 +19,8 @@ fn xml_label(raw: str, mut used: Vec<str>) -> str {
         name = "${prefix}_$i"
         i += 1
     }
-    used.push(name)
-    name
+    used.push(name.clone())
+    name.clone()
 }
 
 fn xml_voice(doc: Vec<XmlNode>, spec: u64) -> str fails { Invalid } {

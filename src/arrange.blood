@@ -1,18 +1,15 @@
 namespace soundloom
 
-@export("frames")
 pub fn loop_frames(data: [u8], selection: u64, rate: u64) -> u64 {
     if !valid(data) || selection > 8 || rate < 8000 || rate > 48000 { return 0 }
     let bars = if selection == 8 { data[4].to_u64() } else { 1u64 }
     step_frame(data[3].to_u64(), data[6].to_u64(), rate, bars * 16)
 }
 
-@export("arrange")
 pub fn arrange(data: [u8], selection: u64, rate: u64, mut pcm: [i32], mut dry: [i32]) -> bool {
     arrange_kit(data, data[0..0], selection, rate, mut pcm, mut dry)
 }
 
-@export("arrangeKit")
 pub fn arrange_kit(data: [u8], kit: [u8], selection: u64, rate: u64, mut pcm: [i32], mut dry: [i32]) -> bool {
     if kit.len() != 0 && !valid_kit(kit) { return false }
     let frames = loop_frames(data, selection, rate)

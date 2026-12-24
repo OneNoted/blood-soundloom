@@ -10,7 +10,6 @@ fn degree(scale: u64, index: u64) -> u64 {
     0
 }
 
-@export("rhythm")
 pub fn rhythm(mut data: [u8], pattern: u64, row: u64, pulses: u64, phase: u64, root: u64, scale: u64) -> bool {
     if !valid(data) || row >= 8 || pattern >= 8 || pulses > 16 || phase >= 16 { return false }
     if root < 12 || root > 107 || scale > 3 { return false }

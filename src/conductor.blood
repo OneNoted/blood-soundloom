@@ -49,6 +49,6 @@ fn conductor(song: Song, meter: StaffMeter, chart: Vec<ChordMark>) -> Vec<u8> {
 
 fn staff_midi(checked: CheckedScore) -> Vec<u8> fails { Invalid } {
     let names: Vec<str> = []
-    for part in checked.staff.parts { names.push(part.name) }
+    for part in checked.staff.parts { names.push(part.name.clone()) }
     write_midi(checked.song,checked.staff.meter,checked.chart,names)?
 }

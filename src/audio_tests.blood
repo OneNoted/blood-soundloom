@@ -8,7 +8,7 @@ test "PCM and extensible PCM carry explicit sample layout" {
     let stereo = pcm_format(extended)?
     assert stereo.rate == 48000 && stereo.channels == 2 && stereo.bits == 32 && stereo.precision == 24
     for index in [8u64,12u64,16u64,18u64,20u64,24u64,37u64] {
-        let broken = extended
+        let broken = extended.clone()
         broken[index] = 45
         let rejected = try { pcm_format(broken)?; false } catch { Invalid { .. } => true }
         assert rejected
@@ -124,7 +124,7 @@ test "edit options validate final coordinates" {
     assert job.range.start == 8000 && job.range.backward && job.range.before == 5
     assert job.cues[0].label == "Intro" && job.loops[0].end == 8005
     for bad in ["trim", "pad", "loop", "rev", "cue"] {
-        let rejected = try { parse_edit([bad], 10, 8000)?; false } catch { Invalid { .. } => true }
+        let rejected = try { parse_edit([bad.clone()], 10, 8000)?; false } catch { Invalid { .. } => true }
         assert rejected
     }
 }
@@ -230,7 +230,7 @@ test "sample bank numbering sorts lexically" {
 
 test "real impulse FFT has expected phase at quarter rate and round-trips" {
     let x: Vec<f64> = [0.0,1.0,0.0,0.0,0.0,0.0,0.0,0.0]
-    let y = Vec.filled(x.len(), 0.0)
+    let y = Vec.filled(x.len(), 0.0f64)
     fft(mut x, mut y, false)?
     assert x[2].abs() < 0.000001 && (y[2] + 1.0).abs() < 0.000001
     fft(mut x, mut y, true)?
@@ -284,7 +284,7 @@ test "infer missing fundamental from the second and third harmonics" {
 }
 
 test "silence and an isolated tick lack a stable pitch" {
-    let x = Vec.filled(512, 0.0)
+    let x = Vec.filled(512, 0.0f64)
     assert fundamental(x, 8000)?.hz == 0.0
     x[255] = 1.0
     assert fundamental(x, 8000)?.hz == 0.0

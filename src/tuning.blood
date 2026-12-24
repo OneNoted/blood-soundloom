@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct Fundamental {
+@derive(Copy)
+struct Fundamental {
     hz: f64 = 0.0,
     clarity: f64 = 0.0,
 }

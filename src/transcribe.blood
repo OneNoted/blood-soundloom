@@ -59,7 +59,7 @@ pub fn transcribe(data: [u8]) -> str fails { Invalid } {
     if data[5] != 100 || data[6] != 0 || data[7] != 0 || data[9] != 0 || data[10] != 0 {
         fail Invalid { why: "transcription needs master 100, straight swing and dry effects" }
     }
-    let text = std.text.to_bytes("tempo ${data[3]}\nrate 24000\n")
+    let text = std.bytes.of_str("tempo ${data[3]}\nrate 24000\n")
     let kit = false
     let used = 0u64
     for row in 0..8 {

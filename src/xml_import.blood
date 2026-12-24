@@ -10,7 +10,7 @@ struct XmlLine {
 }
 
 fn xml_line(mut h: XmlHeader, doc: Vec<XmlNode>, part: u64, name: str, sound: str) -> XmlLine fails { Invalid } {
-    let line = XmlLine { name: name, sound: sound }
+    let line = XmlLine { name: name.clone(), sound: sound.clone() }
     let divisions = 0u64
     let at = 0u64
     let measures = children(doc,part,"measure")
@@ -68,7 +68,7 @@ pub fn import_musicxml(source: str) -> Vec<u8> fails { Invalid } {
     for spec in specs {
         let id = attribute(doc[spec],"id")
         if id == "" || ids.contains(id) { fail Invalid { why: "expected unique score-part ids" } }
-        ids.push(id)
+        ids.push(id.clone())
         let part = 0u64
         for p in parts {
             if attribute(doc[p],"id") == id { part = p }

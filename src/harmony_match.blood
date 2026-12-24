@@ -2,7 +2,8 @@ namespace soundloom
 
 enum HarmonyMode { Hold, Anchor, Broken }
 
-copy struct ChordMismatch {
+@derive(Copy)
+struct ChordMismatch {
     index: u64,
     at: u64,
     extra: u64,

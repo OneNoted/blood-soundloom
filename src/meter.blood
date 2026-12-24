@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct Meter {
+@derive(Copy)
+struct Meter {
     count: u64 = 0,
     peak: u64 = 0,
     clips: u64 = 0,
@@ -59,10 +60,11 @@ pub fn measure(song: Song) -> Meters fails { Invalid } {
 
 fn report_meter(channel: str, m: Meter) needs { std.sys.Stdio } {
     let bias = m.sum / m.count.to_i64()
-    std.sys.Stdio.println("$channel: peak ${m.peak}, RMS ${rms(m)}, DC $bias, clipped ${m.clips}/${m.count}")
+    say("$channel: peak ${m.peak}, RMS ${rms(m)}, DC $bias, clipped ${m.clips}/${m.count}")
 }
 
-copy struct OutputGain {
+@derive(Copy)
+struct OutputGain {
     target: u64 = 1,
     peak: u64 = 1,
 }

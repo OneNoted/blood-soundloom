@@ -1,6 +1,5 @@
 namespace soundloom
 
-@export("practiceFrame")
 pub fn practice_frame(frame: u64, speed: u64) -> u64 {
     if speed < 40 || speed > 160 || frame > 86400000 { return 0 }
     frame*100/speed
@@ -44,7 +43,6 @@ fn practice_click(mut out: [i32], rate: u64, channels: u64, offset: u64, start: 
     }
 }
 
-@export("practiceBlock")
 pub fn practice_block(plan: [u64], levels: [u64], speed: u64, click: u64, offset: u64, mut out: [i32]) -> bool {
     if !valid_practice(plan) || speed < 40 || speed > 160 || click > 100 { return false }
     if levels.len() != plan[4] || out.len()%plan[3] != 0 { return false }

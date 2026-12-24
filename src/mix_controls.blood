@@ -1,6 +1,5 @@
 namespace soundloom
 
-@export("mixFader")
 pub fn set_mix_track(mut data: [u64], row: u64, level: u64, pan: u64, state: u64) -> bool {
     if !valid_layout(data) || row >= data[5] || level > 200 || pan > 100 || state > 2 { return false }
     let pos = track_addr(row)
@@ -10,21 +9,18 @@ pub fn set_mix_track(mut data: [u64], row: u64, level: u64, pan: u64, state: u64
     true
 }
 
-@export("mixMaster")
 pub fn set_mix_master(mut data: [u64], level: u64) -> bool {
     if level > 200 || !valid_layout(data) { return false }
     data[3] = level
     true
 }
 
-@export("moveMarker")
 pub fn move_marker(mut data: [u64], index: u64, at: u64) -> bool {
     if !valid_layout(data) || index >= data[8] || at >= data[4] { return false }
     data[cue_addr(index)] = at
     true
 }
 
-@export("setRide")
 pub fn set_ride(mut data: [u64], row: u64, at: u64, level: u64, pan: u64) -> bool {
     if !valid_layout(data) || row >= data[5] || at > 86400000 || level > 200 || pan > 100 { return false }
     let start = ride_addr(row)
@@ -53,7 +49,6 @@ pub fn set_ride(mut data: [u64], row: u64, at: u64, level: u64, pan: u64) -> boo
     true
 }
 
-@export("deleteRide")
 pub fn delete_ride(mut data: [u64], row: u64, point: u64) -> bool {
     if !valid_layout(data) || row >= data[5] { return false }
     let index = track_addr(row) + 3

@@ -8,30 +8,27 @@ fn read_region(data: [u64], index: u64) -> Region {
     }
 }
 
-@export("editClip")
 pub fn edit_clip(mut data: [u64], index: u64, track: u64, source: u64, at: u64, first: u64, end: u64, gain: u64, attack: u64, release: u64) -> bool {
     if !valid_layout(data) || index > data[7] || index >= 2048 || track >= data[5] || source >= data[6] { return false }
     if at >= 86400000 || first >= end || end > data[source_addr(source) + 1] || gain > 200 { return false }
     let duration = end - first
     if attack > duration || release > duration || at + duration > 86400000 { return false }
-    let region = Region {
+    let area = Region {
         line: 0, track: track, source: source, at: at, first: first,
         end: end, gain: gain, attack: attack, release: release,
     }
-    write_region(mut data, index, region)
+    write_region(mut data, index, area)
     if index == data[7] { data[7] += 1 }
     if at + duration > data[4] { data[4] = at + duration }
     true
 }
 
-@export("duplicateClip")
 pub fn duplicate_clip(mut data: [u64], index: u64, track: u64, at: u64) -> bool {
     if !valid_layout(data) || index >= data[7] { return false }
     let r = read_region(data, index)
     edit_clip(mut data, data[7], track, r.source, at, r.first, r.end, r.gain, r.attack, r.release)
 }
 
-@export("splitClip")
 pub fn split_clip(mut data: [u64], index: u64, at: u64) -> bool {
     if !valid_layout(data) || index >= data[7] || data[7] >= 2048 { return false }
     let left = read_region(data, index)
@@ -49,7 +46,6 @@ pub fn split_clip(mut data: [u64], index: u64, at: u64) -> bool {
     true
 }
 
-@export("removeClip")
 pub fn remove_clip(mut data: [u64], index: u64) -> bool {
     if !valid_layout(data) || index >= data[7] || data[7] == 1 { return false }
     data[7] -= 1

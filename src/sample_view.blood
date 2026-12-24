@@ -1,6 +1,5 @@
 namespace soundloom
 
-@export("sampleColumns")
 pub fn sample_columns(kit: [u8], row: u64, first: u64, end: u64, mut out: [i32]) -> bool {
     let pos = sample_slot(kit, row)
     if pos == 0 || first >= end || end > little_read(kit, pos + 4) { return false }
@@ -28,7 +27,6 @@ fn crosses(kit: [u8], offset: u64, frame: u64) -> bool {
     (a <= 0 && b >= 0) || (a >= 0 && b <= 0)
 }
 
-@export("snapPoint")
 pub fn snap_point(kit: [u8], row: u64, at: u64, low: u64, high: u64) -> u64 {
     let pos = sample_slot(kit, row)
     if pos == 0 || at < low || at > high { return at }

@@ -28,7 +28,7 @@ fn join_session(grid: Vec<u8>, bank: Vec<u8>) -> Vec<u8> fails { Invalid } {
     if !valid(grid.view_of()) || (bank.len() > 0 && !valid_kit(bank.view_of())) {
         fail Invalid { why: "invalid session data" }
     }
-    let bytes = grid
+    let bytes = grid.clone()
     bytes.push_bytes(bank.view_of())
     bytes
 }

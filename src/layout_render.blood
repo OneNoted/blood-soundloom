@@ -5,7 +5,6 @@ fn enabled_track(state: u64, solo: bool) -> bool {
     state != 1
 }
 
-@export("renderLayout")
 pub fn render_layout(data: [u64], pool: [i32], offset: u64, isolated: u64, mut bus: [i32], mut out: [i32]) -> bool {
     if !valid_layout(data) || isolated > data[5] || pool.len() != data[9] * 2 { return false }
     if bus.len() != out.len() || bus.len() % 2 != 0 || offset > data[4] || out.len() / 2 > data[4] - offset { return false }
@@ -39,7 +38,6 @@ pub fn render_layout(data: [u64], pool: [i32], offset: u64, isolated: u64, mut b
     true
 }
 
-@export("limitLayout")
 pub fn limit_layout(mut samples: [i32], mut levels: [u64]) -> bool {
     if levels.len() < 2 { return false }
     let peak = 0u64
@@ -57,7 +55,6 @@ pub fn limit_layout(mut samples: [i32], mut levels: [u64]) -> bool {
     true
 }
 
-@export("regionColumns")
 pub fn region_columns(data: [u64], pool: [i32], index: u64, mut out: [i32]) -> bool {
     if !valid_layout(data) || index >= data[7] || data[9] * 2 != pool.len() { return false }
     if out.len() == 0 || out.len() % 2 != 0 || out.len() > 32768 { return false }

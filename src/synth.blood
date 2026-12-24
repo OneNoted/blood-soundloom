@@ -117,7 +117,6 @@ fn shaped_sample(shape: Shape, kind: u64, key: u64, hz: u64, age: u64, length: u
     sample * gain
 }
 
-@export("audition")
 pub fn audition(mut out: [i32], kind: u64, key: u64, rate: u64) -> bool {
     if kind == 0 || kind > 10 || rate < 8000 || rate > 48000 { return false }
     if key < 12 || key > 107 || out.len() > rate * 4 { return false }
@@ -131,5 +130,5 @@ pub fn audition(mut out: [i32], kind: u64, key: u64, rate: u64) -> bool {
 fn instrument_name(id: u64) -> str {
     let names = ["","triangle","square","pulse","saw","pluck","drums","sine","organ","bell","pad"]
     if id > 10 { return "" }
-    names[id]
+    names[id].clone()
 }

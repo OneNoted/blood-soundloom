@@ -27,12 +27,12 @@ struct Timeline {
 
 fn mix_name(value: str) -> str fails { Invalid } {
     if !identifier(value) || value.len() > 48 { fail Invalid { why: "expected a name of up to 48 letters, digits or underscores" } }
-    value
+    value.clone()
 }
 
 fn mix_words(line: str) -> Vec<str> {
     let words: Vec<str> = []
-    for token in line.split(" ") { if token != "" { words.push(token) } }
+    for token in line.split(" ") { if token != "" { words.push(token.clone()) } }
     words
 }
 
@@ -47,7 +47,7 @@ fn add_source(mut timeline: Timeline, spec: str) fails { Invalid } {
     let selector = ""
     if path.starts_with("@") {
         let pair = path.split_once(" ") ?? fail Invalid { why: "missing selector path" }
-        selector = pair.before[1..pair.before.len()]
+        selector = pair.before[1..pair.before.len()].clone()
         path = pair.after.trim()
         if selector == "" || !path.ends_with(".wav") { fail Invalid { why: "expected a WAV selector" } }
     }

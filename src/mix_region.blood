@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct Window {
+@derive(Copy)
+struct Window {
     skip: u64 = 0,
     age: u64 = 0,
     count: u64 = 0,
@@ -28,7 +29,6 @@ fn region_volume(age: u64, length: u64, attack: u64, release: u64, gain: u64) ->
     volume
 }
 
-@export("mixRegion")
 pub fn layer_region(mut bus: [i32], samples: [i32], skip: u64, from: u64, age: u64, count: u64, length: u64, attack: u64, release: u64, gain: u64) -> bool {
     if length > 86400000 || age > length || count > length - age { return false }
     if skip > bus.len() / 2 || count > bus.len() / 2 - skip { return false }

@@ -3,12 +3,12 @@ namespace soundloom
 fn layout_names(plan: Timeline) -> Vec<u8> {
     let fields: Vec<str> = []
     for asset in plan.sources {
-        fields.push(asset.name)
-        if asset.selector == "" { fields.push(asset.path) }
+        fields.push(asset.name.clone())
+        if asset.selector == "" { fields.push(asset.path.clone()) }
         else { fields.push("@${asset.selector} ${asset.path}") }
     }
-    for track in plan.tracks { fields.push(track.name) }
-    for marker in plan.markers { fields.push(marker.label) }
+    for track in plan.tracks { fields.push(track.name.clone()) }
+    for marker in plan.markers { fields.push(marker.label.clone()) }
     let bytes: Vec<u8> = []
     let offset = 4 * (fields.len() + 1)
     for value in fields {
@@ -20,7 +20,6 @@ fn layout_names(plan: Timeline) -> Vec<u8> {
     bytes
 }
 
-@export("validNames")
 pub fn valid_names(data: [u64], names: [u8]) -> bool {
     if !valid_layout(data) { return false }
     let fields = 2 * data[6] + data[5] + data[8]

@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct MixClock {
+@derive(Copy)
+struct MixClock {
     bpm: u64 = 120,
     beats: u64 = 4,
 }

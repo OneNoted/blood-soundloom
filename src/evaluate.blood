@@ -7,7 +7,7 @@ enum Value {
 
 fn music(arg: Value) -> Voice fails { Invalid } {
     match arg {
-        Value.Music { voice } => voice,
+        Value.Music { voice } => voice.clone(),
         Value.Scalar { .. } => fail Invalid { why: "expected a phrase" },
     }
 }
@@ -30,7 +30,7 @@ fn resolve(word: str, patterns: Vec<Pattern>) -> Value fails { Invalid } {
         return Value.Scalar { value: amount.to_i64() }
     }
     for p in patterns {
-        if p.name == word { return Value.Music { voice: p.voice } }
+        if p.name == word { return Value.Music { voice: p.voice.clone() } }
     }
     fail Invalid { why: "undefined phrase $word" }
 }
@@ -99,7 +99,7 @@ fn execute(code: Vec<Op>, patterns: Vec<Pattern>, defs: Vec<Definition>, names: 
             let local = false
             for i in 0..names.len() {
                 if names[i] == op.word {
-                    stack.push(values[i])
+                    stack.push(values[i].clone())
                     local = true
                     break
                 }
@@ -108,8 +108,8 @@ fn execute(code: Vec<Op>, patterns: Vec<Pattern>, defs: Vec<Definition>, names: 
             continue
         }
         let args: Vec<Value> = []
-        for i in (stack.len() - op.args)..stack.len() { args.push(stack[i]) }
-        for i in 0..op.args { stack.pop() }
+        for i in (stack.len() - op.args)..stack.len() { args.push(stack[i].clone()) }
+        for i in 0..op.args { stack.truncate(stack.len()-1) }
         let index = function_index(defs, op.word)
         if index < defs.len() {
             let f = defs[index]
@@ -122,5 +122,5 @@ fn execute(code: Vec<Op>, patterns: Vec<Pattern>, defs: Vec<Definition>, names: 
             stack.push(Value.Music { voice: result })
         }
     }
-    stack[0]
+    stack[0].clone()
 }

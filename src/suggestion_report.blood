@@ -16,7 +16,7 @@ fn review_pitch(source: str, issue: u64) -> PitchReview fails { Invalid } {
 fn suggestion_table(source: str, issue: u64) -> Vec<u8> fails { Invalid } {
     let review = review_pitch(source,issue)?
     let score = review.score
-    let out = std.text.to_bytes("issue,choice,part,bar,tick,line,column,key,before,after,remaining\n")
+    let out = std.bytes.of_str("issue,choice,part,bar,tick,line,column,key,before,after,remaining\n")
     for i in 0..review.options.len() {
         let item = review.options[i]
         let site = score.maps[item.part].sites[item.note]

@@ -38,7 +38,6 @@ fn compact_bars(mut data: [u8], work: [u8], bars: u64) -> bool {
     true
 }
 
-@export("importMidi")
 pub fn import_song(bytes: [u8], mut data: [u8], mut stats: [u64]) -> u64 {
     let r = MidiReader {}
     if bytes.len() > 1048576 || stats.len() < 2 { return 1 }
@@ -103,5 +102,5 @@ fn import_file(path: str, output: str) needs { std.sys.Fs, std.sys.Stdio } fails
     let code = import_song(bytes.view_of(), mut data, mut stats)
     if code != 0 { fail Invalid { why: import_message(code) } }
     save(output, data)?
-    std.sys.Stdio.println("Bars ${data[4]}, ${stats[0]} shifted starts, ${stats[1]} shortened gates")
+    say("Bars ${data[4]}, ${stats[0]} shifted starts, ${stats[1]} shortened gates")
 }

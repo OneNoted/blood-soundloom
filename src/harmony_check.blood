@@ -58,7 +58,7 @@ fn chord_labels(k: Scale, mask: u64) -> str {
 fn harmony_issue(score: CheckedScore, group: HarmonyGroup, mark: ChordMark, diff: ChordMismatch) -> str {
     let site = mark.site
     let text = "${site.line}:${site.column} ${mark.symbol.name} bar ${site.bar} tick ${site.tick+diff.at-mark.start}${offending_note(score,group,diff)}"
-    let out = std.text.to_bytes("$text:")
+    let out = std.bytes.of_str("$text:")
     if diff.extra != 0 { out.push_str(" remove ${chord_labels(score.staff.k,diff.extra)}") }
     if diff.missing != 0 { out.push_str(" add ${chord_labels(score.staff.k,diff.missing)}") }
     if mark.symbol.tones != 0 && diff.bass != 0 { out.push_str(" put ${shifted_class(mark.symbol.bass,score.staff.k,0)} below ${scale_spelling(score.staff.k,diff.bass)} or change inversion") }

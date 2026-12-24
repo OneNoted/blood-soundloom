@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct RegisterBond {
+@derive(Copy)
+struct RegisterBond {
     upper: u64,
     lower: u64,
     source: u64,
@@ -38,7 +39,7 @@ fn register_graph(score: CheckedScore) -> RegisterGraph fails { Invalid } {
     for i in 0..score.staff.parts.len() { graph.rooms.push(pitch_room(score,i)) }
     for rule in score.staff.rules {
         let w = mix_words(rule.text)
-        if ["spacing","parallels","cadence","consonance","dissonance"].contains(w[1]) {
+        if any_of(["spacing","parallels","cadence","consonance","dissonance"], w[1]) {
             protect_pair(mut graph,score,w,rule.line)?
         }
     }

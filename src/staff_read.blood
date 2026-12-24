@@ -15,10 +15,10 @@ fn check_sound(sound: str, patches: Vec<Patch>) -> str fails { Invalid } {
     let trial = Song { bpm: 120 }
     let patterns: Vec<Pattern> = []
     let defs: Vec<Definition> = []
-    let sounds = patches
+    let sounds = patches.clone()
     parse_line(mut trial,mut patterns,mut defs,mut sounds,"$sound C4")?
     if trial.tracks.len() != 1 { fail Invalid { why: "expected a pitched instrument" } }
-    trial.tracks[0].instrument
+    trial.tracks[0].instrument.clone()
 }
 
 fn read_staff(text: str) -> StaffDraft fails { Invalid } {
@@ -37,7 +37,7 @@ fn read_staff(text: str) -> StaffDraft fails { Invalid } {
             let count = draft.parts.len()
             if line.starts_with("| ") {
                 if count == 0 { fail Invalid { why: "declare a part before its first bar" } }
-                draft.parts[count-1].bars.push(StaffLine { line: index, text: raw })
+                draft.parts[count-1].bars.push(StaffLine { line: index, text: raw.clone() })
                 continue
             }
             if line.starts_with("part ") {
@@ -55,12 +55,12 @@ fn read_staff(text: str) -> StaffDraft fails { Invalid } {
             let w = mix_words(line)
             if w[0] == "harmony" {
                 if draft.harmony.line != 0 { fail Invalid { why: "declare one harmony group" } }
-                draft.harmony = StaffLine { line: index, text: line }
+                draft.harmony = StaffLine { line: index, text: line.clone() }
             } else if w[0] == "chords" {
-                draft.chords.push(StaffLine { line: index, text: raw })
+                draft.chords.push(StaffLine { line: index, text: raw.clone() })
             } else if w[0] == "rule" {
                 if draft.rules.len() == 128 { fail Invalid { why: "at most 128 voice rules" } }
-                draft.rules.push(StaffLine { line: index, text: line })
+                draft.rules.push(StaffLine { line: index, text: line.clone() })
             } else if w[0] == "key" {
                 if keyed || w.len() != 3 { fail Invalid { why: "declare one key such as key F major" } }
                 draft.k = scale(w[1],w[2])?
@@ -70,7 +70,7 @@ fn read_staff(text: str) -> StaffDraft fails { Invalid } {
                 draft.meter = staff_meter(line)?
             } else {
                 let allowed = ["tempo","rate","at","patch","pattern","let","def"]
-                if !allowed.contains(w[0]) { fail Invalid { why: "use a named part instead of $line" } }
+                if !any_of(allowed, w[0]) { fail Invalid { why: "use a named part instead of $line" } }
                 parse_line(mut song,mut draft.patterns,mut defs,mut patches,line)?
                 draft.prelude.push_str("$line\n")
             }

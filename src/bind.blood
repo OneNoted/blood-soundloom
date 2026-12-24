@@ -47,11 +47,11 @@ fn bind_bytes(kit: Vec<u8>, row: u64, bytes: Vec<u8>, note: u64, marks: Markers)
     if root < 12 || root > 107 { fail Invalid { why: "choose a sample root between C0 and B7" } }
     let result = swap_sample(kit, row, bytes, root.to_u8())?
     if marks.loops.len() > 0 {
-        let region = marks.loops[0]
-        if region.kind > 2 { fail Invalid { why: "unknown loop direction" } }
-        let mode = if region.kind == 1 && region.end - region.start > 1 { 2u8 } else { 1u8 }
-        let reverse = if region.kind == 2 { 1u8 } else { 0u8 }
-        if !sample_edit(mut result, row, root.to_u8(), mode, reverse, 0, bytes.len() / 2, region.start, region.end) {
+        let area = marks.loops[0]
+        if area.kind > 2 { fail Invalid { why: "unknown loop direction" } }
+        let mode = if area.kind == 1 && area.end - area.start > 1 { 2u8 } else { 1u8 }
+        let reverse = if area.kind == 2 { 1u8 } else { 0u8 }
+        if !sample_edit(mut result, row, root.to_u8(), mode, reverse, 0, bytes.len() / 2, area.start, area.end) {
             fail Invalid { why: "invalid loop after sample conversion" }
         }
     }

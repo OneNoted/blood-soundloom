@@ -61,9 +61,9 @@ fn solve_voices(plan: VoicePlan, limits: SearchLimits, k: Scale) -> VoiceSolutio
         if choices.len() == 0 { fail Invalid { why: "$where: no placement, check chord size, ranges, bass, spacing and pins" } }
         links += previous.len()*choices.len()
         if links > 500000 { fail Invalid { why: "$where: search exceeds 500000 links, narrow the ranges or pin more pitches" } }
-        previous = connect_layer(previous,choices,limits,k,i,i+1==plan.chart.len())
+        previous = connect_layer(previous.clone(),choices,limits,k,i,i+1==plan.chart.len())
         if previous.len() == 0 { fail Invalid { why: "$where: no legal transition, check voice motion, pinned pitches and cadence targets" } }
-        layers.push(VoiceLayer { choices: previous })
+        layers.push(VoiceLayer { choices: previous.clone() })
     }
     trace_voices(layers,links)
 }

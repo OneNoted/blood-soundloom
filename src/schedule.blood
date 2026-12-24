@@ -26,11 +26,11 @@ pub fn schedule(items: Vec<Section>, lengths: Vec<u64>) -> Schedule fails { Inva
         plan.frames = plan.frames + item.gap - item.overlap
         for pass in 1..(item.plays + 1) {
             let name = if pass == 1 { item.name } else { "${item.name}.$pass" }
-            plan.cues.push(Cue { label: name, frame: plan.frames })
+            plan.cues.push(Cue { label: name.clone(), frame: plan.frames.clone() })
             plan.frames += length
         }
         available = if item.plays == 1 { length - item.overlap } else { length }
         if plan.frames > 86400000 { fail Invalid { why: "set exceeds one hour" } }
     }
-    plan
+    plan.clone()
 }

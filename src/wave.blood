@@ -18,7 +18,7 @@ fn header(count: u64, rate: u64) -> Vec<u8> {
 
 fn wave_header(count: u64, rate: u64, channels: u64) -> Vec<u8> {
     let size = count * 2 * channels
-    let out = std.text.to_bytes("RIFF")
+    let out = std.bytes.of_str("RIFF")
     little(mut out, 36 + size, 4)
     out.push_str("WAVEfmt ")
     little(mut out, 16, 4)
@@ -70,7 +70,7 @@ pub fn stream(song: Song, path: str, begin: u64, end: u64, gain: OutputGain) nee
 pub fn isolate(song: Song, track: u64) -> Song fails { Invalid } {
     if track == 0 || track > song.tracks.len() { fail Invalid { why: "unknown track $track" } }
     let solo = song
-    solo.tracks = [song.tracks[track - 1]]
+    solo.tracks = [song.tracks[track - 1].clone()]
     solo.notes = solo.tracks[0].voice.notes.len()
-    solo
+    solo.clone()
 }

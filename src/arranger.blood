@@ -23,19 +23,19 @@ fn from_score(text: str) -> Clip fails { Invalid } {
 
 fn song_clip(song: Song) -> Clip {
     let duration = position(song, song.ticks, 24000)
-    Clip { source: Source.Score { song: song }, frames: duration }
+    Clip { source: Source.Score { song: song.clone() }, frames: duration }
 }
 
 fn from_grid(data: Vec<u8>) -> Clip fails { Invalid } {
     check_session(data)?
     let duration = loop_frames(data[0..project_size()], 8, 24000)
     if duration == 0 { fail Invalid { why: "invalid Studio project" } }
-    Clip { source: Source.Studio { data: data }, frames: duration }
+    Clip { source: Source.Studio { data: data.clone() }, frames: duration }
 }
 
 fn from_recording(rec: Recording) -> Clip fails { Invalid } {
     let length = target_frame(sample_clock(rec.pcm.rate, 24000)?, rec.frames)
-    Clip { source: Source.Audio { rec: rec }, frames: length }
+    Clip { source: Source.Audio { rec: rec.clone() }, frames: length }
 }
 
 fn load_clip(path: str, selector: str) -> Clip needs { std.sys.Fs } fails { Invalid, std.sys.IoError, std.Malformed } {
@@ -72,9 +72,9 @@ pub fn load_set(path: str) -> SetList needs { std.sys.Fs } fails { Invalid, std.
 }
 
 fn show_set(set: SetList) needs { std.sys.Stdio } {
-    std.sys.Stdio.println("frame,ms,cue")
+    say("frame,ms,cue")
     for marker in set.timing.cues {
-        std.sys.Stdio.println("${marker.frame},${marker.frame / 24},${marker.label}")
+        say("${marker.frame},${marker.frame / 24},${marker.label}")
     }
-    std.sys.Stdio.println("${set.timing.frames},${set.timing.frames / 24},")
+    say("${set.timing.frames},${set.timing.frames / 24},")
 }

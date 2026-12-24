@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct Edit {
+@derive(Copy)
+struct Edit {
     start: u64 = 0,
     end: u64,
     before: u64 = 0,
@@ -32,7 +33,7 @@ fn relocate_cues(cues: Vec<Cue>, edit: Edit) -> Vec<Cue> {
     for c in cues {
         if c.frame < edit.start || c.frame >= edit.end { continue }
         let offset = if edit.backward { edit.end - c.frame - 1 } else { c.frame - edit.start }
-        out.push(Cue { label: c.label, frame: offset + edit.before })
+        out.push(Cue { label: c.label.clone(), frame: offset + edit.before })
     }
     out
 }

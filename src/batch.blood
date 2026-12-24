@@ -45,9 +45,9 @@ fn pair_files(args: Vec<str>) -> Vec<FilePair> fails { Invalid } {
         for earlier in pairs {
             if earlier.output == output { fail Invalid { why: "duplicate output $output" } }
         }
-        pairs.push(FilePair { source: source, output: output })
+        pairs.push(FilePair { source: source.clone(), output: output.clone() })
     }
-    pairs
+    pairs.clone()
 }
 
 fn prepare_batch(text: str, pairs: Vec<FilePair>) -> Vec<MasterJob> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
@@ -60,7 +60,7 @@ fn prepare_batch(text: str, pairs: Vec<FilePair>) -> Vec<MasterJob> needs { std.
         }
         let format = delivery_format(rec.format, recipe.depth)?
         let _ = delivery_header(rec, format)?
-        jobs.push(MasterJob { rec: rec, recipe: recipe, output: pair.output, format: format, gain: 1.0 })
+        jobs.push(MasterJob { rec: rec, recipe: recipe, output: pair.output.clone(), format: format, gain: 1.0 })
     }
     jobs
 }
@@ -91,7 +91,7 @@ fn batch_process(path: str, linked: bool) needs { std.sys.Env, std.sys.Stdio, st
     for job in jobs {
         let header = delivery_header(job.rec, job.format)?
         let output = render_recipe(job.rec, job.recipe, job.output, job.gain, pcm_format(job.format)?, header)?
-        std.sys.Stdio.println(job.output)
+        say(job.output)
         show_process(output)
     }
 }

@@ -1,6 +1,5 @@
 namespace soundloom
 
-@export("starter")
 pub fn starter(mut data: [u8]) -> bool {
     if !reset(mut data) { return false }
     data[3] = 116

@@ -1,6 +1,5 @@
 namespace soundloom
 
-@export("visibleSteps")
 pub fn visible_steps(data: [u8], pattern: u64, row: u64, step: u64) -> u64 {
     if data.len() != project_size() || pattern >= 8 || row >= 8 || step >= 16 { return 0 }
     let index = cell(pattern, row, step)
@@ -8,7 +7,6 @@ pub fn visible_steps(data: [u8], pattern: u64, row: u64, step: u64) -> u64 {
     sustain_steps(data, pattern, 0, row, step, data[index + 3].to_u64(), false)
 }
 
-@export("drawNote")
 pub fn draw_note(mut data: [u8], pattern: u64, row: u64, step: u64, length: u64, key: u8) -> bool {
     if !valid(data) || pattern >= 8 || row >= 8 || step >= 16 { return false }
     if length < 1 || length > 16 - step || !valid_key(data[lane(row)], key) { return false }
@@ -22,7 +20,6 @@ pub fn draw_note(mut data: [u8], pattern: u64, row: u64, step: u64, length: u64,
     true
 }
 
-@export("moveNote")
 pub fn move_note(mut data: [u8], pattern: u64, row: u64, step: u64, dest: u64, key: u8) -> bool {
     if !valid(data) || pattern >= 8 || row >= 8 || step >= 16 || dest >= 16 { return false }
     if !valid_key(data[lane(row)], key) { return false }

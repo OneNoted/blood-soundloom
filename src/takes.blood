@@ -10,7 +10,7 @@ struct TakeGate {
 
 fn take_gate(db: u64, gap: u64, margin: u64) -> TakeGate fails { Invalid } {
     if db < 1 || db > 144 || gap == 0 { fail Invalid { why: "expected 1..144 dB below full scale and a positive gap" } }
-    let level = 2147483648.0 * 10.0.pow(-db.to_f64() / 20.0)
+    let level = 2147483648.0 * 10.0f64.pow(-db.to_f64() / 20.0)
     TakeGate { threshold: level.ceil().to_i64(), gap: gap, margin: margin }
 }
 
@@ -95,7 +95,7 @@ fn emit_takes(rec: Recording, cuts: Vec<Edit>, prefix: str, marks: Markers) need
         }
     }
     let labels = named_cues(marks)
-    std.sys.Stdio.println("take,start,end,frames")
+    say("take,start,end,frames")
     for i in 0..cuts.len() {
         let cut = cuts[i]
         if prefix != "" {
@@ -105,7 +105,7 @@ fn emit_takes(rec: Recording, cuts: Vec<Edit>, prefix: str, marks: Markers) need
             let header = audio_header(rec.format, frames, cues, loops, marks.root, marks.fraction, marks.sampler)?
             write_cut(rec, take_name(prefix, i + 1), cut, frames, header)?
         }
-        std.sys.Stdio.println("${i + 1},${cut.start},${cut.end},${cut.end - cut.start}")
+        say("${i + 1},${cut.start},${cut.end},${cut.end - cut.start}")
     }
 }
 

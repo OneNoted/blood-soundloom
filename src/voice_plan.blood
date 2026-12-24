@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct VoiceSlot {
+@derive(Copy)
+struct VoiceSlot {
     pins: [u64;4] = [0;4],
 }
 

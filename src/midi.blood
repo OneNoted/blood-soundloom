@@ -75,7 +75,7 @@ pub fn midi(song: Song) -> Vec<u8> fails { Invalid } {
 
 fn write_midi(song: Song, meter: StaffMeter, chart: Vec<ChordMark>, names: Vec<str>) -> Vec<u8> fails { Invalid } {
     if song.ticks > 268435455 { fail Invalid { why: "score exceeds MIDI tick range" } }
-    let out = std.text.to_bytes("MThd")
+    let out = std.bytes.of_str("MThd")
     let header: Vec<u8> = [0, 0, 0, 6, 0, 1, 0, (song.tracks.len() + 1).to_u8(), 0, 24]
     for b in header { out.push(b) }
     chunk(mut out,conductor(song,meter,chart))

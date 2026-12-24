@@ -82,11 +82,11 @@ test "a chord suggestion must remove the wrong pitch and restore the missing ton
 test "a changed issue location cannot count as a solution" {
     let report = StaffReport {}
     let draft = rehearsal_draft(exercise_source(),mut report)?
-    let after = report
+    let after = report.clone()
     after.sites[0].tick = 36
     after.total = 1
-    after.rules.pop()
-    after.rules.pop()
+    after.rules.truncate(after.rules.len()-1)
+    after.rules.truncate(after.rules.len()-1)
     assert !improves(report,after,1)
     let choices = pitch_options(draft,report,0)?
     assert choices.len() == 3

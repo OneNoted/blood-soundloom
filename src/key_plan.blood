@@ -17,7 +17,7 @@ fn uniform_plan(score: CheckedScore, graph: RegisterGraph, target: Scale, shift:
             fail Invalid { why: "${register_issue(score,graph,i)} for ${target.name}" }
         }
     }
-    KeyPlan { target: target, shifts: Vec.filled(graph.rooms.len(),shift) }
+    KeyPlan { target: target.clone(), shifts: Vec.filled(graph.rooms.len(),shift) }
 }
 
 fn fit_key(score: CheckedScore, graph: RegisterGraph, target: Scale, choices: PitchChoices) -> KeyPlan fails { Invalid } {
@@ -47,7 +47,7 @@ fn fit_key(score: CheckedScore, graph: RegisterGraph, target: Scale, choices: Pi
             forced.push(to)
         }
     }
-    KeyPlan { target: target, shifts: shifts }
+    KeyPlan { target: target.clone(), shifts: shifts }
 }
 
 fn key_plan(score: CheckedScore, graph: RegisterGraph, target: Scale, policy: str) -> KeyPlan fails { Invalid } {

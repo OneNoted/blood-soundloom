@@ -86,11 +86,11 @@ fn render_recipe(rec: Recording, recipe: Recipe, path: str, gain: f64, pcm: Pcm,
 }
 
 fn show_process(result: ProcessReport) needs { std.sys.Stdio } {
-    std.sys.Stdio.println(process_summary(result))
+    say(process_summary(result))
     for i in 0..result.memory.len() {
         let minimum = result.memory[i].detector.minimum
         if minimum < 1.0 {
-            std.sys.Stdio.println("stage ${i + 1} maximum reduction ${db_text(1.0 / minimum)} dB")
+            say("stage ${i + 1} maximum reduction ${db_text(1.0 / minimum)} dB")
         }
     }
 }

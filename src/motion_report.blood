@@ -22,7 +22,7 @@ fn motion_table(score: CheckedScore, upper: str, lower: str) -> Vec<u8> fails { 
     let high = line_index(score,upper)?
     let low = line_index(score,lower)?
     let pairs = duet_windows(score,high,low)?
-    let bytes = std.text.to_bytes("start,end,upper,lower,semitones,interval,motion,upper_line,upper_column,lower_line,lower_column,figure\n")
+    let bytes = std.bytes.of_str("start,end,upper,lower,semitones,interval,motion,upper_line,upper_column,lower_line,lower_column,figure\n")
     for i in 0..pairs.len() {
         let pair = pairs[i]
         let direction = if i == 0 { "entry" } else { motion_kind(pairs[i-1],pair) }

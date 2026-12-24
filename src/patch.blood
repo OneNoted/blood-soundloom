@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct Shape {
+@derive(Copy)
+struct Shape {
     attack: u64 = 4,
     decay: u64 = 0,
     sustain: u64 = 100,
@@ -16,7 +17,7 @@ struct Patch {
 fn add_patch(mut patches: Vec<Patch>, text: str) fails { Invalid } {
     let fields: Vec<str> = []
     for token in text.split(" ") {
-        if token != "" { fields.push(token) }
+        if token != "" { fields.push(token.clone()) }
     }
     if fields.len() != 6 { fail Invalid { why: "expected patch NAME VOICE ATTACK DECAY SUSTAIN RELEASE" } }
     let name = fields[0]
@@ -33,7 +34,7 @@ fn add_patch(mut patches: Vec<Patch>, text: str) fails { Invalid } {
         sustain: number(fields[4], 0, 100)?,
         release: number(fields[5], 1, 10000)?,
     }
-    patches.push(Patch { name: name, voice: fields[1], shape: shape })
+    patches.push(Patch { name: name.clone(), voice: fields[1].clone(), shape: shape.clone() })
 }
 
 fn shape_gain(shape: Shape, age: u64, length: u64, rate: u64) -> i64 {

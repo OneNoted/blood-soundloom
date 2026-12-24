@@ -1,18 +1,13 @@
 namespace soundloom
 
-@export("mixSource")
 pub fn source_addr(i: u64) -> u64 { 16 + 2 * i }
 
-@export("mixTrack")
 pub fn track_addr(i: u64) -> u64 { 272 + 4 * i }
 
-@export("mixCue")
 pub fn cue_addr(i: u64) -> u64 { 400 + i }
 
-@export("mixClip")
 pub fn region_addr(i: u64) -> u64 { 656 + 8 * i }
 
-@export("mixRide")
 pub fn ride_addr(i: u64) -> u64 { 17040 + 1536 * i }
 
 fn valid_region(data: [u64], row: u64) -> bool {
@@ -26,7 +21,6 @@ fn valid_region(data: [u64], row: u64) -> bool {
     data[p + 6] <= count && data[p + 7] <= count
 }
 
-@export("validLayout")
 pub fn valid_layout(data: [u64]) -> bool {
     if data.len() < 16 || data[0] != 1 || data[1] < 30 || data[1] > 300 || data[2] == 0 || data[2] > 16 { return false }
     if data[3] > 200 || data[4] == 0 || data[4] > 86400000 { return false }
@@ -50,16 +44,16 @@ pub fn valid_layout(data: [u64]) -> bool {
     true
 }
 
-fn write_region(mut data: [u64], i: u64, region: Region) {
+fn write_region(mut data: [u64], i: u64, area: Region) {
     let p = region_addr(i)
-    data[p] = region.track
-    data[p + 1] = region.source
-    data[p + 2] = region.at
-    data[p + 3] = region.first
-    data[p + 4] = region.end
-    data[p + 5] = region.gain
-    data[p + 6] = region.attack
-    data[p + 7] = region.release
+    data[p] = area.track
+    data[p + 1] = area.source
+    data[p + 2] = area.at
+    data[p + 3] = area.first
+    data[p + 4] = area.end
+    data[p + 5] = area.gain
+    data[p + 6] = area.attack
+    data[p + 7] = area.release
 }
 
 fn pack_layout(plan: Timeline, lengths: Vec<u64>) -> Vec<u64> fails { Invalid } {

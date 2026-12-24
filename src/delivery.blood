@@ -1,13 +1,14 @@
 namespace soundloom
 
-copy struct Delivery {
+@derive(Copy)
+struct Delivery {
     seed: u64 = 0,
     clipped: u64 = 0,
     levels: LevelStats = LevelStats {},
 }
 
 fn delivery_format(source: Vec<u8>, bits: u64) -> Vec<u8> fails { Invalid } {
-    if bits == 0 { return source }
+    if bits == 0 { return source.clone() }
     if bits < 8 || bits > 32 || bits % 8 != 0 { fail Invalid { why: "unsupported delivery width" } }
     let pcm = pcm_format(source)?
     let stride = bits / 8 * pcm.channels

@@ -1,6 +1,5 @@
 namespace soundloom
 
-@export("validPacket")
 pub fn valid_packet(packet: [u8]) -> bool {
     if packet.len() < 16 || !tag(packet, 0, 'S','L','X',1) { return false }
     let words = little_read(packet, 4)

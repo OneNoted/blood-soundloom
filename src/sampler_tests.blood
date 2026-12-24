@@ -27,7 +27,7 @@ test "packed slots use variable lengths and strict bounds" {
 test "reject inconsistent loop coordinates and reserved data" {
     let bytes = example_kit(0, 100)
     for i in [3u64,4u64,5u64,6u64,7u64,8u64,12u64,16u64,20u64,24u64,228u64] {
-        let copy = bytes
+        let copy = bytes.clone()
         copy[i] = 250
         assert !valid_kit(copy.view_of())
     }
@@ -55,7 +55,7 @@ test "insert, replace and delete PCM in a packed bank" {
 
 test "trim and loop edits are atomic and retain the original audio" {
     let kit = example_kit(1, 200)
-    let before = kit
+    let before = kit.clone()
     assert !sample_edit(mut kit, 1, 57, 2, 1, 10, 190, 0, 110)
     assert kit == before
     assert sample_edit(mut kit, 1, 57, 2, 1, 10, 190, 30, 110)
@@ -132,7 +132,7 @@ test "a sampled session keeps editable project bytes at the front" {
     assert session_bank(session)? == kit
     assert session_bank(grid)?.len() == 0
     assert from_grid(session)?.frames == 48000
-    session.pop()
+    session.truncate(session.len()-1)
     let bad = try { session_grid(session)?; false } catch { Invalid { .. } => true }
     assert bad
 }
@@ -172,7 +172,7 @@ test "memory PCM status agrees with the file decoder" {
     let fmt: Vec<u8> = [254,255,1,0,64,31,0,0,128,62,0,0,2,0,16,0,22,0,16,0,4,0,0,0,1,0,0,0,0,0,16,0,128,0,0,170,0,56,155,113]
     assert pcm_status(fmt.view_of()) == 0 && pcm_format(fmt)?.bits == 16
     for i in [2u64, 7u64, 10u64, 12u64, 14u64, 16u64, 18u64, 20u64, 30u64] {
-        let copy = fmt
+        let copy = fmt.clone()
         copy[i] = 254
         assert pcm_status(copy.view_of()) != 0
         let rejected = try { pcm_format(copy)?; false } catch { Invalid { .. } => true }
@@ -191,14 +191,15 @@ test "Studio WAV memory importer accepts stereo markers and odd chunks" {
     wav.push_str("JUNK")
     little(mut wav, 1, 4)
     little(mut wav, 1, 2)
-    put_word(mut wav, 4, wav.len() - 8)
+    let total = wav.len() - 8
+    put_word(mut wav, 4, total)
     let info = SampleFile {}
     assert scan_sample(wav.view_of(), 45, mut info) == 0
     assert info.root == 67 && info.frames == 24 && info.mode == 1 && info.reverse == 1
     assert info.loop_start == 3 && info.loop_end == 15
     assert info.offset == 112 && info.size == 192
     for i in [0u64,5u64,8u64,16u64,20u64,40u64,56u64,104u64,110u64] {
-        let copy = wav
+        let copy = wav.clone()
         copy[i] = 255
         let rejected = SampleFile {}
         assert scan_sample(copy.view_of(), 45, mut rejected) != 0
@@ -216,8 +217,8 @@ test "memory sample rendering agrees with native block conversion" {
     let values = rate_block(source, pcm, bank, 0, 0, 48)
     let expected: Vec<u8> = []
     downmix_sample(mut expected, values, 2)
-    let taps = Vec.filled(192, 0.0)
-    let plane = Vec.filled(192, 0.0)
+    let taps = Vec.filled(192, 0.0f64)
+    let plane = Vec.filled(192, 0.0f64)
     let work = Vec.filled(48, 0i64)
     let out = Vec.filled(96, 0u8)
     assert memory_pcm(source.view_of(), pcm, 48, mut taps, mut plane, mut work, mut out)
@@ -230,15 +231,15 @@ test "memory WAV import builds a complete bank and rejects truncation" {
     let source = header(8, 24000)
     for i in 0..8 { little(mut source, i * 8192, 2) }
     let empty: Vec<u8> = []
-    let taps = Vec.filled(1, 0.0)
-    let plane = Vec.filled(10, 0.0)
+    let taps = Vec.filled(1, 0.0f64)
+    let plane = Vec.filled(10, 0.0f64)
     let work = Vec.filled(8, 0i64)
     let pcm = Vec.filled(16, 0u8)
     let kit = Vec.filled(212, 0u8)
     assert import_sample(source.view_of(), empty.view_of(), 7, 42, mut taps, mut plane, mut work, mut pcm, mut kit) == 212
     assert valid_kit(kit.view_of()) && kit[172] == 42
     for i in 0..16 { assert kit[196 + i] == source[44 + i] }
-    let before = kit
+    let before = kit.clone()
     assert import_sample(source[0..59], empty.view_of(), 7, 42, mut taps, mut plane, mut work, mut pcm, mut kit) == 1
     assert before == kit
 }

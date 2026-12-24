@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct XmlTone {
+@derive(Copy)
+struct XmlTone {
     key: u64 = 0,
     duration: u64,
     velocity: u64 = 100,
@@ -19,7 +20,7 @@ fn xml_ticks(units: str, divisions: u64) -> u64 fails { Invalid } {
 fn xml_decimal(text: str) -> i64 fails { Invalid } {
     let negative = text.starts_with("-")
     let at = if negative || text.starts_with("+") { 1u64 } else { 0u64 }
-    let pieces = text[at..text.len()].split(".")
+    let pieces = text[at..text.len()].clone().split(".")
     if pieces.len() > 2 { fail Invalid { why: "expected a decimal, got $text" } }
     let value = 1000*number(pieces[0],0,1000000)?.to_i64()
     if pieces.len() == 2 {
@@ -78,7 +79,7 @@ fn xml_tone(doc: Vec<XmlNode>, node: u64, divisions: u64) -> XmlTone fails { Inv
         let kind = attribute(doc[tie],"type")
         if kind == "start" || kind == "continue" { tone.start = true }
         if kind == "stop" || kind == "continue" { tone.stop = true }
-        if !["start","stop","continue"].contains(kind) { fail Invalid { why: "unknown tie type" } }
+        if !any_of(["start","stop","continue"], kind) { fail Invalid { why: "unknown tie type" } }
     }
     let key = child(doc,node,"pitch")
     if child(doc,node,"rest") != 0 {

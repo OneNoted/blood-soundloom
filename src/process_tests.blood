@@ -12,7 +12,7 @@ test "signed level values enforce decimal precision and bounds" {
 
 test "linked stereo fades respect absolute frame offsets" {
     let a: Vec<f64> = [1.0,-0.5,1.0,-0.5,1.0,-0.5]
-    let b = a
+    let b = a.clone()
     let shape = Fade { attack: 3, release: 3, curve: 0 }
     apply_fade(mut a, 2, 0, 6, shape)
     apply_fade(mut b, 2, 3, 6, shape)
@@ -83,12 +83,12 @@ test "linked gate opens, holds and closes with hysteresis across blocks" {
 test "attack and recovery use one-pole time constants" {
     let curve = compressor(-6.0, 2.0, 8, 4)?
     let state = Detector {}
-    let loud = Vec.filled(8, 1.0)
+    let loud = Vec.filled(8, 1.0f64)
     apply_dynamics(mut loud, 1, curve, mut state)
     let target = amplitude(-3.0)
     assert (state.gain - target - (1.0 - target) * 0.36787944117).abs() < 1e-8
     let at = state.gain
-    let quiet = Vec.filled(4, 0.01)
+    let quiet = Vec.filled(4, 0.01f64)
     apply_dynamics(mut quiet, 1, curve, mut state)
     assert (1.0 - state.gain - (1.0 - at) * 0.36787944117).abs() < 1e-8
 }
@@ -120,7 +120,7 @@ test "chain order affects dynamics and late gain preserves float headroom" {
     let state_a = start_chain(a)
     let state_b = start_chain(b)
     let x: Vec<f64> = [0.5]
-    let y = x
+    let y = x.clone()
     run_chain(a, mut state_a, mut x, 1, 4)
     run_chain(b, mut state_b, mut y, 1, 4)
     assert x[0] < y[0] && y[0] > 1.9
@@ -164,8 +164,8 @@ test "delivery rounds only once and counts saturated samples" {
 test "dither is deterministic across block boundaries and decorrelates silence" {
     let pcm = Pcm { channels: 1, rate: 44100, precision: 8, bits: 8, stride: 1 }
     let one = Delivery { seed: 42 }
-    let many = one
-    let silence = Vec.filled(2048, 0.0)
+    let many = one.clone()
+    let silence = Vec.filled(2048, 0.0f64)
     let all = quantize(silence.view_of(), pcm, 1.0, mut one)
     let split = quantize(silence[0..17], pcm, 1.0, mut many)
     let tail = quantize(silence[17..2048], pcm, 1.0, mut many)
@@ -203,7 +203,7 @@ test "batch arguments are complete input-output pairs" {
     assert pairs.len() == 2 && pairs[1].source == "b.wav"
     for bad in ["missing","duplicate","same"] {
         let args: Vec<str> = ["input","out","other","out"]
-        if bad == "missing" { args.pop() }
+        if bad == "missing" { args.truncate(args.len()-1) }
         if bad == "same" { args = ["input","input"] }
         let rejected = try { pair_files(args)?; false } catch { Invalid { .. } => true }
         assert rejected

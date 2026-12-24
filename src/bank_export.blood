@@ -20,7 +20,7 @@ fn extract_sample(kit: Vec<u8>, row: u64) -> Vec<u8> fails { Invalid } {
 }
 
 fn describe_bank(bank: Vec<u8>) needs { std.sys.Stdio } {
-    std.sys.Stdio.println("lane,root,frames,mode,direction,start,end,loop_start,loop_end")
+    say("lane,root,frames,mode,direction,start,end,loop_start,loop_end")
     for row in 0..8 {
         let p = sample_slot(bank.view_of(), row)
         if p == 0 { continue }
@@ -33,7 +33,7 @@ fn describe_bank(bank: Vec<u8>) needs { std.sys.Stdio } {
         let end = little_read(bank, p + 12)
         let a = little_read(bank, p + 16)
         let b = little_read(bank, p + 20)
-        std.sys.Stdio.println("${row + 1},$root,${little_read(bank, p + 4)},$mode,$direction,$first,$end,$a,$b")
+        say("${row + 1},$root,${little_read(bank, p + 4)},$mode,$direction,$first,$end,$a,$b")
     }
 }
 
@@ -64,7 +64,6 @@ fn bank_commands(cmd: str, name: str, arg: str, next: str) -> bool needs { std.s
     false
 }
 
-@export("bakeSample")
 pub fn bake_sample(kit: [u8], row: u64, mut out: [u8]) -> u64 {
     let pos = sample_slot(kit, row)
     if pos == 0 { return 0 }

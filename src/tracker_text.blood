@@ -5,7 +5,6 @@ fn field(mut out: [u8], at: u64, value: u64) -> u64 {
     digits(mut out, at + 1, value)
 }
 
-@export("trackerText")
 pub fn tracker_text(data: [u8], mut out: [u8]) -> u64 {
     if !valid(data) || out.len() < 20000 { return 0 }
     out[0] = 'S'
@@ -105,7 +104,6 @@ fn read_channel(line: [u8], row: u64, mut data: [u8]) -> bool {
     pos == line.len() && set_shape(mut data, row, a, d, s, r)
 }
 
-@export("loadText")
 pub fn load_text(input: [u8], length: u64, mut data: [u8]) -> u64 {
     if length > input.len() || length > 65536 || data.len() != project_size() { return 1 }
     let project: [u8; 4192] = [0; 4192]

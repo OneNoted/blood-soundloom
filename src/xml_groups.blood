@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct XmlGroup {
+
+struct XmlGroup {
     flags: u64 = 0,
     beam: str = "",
     tuplet: str = "",

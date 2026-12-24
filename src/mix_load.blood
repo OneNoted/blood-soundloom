@@ -44,7 +44,7 @@ fn region_csv(plan: Timeline, r: Region) -> str {
 }
 
 fn show_timeline(plan: Timeline) needs { std.sys.Stdio } {
-    std.sys.Stdio.println("track,source,start,end,trim_start,trim_end,gain,fade_in,fade_out")
-    for region in plan.regions { std.sys.Stdio.println(region_csv(plan, region)) }
-    std.sys.Stdio.println(",,0,${plan.length},,,,,")
+    say("track,source,start,end,trim_start,trim_end,gain,fade_in,fade_out")
+    for area in plan.regions { say(region_csv(plan, area)) }
+    say(",,0,${plan.length},,,,,")
 }

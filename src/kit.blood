@@ -1,6 +1,5 @@
 namespace soundloom
 
-@export("kitLimit")
 pub fn kit_limit() -> u64 { 196 + 8 * 2 * 120000 }
 
 fn playable(count: u64, root: u8, mode: u8, reverse: u8, first: u64, end: u64, begin_loop: u64, end_loop: u64) -> bool {
@@ -26,7 +25,6 @@ fn valid_slot(kit: [u8], pos: u64) -> bool {
     playable(count, kit[pos], kit[pos + 1], kit[pos + 2], little_read(kit, pos + 8), little_read(kit, pos + 12), little_read(kit, pos + 16), little_read(kit, pos + 20))
 }
 
-@export("validKit")
 pub fn valid_kit(kit: [u8]) -> bool {
     if kit.len() < 196 || kit.len() > kit_limit() { return false }
     if kit[0] != 83 || kit[1] != 76 || kit[2] != 75 || kit[3] != 1 { return false }
@@ -38,7 +36,6 @@ pub fn valid_kit(kit: [u8]) -> bool {
     pos == kit.len()
 }
 
-@export("sampleSlot")
 pub fn sample_slot(kit: [u8], row: u64) -> u64 {
     if row >= 8 || !valid_kit(kit) { return 0 }
     let pos = slot(kit, row)

@@ -9,7 +9,6 @@ fn saturate(value: i32, drive: i32) -> i32 {
     result.to_i32()
 }
 
-@export("effects")
 pub fn effects(data: [u8], rate: u64, mut pcm: [i32], mut dry: [i32]) -> bool {
     if dry.len() < pcm.len() || !valid(data) || pcm.len() == 0 || pcm.len() % 2 != 0 || rate < 8000 || rate > 48000 { return false }
     let frames = pcm.len() / 2

@@ -77,7 +77,6 @@ fn midi_size(mut out: [u8], offset: u64, length: u64) {
     }
 }
 
-@export("midi")
 pub fn perform(data: [u8], selection: u64, mut out: [u8]) -> u64 {
     if !valid(data) || selection > 8 || out.len() < 100000 { return 0 }
     let head: [u8; 14] = [77, 84, 104, 100, 0, 0, 0, 6, 0, 1, 0, 9, 4, 176]

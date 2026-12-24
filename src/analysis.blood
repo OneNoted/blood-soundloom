@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct Signal {
+@derive(Copy)
+struct Signal {
     peak: f64 = 0.0,
     peak_at: u64 = 0,
     mean: f64 = 0.0,
@@ -100,10 +101,10 @@ fn describe_signal(rec: Recording, from: str, to: str) needs { std.sys.Fs, std.s
     let end = if to == "" { rec.frames } else { time_value(to, rec.pcm.rate)? }
     let result = analyze(rec, first, end)?
     let name = if rec.pcm.channels == 1 { "mono" } else { "left" }
-    std.sys.Stdio.println("${result.frames} frames at ${rec.pcm.rate} Hz")
-    std.sys.Stdio.println("$name: ${summarize(result.left, result.frames, first)}")
+    say("${result.frames} frames at ${rec.pcm.rate} Hz")
+    say("$name: ${summarize(result.left, result.frames, first)}")
     if rec.pcm.channels == 2 {
-        std.sys.Stdio.println("right: ${summarize(result.right, result.frames, first)}")
-        std.sys.Stdio.println("correlation ${correlation(result)}")
+        say("right: ${summarize(result.right, result.frames, first)}")
+        say("correlation ${correlation(result)}")
     }
 }

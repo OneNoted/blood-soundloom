@@ -21,7 +21,7 @@ test "reject forged layout dimensions, pads and invalid region boundaries" {
     let data = small_layout()?
     assert !valid_layout(data[0..100])
     for offset in [0u64,1u64,2u64,3u64,4u64,5u64,6u64,7u64,8u64,9u64,source_addr(1),track_addr(0)+3,region_addr(3)+4,ride_addr(0)+5,cue_addr(0)] {
-        let changed = data
+        let changed = data.clone()
         changed[offset] = 9000000000
         assert !valid_layout(changed.view_of())
     }
@@ -29,7 +29,7 @@ test "reject forged layout dimensions, pads and invalid region boundaries" {
 
 test "split a clip at its source-correct position without changing outer fades" {
     let layout = small_layout()?
-    let saved = layout
+    let saved = layout.clone()
     assert !split_clip(mut layout, 3, 2020)
     assert layout == saved
     assert split_clip(mut layout, 3, 5000)
@@ -45,7 +45,7 @@ test "move, copy and remove do not disturb other tracks" {
     assert duplicate_clip(mut layout, 2, 1, 23000)
     assert layout[7] == 5 && layout[4] == 25400
     assert edit_clip(mut layout, 4, 0, 1, 21000, 50, 900, 45, 50, 20)
-    let before = layout
+    let before = layout.clone()
     assert !edit_clip(mut layout, 4, 99, 1, 21000, 50, 900, 45, 50, 20)
     assert layout == before
     assert remove_clip(mut layout, 0)
@@ -100,29 +100,31 @@ test "mixer controls and markers reject invalid changes" {
     assert set_mix_track(mut image, 1, 120, 0, 2)
     assert set_mix_master(mut image, 105)
     assert move_marker(mut image, 0, 1400)
-    let before = image
+    let before = image.clone()
     assert !set_mix_track(mut image, 1, 50, 100, 3)
     assert !set_mix_master(mut image, 201) && !move_marker(mut image, 0, 22400)
     assert image == before
 }
 
 test "packed arrangement rendering equals the native mix at arbitrary offsets" {
-    let source = "source note a.loom\ntrack pad 80 50\ntrack echo 40 75\nplay pad note 0 trim 50 350 fade 10 5\nplay echo note 100 trim 20 120 repeat 2 50\nride echo 0=50,10 200=95,60"
-    let clip = from_score("tempo 120\nsquare 60 A4:24")?
-    let lengths: Vec<u64> = [clip.frames]
-    let plan = resolve_timeline(parse_timeline(source)?, lengths)?
-    let data = pack_layout(plan, lengths)?
-    let production = Production { timeline: plan, clips: [clip] }
-    let engine = prepare_bounce(production, Bounce { end: 300 })?
-    let pool = read_source(engine.sources[0], 0, clip.frames)?
-    let bus = Vec.filled(344, 0i32)
-    let out = Vec.filled(344, 0i32)
-    for track in 0..3 {
-        let expected = mix_window(engine, 87, 172, track)?
-        assert render_layout(data.view_of(), pool.view_of(), 87, track, mut bus, mut out)
-        assert out == expected
+    provide { std.sys.MemFs } {
+        let source = "source note a.loom\ntrack pad 80 50\ntrack echo 40 75\nplay pad note 0 trim 50 350 fade 10 5\nplay echo note 100 trim 20 120 repeat 2 50\nride echo 0=50,10 200=95,60"
+        let clip = from_score("tempo 120\nsquare 60 A4:24")?
+        let lengths: Vec<u64> = [clip.frames]
+        let plan = resolve_timeline(parse_timeline(source)?, lengths)?
+        let data = pack_layout(plan, lengths)?
+        let production = Production { timeline: plan, clips: [clip.clone()] }
+        let engine = prepare_bounce(production, Bounce { end: 300 })?
+        let pool = read_source(engine.sources[0], 0, clip.frames)?
+        let bus = Vec.filled(344, 0i32)
+        let out = Vec.filled(344, 0i32)
+        for track in 0..3 {
+            let expected = mix_window(engine, 87, 172, track)?
+            assert render_layout(data.view_of(), pool.view_of(), 87, track, mut bus, mut out)
+            assert out == expected
+        }
+        assert !render_layout(data.view_of(), pool[0..100], 87, 0, mut bus, mut out)
     }
-    assert !render_layout(data.view_of(), pool[0..100], 87, 0, mut bus, mut out)
 }
 
 test "packed output meters report prior to hard limiting" {
@@ -145,7 +147,7 @@ test "name tables retain source selectors and UTF-8 filenames" {
     assert file == "@cue:Theme élève 2.wav"
     labels[a] = 10
     assert !valid_names(layout.view_of(), labels.view_of())
-    labels.pop()
+    labels.truncate(labels.len()-1)
     assert !valid_names(layout.view_of(), labels.view_of())
 }
 

@@ -38,7 +38,7 @@ fn fill_bar(source: str, staff: StaffDraft, number: u64) -> str fails { Invalid 
             let target = bar_ticks(staff.meter,i,part.bars.len())?
             let ticks = 0u64
             let text = bar.text.trim()
-            for word in mix_words(text[1..text.len()]) {
+            for word in mix_words(text[1..text.len()].clone()) {
                 ticks += staff_event(word,staff.patterns)?.voice.ticks
                 budget(0,ticks)?
             }
@@ -84,5 +84,5 @@ fn adjust_cli(input: str, output: str) needs { std.sys.Fs, std.sys.Env } fails {
     let action = std.sys.Env.arg(6) ?? ""
     let value = std.sys.Env.arg(7) ?? ""
     let result = adjust_staff(std.sys.Fs.read_text(input)?,line,column,key,action,value)?
-    save(output,std.text.to_bytes(result))?
+    save(output,std.bytes.of_str(result))?
 }

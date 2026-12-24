@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct SampleFile {
+@derive(Copy)
+struct SampleFile {
     offset: u64 = 0,
     size: u64 = 0,
     format: u64 = 0,

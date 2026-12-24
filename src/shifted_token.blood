@@ -11,11 +11,11 @@ fn target_name(k: Scale, key: u64) -> str {
 fn shifted_class(key: u64, target: Scale, steps: i64) -> str {
     let midi = (key.to_i64()+120+steps)%12
     let name = target_name(target,60+midi.to_u64())
-    name[0..name.len()-1]
+    name[0..name.len()-1].clone()
 }
 
 fn shifted_symbol(token: str, target: Scale, steps: i64) -> str fails { Invalid } {
-    if token.starts_with("-") { return token }
+    if token.starts_with("-") { return token.clone() }
     let head = token.split(":")[0]
     let chord = chord_symbol(head)?
     let parts = head.split("/")
@@ -28,13 +28,13 @@ fn shifted_symbol(token: str, target: Scale, steps: i64) -> str fails { Invalid 
 }
 
 fn shifted_event(token: str, target: Scale, steps: i64) -> str fails { Invalid } {
-    if token.starts_with("-") || token.starts_with("~") { return token }
+    if token.starts_with("-") || token.starts_with("~") { return token.clone() }
     if token.starts_with("@") {
         let call = token.split("^")
         let current = if call.len() > 1 { interval(call[1])? } else { 0i64 }
         let shift = current+steps
-        if shift == 0 { return call[0] }
-        if shift.abs() > 95 { return token }
+        if shift == 0 { return call[0].clone() }
+        if shift.abs() > 95 { return token.clone() }
         return "${call[0]}^$shift"
     }
     let head = token.split(":")[0].split("!")[0]

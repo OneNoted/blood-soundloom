@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct PitchOption {
+@derive(Copy)
+struct PitchOption {
     part: u64,
     note: u64,
     key: u64,
@@ -52,7 +53,7 @@ fn rank_option(mut options: Vec<PitchOption>, item: PitchOption) {
         i -= 1
     }
     options[i] = item
-    if options.len() > 3 { options.pop() }
+    if options.len() > 3 { options.truncate(options.len()-1) }
 }
 
 fn collides(notes: Vec<Note>, index: u64, key: u64) -> bool {

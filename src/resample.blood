@@ -21,7 +21,7 @@ fn rate_block(bytes: Vec<u8>, pcm: Pcm, bank: FilterBank, origin: u64, at: u64, 
         return result
     }
     for channel in 0..pcm.channels {
-        let plane = Vec.filled(bytes.len() / pcm.stride + 2 * clock.radius, 0.0)
+        let plane = Vec.filled(bytes.len() / pcm.stride + 2 * clock.radius, 0.0f64)
         fill_plane(bytes.view_of(), pcm, channel, clock.radius, mut plane)
         for i in 0..count {
             let time = (at + i) * clock.input

@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct PairWindow {
+@derive(Copy)
+struct PairWindow {
     upper: u64,
     lower: u64,
     start: u64,

@@ -5,7 +5,6 @@ fn cue_label_size(data: [u64], names: [u8], index: u64) -> u64 {
     little_read(names, 4 * (field + 1)) - little_read(names, 4 * field)
 }
 
-@export("mixHeader")
 pub fn layout_wave_header(data: [u64], names: [u8], first: u64, end: u64, mut out: [u8]) -> u64 {
     if !valid_names(data, names) || first >= end || end > data[4] { return 0 }
     let count = 0u64

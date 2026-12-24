@@ -1,7 +1,7 @@
 namespace soundloom
 
 pub fn event_table(song: Song) -> Vec<u8> {
-    let bytes = std.text.to_bytes("track,voice,key,velocity,gain,pan,start_tick,end_tick,start_frame,end_frame\n")
+    let bytes = std.bytes.of_str("track,voice,key,velocity,gain,pan,start_tick,end_tick,start_frame,end_frame\n")
     for i in 0..song.tracks.len() {
         let t = song.tracks[i]
         let index = i + 1

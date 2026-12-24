@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct WrittenHold {
+@derive(Copy)
+struct WrittenHold {
     site: ScoreSite,
     after: u64,
     duration: u64,

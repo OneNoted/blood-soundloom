@@ -20,7 +20,7 @@ fn folder(path: str) -> str {
 
 fn section(line: str, prefix: str) -> Section fails { Invalid } {
     let fields: Vec<str> = []
-    let rest = line
+    let rest = line.clone()
     for i in 0..4 {
         let pair = rest.split_once(" ") ?? fail Invalid { why: "expected NAME GAIN PLAYS TRANSITION FILE" }
         fields.push(pair.before)
@@ -31,7 +31,7 @@ fn section(line: str, prefix: str) -> Section fails { Invalid } {
     let selector = ""
     if rest.starts_with("@") && rest.contains(" ") {
         let parts = rest.split_once(" ") ?? fail Invalid { why: "missing selector path" }
-        selector = parts.before[1..parts.before.len()]
+        selector = parts.before[1..parts.before.len()].clone()
         rest = parts.after.trim()
         if selector == "" || !rest.ends_with(".wav") { fail Invalid { why: "expected a selector followed by a WAV path" } }
     }
@@ -39,7 +39,7 @@ fn section(line: str, prefix: str) -> Section fails { Invalid } {
         fail Invalid { why: "expected a relative source path" }
     }
     let item = Section {
-        name: name,
+        name: name.clone(),
         path: "$prefix$rest",
         selector: selector,
         gain: number(fields[1], 0, 100)?,

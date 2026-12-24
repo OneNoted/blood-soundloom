@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct Dynamics {
+@derive(Copy)
+struct Dynamics {
     threshold: f64,
     attack: f64,
     release: f64,
@@ -10,7 +11,8 @@ copy struct Dynamics {
     gate: bool = false,
 }
 
-copy struct Detector {
+@derive(Copy)
+struct Detector {
     gain: f64 = 1.0,
     minimum: f64 = 1.0,
     started: bool = false,

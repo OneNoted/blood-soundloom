@@ -19,7 +19,7 @@ test "packed rehearsals refuse corrupt dimensions or reversed frame windows" {
     assert plan[3] == 1
     let q = note_start(plan.view_of())
     for i in [0u64,1u64,2u64,3u64,4u64,5u64,6u64,7u64,8u64,q,q+1,q+2,q+3,q+4] {
-        let copy = plan
+        let copy = plan.clone()
         copy[i] = 9000000000
         assert !valid_practice(copy.view_of())
     }

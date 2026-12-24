@@ -59,7 +59,7 @@ fn restrict_voices(mut limits: SearchLimits, staff: StaffDraft, plan: VoicePlan,
         let bar = if w.len() == 6 { number(w[5],1,count)? } else { count }
         let i = plan.chart.len()-1
         while plan.chart[i].site.bar > bar { i -= 1 }
-        limits.cadences.push(CadenceTarget { index: i, high: a, low: b, style: w[4] })
+        limits.cadences.push(CadenceTarget { index: i, high: a, low: b, style: w[4].clone() })
     }
 }
 

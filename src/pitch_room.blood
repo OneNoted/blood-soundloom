@@ -1,13 +1,15 @@
 namespace soundloom
 
-copy struct PitchRoom {
+@derive(Copy)
+struct PitchRoom {
     low: u64,
     high: u64,
     lower: i64,
     raise: i64,
 }
 
-copy struct PitchChoices {
+@derive(Copy)
+struct PitchChoices {
     preferred: i64,
     other: i64,
 }

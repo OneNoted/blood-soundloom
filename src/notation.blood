@@ -20,7 +20,8 @@ struct PrintedEvent {
     rest_column: u64 = 0,
 }
 
-copy struct PrintedBar {
+@derive(Copy)
+struct PrintedBar {
     start: u64,
     end: u64,
     first: u64,

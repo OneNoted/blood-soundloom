@@ -6,7 +6,6 @@ fn put_word(mut out: [u8], offset: u64, value: u64) {
     }
 }
 
-@export("wave")
 pub fn loop_wave(pcm: [i32], rate: u64, mut out: [u8]) -> bool {
     if rate < 8000 || rate > 48000 || pcm.len() % 2 != 0 { return false }
     let bytes = 2 * pcm.len()

@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct Chunk {
+@derive(Copy)
+struct Chunk {
     tag: u64,
     start: u64,
     size: u64,
@@ -18,10 +19,10 @@ struct Recording {
 
 fn read_exact(fd: std.os.Fd, offset: u64, size: u64) -> Vec<u8> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     if size > 4194304 { fail Invalid { why: "requested block larger than 4 MiB" } }
-    let bytes: Vec<u8> = []
+    let bytes = std.bytes.Bytes.new()
     let got = std.sys.Fs.read_at(fd, offset, size, mut bytes)?
     if got != size { fail Invalid { why: "truncated WAV at byte $offset" } }
-    bytes
+    bytes.into_vec()
 }
 
 fn fourcc(text: str) -> u64 {
@@ -77,20 +78,20 @@ pub fn recording(path: str) -> Recording needs { std.sys.Fs } fails { Invalid, s
     if format.len() == 0 || first == 0 { fail Invalid { why: "missing fmt or data" } }
     let pcm = pcm_format(format)?
     if bytes == 0 || bytes % pcm.stride != 0 { fail Invalid { why: "expected complete PCM frames" } }
-    Recording { path: path, pcm: pcm, format: format, offset: first, frames: bytes / pcm.stride, metadata: metadata }
+    Recording { path: path.clone(), pcm: pcm, format: format, offset: first, frames: bytes / pcm.stride, metadata: metadata }
 }
 
 fn describe_wav(rec: Recording) needs { std.sys.Stdio, std.sys.Fs } fails { Invalid, std.sys.IoError } {
     let marks = load_markers(rec)?
     let fmt = rec.pcm
-    std.sys.Stdio.println("${fmt.channels} ch, ${fmt.rate} Hz, ${fmt.precision}-bit PCM in ${fmt.bits} bits")
-    std.sys.Stdio.println("${rec.frames} frames, ${rec.frames * 1000 / fmt.rate} ms, PCM at byte ${rec.offset}")
+    say("${fmt.channels} ch, ${fmt.rate} Hz, ${fmt.precision}-bit PCM in ${fmt.bits} bits")
+    say("${rec.frames} frames, ${rec.frames * 1000 / fmt.rate} ms, PCM at byte ${rec.offset}")
     if marks.sampler {
         let cents = (marks.fraction * 10000 + 2147483648) / 4294967296
-        std.sys.Stdio.println("root MIDI ${marks.root} + $cents/10000 semitones")
+        say("root MIDI ${marks.root} + $cents/10000 semitones")
     }
-    for cue in named_cues(marks) { std.sys.Stdio.println("cue ${cue.frame} ${cue.label}") }
+    for cue in named_cues(marks) { say("cue ${cue.frame} ${cue.label}") }
     for item in marks.loops {
-        std.sys.Stdio.println("loop ${item.start}..${item.end} type ${item.kind} plays ${item.plays}")
+        say("loop ${item.start}..${item.end} type ${item.kind} plays ${item.plays}")
     }
 }

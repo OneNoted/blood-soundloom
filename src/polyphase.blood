@@ -15,7 +15,7 @@ fn kernel(x: f64, cutoff: f64, radius: f64) -> f64 {
 }
 
 fn filter_bank(clock: SampleClock) -> FilterBank {
-    let taps = Vec.filled(tap_count(clock), 0.0)
+    let taps = Vec.filled(tap_count(clock), 0.0f64)
     filter_taps(clock, mut taps)
     FilterBank { clock: clock, taps: taps }
 }

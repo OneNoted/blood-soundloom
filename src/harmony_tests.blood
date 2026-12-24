@@ -23,7 +23,7 @@ test "all supported chords have a root, no malformed slash bass slips through" {
 }
 
 test "a chord line ends at the measured boundary even across a pickup" {
-    let rows = [
+    let rows: Vec<StaffLine> = [
         StaffLine { line: 5, text: "chords -" },
         StaffLine { line: 6, text: "  chords Gm7:24   A7/C#" },
         StaffLine { line: 7, text: "chords Dm" }
@@ -38,7 +38,7 @@ test "a chord line ends at the measured boundary even across a pickup" {
 test "chord rhythms cannot spill, underfill or omit a non-final duration" {
     let m = staff_meter("meter 4/4")?
     for row in ["chords","chords C G","chords C:72 Dm:48","chords F:48","chords G:96 C","chords C:0 F","chords C:12:8"] {
-        let issue = try { progression([StaffLine { line: 6, text: row }],m,1)?; "" } catch { Invalid { why } => why }
+        let issue = try { progression([StaffLine { line: 6, text: row.clone() }],m,1)?; "" } catch { Invalid { why } => why }
         assert issue.contains("line 6")
     }
     let issue = try { progression([],m,4)?; "" } catch { Invalid { why } => why }

@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct Biquad {
+@derive(Copy)
+struct Biquad {
     b0: f64,
     b1: f64,
     b2: f64,
@@ -8,12 +9,14 @@ copy struct Biquad {
     a2: f64,
 }
 
-copy struct DelayPair {
+@derive(Copy)
+struct DelayPair {
     z1: f64 = 0.0,
     z2: f64 = 0.0,
 }
 
-copy struct StereoDelay {
+@derive(Copy)
+struct StereoDelay {
     left: DelayPair = DelayPair {},
     right: DelayPair = DelayPair {},
 }

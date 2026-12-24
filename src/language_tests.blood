@@ -90,5 +90,5 @@ test "event export separates chords and reports tempo-adjusted endpoints" {
     let song = parse("tempo 120\nat 24 60\ntriangle 21@15 - C4+G4!80")?
     let bytes = event_table(song)
     let expected = "track,voice,key,velocity,gain,pan,start_tick,end_tick,start_frame,end_frame\n1,triangle,60,80,21,15,24,48,8000,24000\n1,triangle,67,80,21,15,24,48,8000,24000\n"
-    assert bytes == std.text.to_bytes(expected)
+    assert bytes == std.bytes.of_str(expected)
 }

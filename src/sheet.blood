@@ -4,7 +4,7 @@ fn sheet_name(path: str) -> str {
     let parts = path.split("/")
     let name = parts[parts.len()-1]
     if name.ends_with(".staff") { name = name[0..name.len()-6] }
-    let bytes = std.text.to_bytes(name)
+    let bytes = std.bytes.of_str(name)
     for i in 0..bytes.len() {
         if bytes[i] == '-' || bytes[i] == '_' { bytes[i] = ' ' }
     }
@@ -42,7 +42,7 @@ fn sheet_document(score: CheckedScore, title: str, part: str, practice: bool, re
     let name = xml_text(title)
     let group = if part == "" { "Full score" } else { part }
     let meter = score.staff.meter
-    let out = std.text.to_bytes("<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>$name</title>")
+    let out = std.bytes.of_str("<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>$name</title>")
     sheet_style(mut out)
     out.push_str("</head><body><main data-rate='${score.song.rate}' data-frames='${position(score.song,score.song.ticks,score.song.rate)}' data-bars='${book.bars.len()}'>")
     out.push_str("<header><h1>$name</h1>$group · ${score.staff.k.name} · ${meter.beats}/${meter.unit} · ${book.bars.len()} bars")

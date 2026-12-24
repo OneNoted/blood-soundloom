@@ -21,7 +21,7 @@ fn staff_summary(score: CheckedScore) -> str {
 }
 
 fn staff_table(score: CheckedScore) -> Vec<u8> {
-    let out = std.text.to_bytes("part,line,column,bar,tick,start,end,pitch\n")
+    let out = std.bytes.of_str("part,line,column,bar,tick,start,end,pitch\n")
     for i in 0..score.maps.len() {
         let name = score.staff.parts[i].name
         let track = score.song.tracks[i]
@@ -36,7 +36,7 @@ fn staff_table(score: CheckedScore) -> Vec<u8> {
 
 fn chart_table(score: CheckedScore) -> Vec<u8> fails { Invalid } {
     if score.chart.len() == 0 { fail Invalid { why: "declare a harmony group and chord changes first" } }
-    let out = std.text.to_bytes("bar,tick,start,end,start_frame,end_frame,chord,bass,tones,line,column\n")
+    let out = std.bytes.of_str("bar,tick,start,end,start_frame,end_frame,chord,bass,tones,line,column\n")
     for mark in score.chart {
         let start = position(score.song,mark.start,score.song.rate)
         let end = position(score.song,mark.end,score.song.rate)

@@ -10,7 +10,7 @@ fn rewrite_key_line(mut out: Vec<u8>, raw: str, kind: str, target: Scale, shift:
         if at == raw.len() { break }
         let first = at
         while at < raw.len() && raw.byte(at) > 32 { at += 1 }
-        let word = raw[first..at]
+        let word = raw[first..at].clone()
         if index == 0 { out.push_str(word) }
         else if kind == "key" {
             if index == 1 { out.push_str(target.name.split(" ")[0]) }
@@ -70,7 +70,7 @@ pub fn rekey_staff(source: str, tonic: str, policy: str) -> Vec<u8> fails { Inva
 pub fn change_register(source: str, name: str, octaves: i64) -> Vec<u8> fails { Invalid } {
     if octaves < -7 || octaves > 7 || octaves == 0 { fail Invalid { why: "choose one to seven octaves up or down" } }
     let score = check_staff(source)?
-    let plan = KeyPlan { target: score.staff.k, shifts: Vec.filled(score.staff.parts.len(),0i64) }
+    let plan = KeyPlan { target: score.staff.k.clone(), shifts: Vec.filled(score.staff.parts.len(),0i64) }
     for i in 0..score.staff.parts.len() {
         if score.staff.parts[i].name != name { continue }
         plan.shifts[i] = octaves*12

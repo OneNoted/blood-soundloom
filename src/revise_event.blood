@@ -3,7 +3,7 @@ namespace soundloom
 fn new_pitch(written: str) -> str fails { Invalid } {
     let name = if written.starts_with("?") { written[1..written.len()] } else { written }
     if pitch(name) == 0 { fail Invalid { why: "choose a pitch such as C4 or ?F#4" } }
-    written
+    written.clone()
 }
 
 fn revise_tones(head: str, index: u64, key: u64, k: Scale, action: str, value: str) -> str fails { Invalid } {
@@ -16,8 +16,8 @@ fn revise_tones(head: str, index: u64, key: u64, k: Scale, action: str, value: s
         if target < 12 || target > 107 { fail Invalid { why: "transposition exceeds C0 to B7" } }
         chord[index] = scale_spelling(k,target.to_u64())
     } else if action == "borrow" && key != 0 {
-        let name = chord[index]
-        chord[index] = if name.starts_with("?") { name[1..name.len()] } else { "?$name" }
+        let name = chord[index].clone()
+        chord[index] = if name.starts_with("?") { name[1..name.len()].clone() } else { "?$name" }
     } else if action == "remove" { chord[index] = "" }
     else if action == "add" {
         if key == 0 { chord[0] = new_pitch(value)? }
@@ -36,7 +36,7 @@ fn revise_event(token: str, key: u64, k: Scale, action: str, value: str) -> str 
     let index = pitch_index(token,key)?
     let dynamic = token.split("!")
     let body = dynamic[0].split(":")
-    let head = body[0]
+    let head = body[0].clone()
     let duration = if body.len() == 2 { ":${body[1]}" } else { "" }
     let velocity = if dynamic.len() == 2 { "!${dynamic[1]}" } else { "" }
     if action == "duration" {

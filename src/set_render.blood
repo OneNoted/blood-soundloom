@@ -77,7 +77,7 @@ fn play_section(fd: std.os.Fd, player: Player, section: Section, frames: u64, ov
 fn play_clip(fd: std.os.Fd, clip: Clip, section: Section, overlap: u64, mut tail: Vec<i64>) needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     match clip.source {
         Source.Score { song } => {
-            play_section(fd, Player.Synth { song: song }, section, clip.frames, overlap, mut tail)?
+            play_section(fd, Player.Synth { song: song.clone() }, section, clip.frames, overlap, mut tail)?
         },
         Source.Studio { data } => {
             let pcm = render_grid(data, clip.frames)?
@@ -87,7 +87,7 @@ fn play_clip(fd: std.os.Fd, clip: Clip, section: Section, overlap: u64, mut tail
             let input = std.sys.Fs.open(rec.path, .Read)?
             defer { let _ = try std.sys.Fs.close(move input) }
             let bank = filter_bank(sample_clock(rec.pcm.rate, 24000)?)
-            let tape = Player.Recording { rec: rec, bank: bank, input: input }
+            let tape = Player.Recording { rec: rec.clone(), bank: bank, input: input }
             play_section(fd, tape, section, clip.frames, overlap, mut tail)?
         },
     }

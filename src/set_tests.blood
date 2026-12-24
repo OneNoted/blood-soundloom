@@ -26,7 +26,8 @@ test "set schedule overlaps adjacent takes and offsets later cues" {
 
 test "prevent three-way overlaps and timelines past one hour" {
     let items = parse_set("A 80 1 0 a\nB 80 1 -750 b\nC 90 1 -500 c", "show.set")?
-    for lengths in [[24000u64,24000u64,24000u64], [25000u64,25000u64,200u64], [86400000u64,48000u64,48000u64]] {
+    let cases: Vec<Vec<u64>> = [[24000,24000,24000], [25000,25000,200], [86400000,48000,48000]]
+    for lengths in cases {
         let rejected = try { schedule(items, lengths)?; false } catch { Invalid { .. } => true }
         assert rejected
     }
@@ -70,12 +71,14 @@ test "a stereo fade includes both endpoints and survives block cuts" {
 }
 
 test "set blocks scale cached Studio frames and native scores identically" {
+    provide { std.sys.MemFs } {
     let song = parse("tempo 120\nsquare 50@25 A4:24")?
     let samples = section_pcm(Player.Synth { song: song }, 960, 1, 50)?
     assert samples[0] == -8192 && samples[1] == -4096
     let cache: Vec<i32> = [-16384, -8192]
     let direct = section_pcm(Player.Buffer { pcm: cache }, 0, 1, 50)?
     assert direct[0] == -8192 && direct[1] == -4096
+    }
 }
 
 test "WAV sources share the set time base and amplify both sides of mono" {

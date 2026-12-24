@@ -71,7 +71,7 @@ test "expanded patterns are checked for key, range and polyphony" {
     let part = staff_part("part Lead mono C4 C5 bell 20",1)?
     let site = ScoreSite { line: 9, column: 4, bar: 1, tick: 0 }
     let report = StaffReport {}
-    let patterns = [Pattern { name: "test", voice: sequence("C4+E4 B4 C5")? }]
+    let patterns: Vec<Pattern> = [Pattern { name: "test", voice: sequence("C4+E4 B4 C5")? }]
     check_event("@test^1",patterns,k,part,site,mut report)?
     assert report.total == 3
     assert report.errors[0].contains("C#4") && report.errors[1].contains("simultaneous")

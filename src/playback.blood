@@ -1,6 +1,5 @@
 namespace soundloom
 
-@export("stepFrame")
 pub fn step_frame(bpm: u64, swing: u64, rate: u64, step: u64) -> u64 {
     let units = step * 100 + (step % 2) * swing
     units * rate * 15 / (bpm * 100)
@@ -24,7 +23,6 @@ fn master(value: i32, gain: i32) -> i32 {
     scaled
 }
 
-@export("playBar")
 pub fn play_bar(data: [u8], pattern: u64, bar: u64, rate: u64, mut out: [i32]) -> u64 {
     if !valid(data) || pattern >= 8 || bar >= 16 || rate < 8000 || rate > 48000 { return 0 }
     let bpm = data[3].to_u64()

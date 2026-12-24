@@ -45,7 +45,7 @@ fn measure_columns(lines: Vec<NotationLine>, bar: u64, score: CheckedScore, mut 
         if columns.len() != 0 && columns[columns.len()-1].tick == tick { continue }
         let col = BeatColumn { tick: tick }
         if harmony < score.chart.len() && score.chart[harmony].start == tick {
-            col.chord = score.chart[harmony].symbol.name
+            col.chord = score.chart[harmony].symbol.name.clone()
             col.chord_line = score.chart[harmony].site.line
             col.chord_column = score.chart[harmony].site.column
             col.right = col.chord.len()*9+12

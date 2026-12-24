@@ -64,8 +64,8 @@ fn fft(mut re: Vec<f64>, mut im: Vec<f64>, inverse: bool) fails { Invalid } {
 
 fn autocorrelation(samples: Vec<f64>) -> Vec<f64> fails { Invalid } {
     let n = transform_size(samples.len() * 2)?
-    let re = Vec.filled(n, 0.0)
-    let im = Vec.filled(n, 0.0)
+    let re = Vec.filled(n, 0.0f64)
+    let im = Vec.filled(n, 0.0f64)
     for i in 0..samples.len() { re[i] = samples[i] }
     fft(mut re, mut im, false)?
     for i in 0..n {

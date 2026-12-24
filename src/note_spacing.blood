@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct PrintedDuration {
+@derive(Copy)
+struct PrintedDuration {
     ticks: u64,
     base: u64 = 0,
     dot: bool = false,

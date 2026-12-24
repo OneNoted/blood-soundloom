@@ -12,7 +12,6 @@ fn slot_header(mut bytes: [u8], pos: u64, root: u8, mode: u8, reverse: u8, count
     put_word(mut bytes, pos + 20, end_loop)
 }
 
-@export("sampleEdit")
 pub fn sample_edit(mut kit: [u8], row: u64, root: u8, mode: u8, reverse: u8, first: u64, end: u64, begin_loop: u64, end_loop: u64) -> bool {
     let pos = sample_slot(kit, row)
     if pos == 0 { return false }
@@ -22,7 +21,6 @@ pub fn sample_edit(mut kit: [u8], row: u64, root: u8, mode: u8, reverse: u8, fir
     true
 }
 
-@export("replaceSample")
 pub fn replace_sample(kit: [u8], row: u64, pcm: [u8], root: u8, mut out: [u8]) -> u64 {
     if row >= 8 || pcm.len() % 2 != 0 || pcm.len() > 240000 { return 0 }
     if pcm.len() > 0 && (root < 12 || root > 107) { return 0 }
@@ -59,7 +57,6 @@ fn bounded(frame: u64, low: u64, high: u64) -> u64 {
     frame
 }
 
-@export("moveBoundary")
 pub fn move_boundary(mut kit: [u8], row: u64, field: u64, frame: u64, snap: bool) -> bool {
     let pos = sample_slot(kit, row)
     if pos == 0 || field >= 4 { return false }

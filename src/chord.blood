@@ -9,7 +9,7 @@ struct ChordSymbol {
 
 fn class_name(value: u64) -> str {
     let labels = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"]
-    labels[value % 12]
+    labels[value % 12].clone()
 }
 
 fn class_names(mask: u64) -> str {
@@ -54,7 +54,7 @@ fn chord_tones(quality: str, root: u64) -> u64 fails { Invalid } {
 }
 
 fn chord_symbol(name: str) -> ChordSymbol fails { Invalid } {
-    if name == "-" { return ChordSymbol { name: name, root: 0, bass: 0, tones: 0 } }
+    if name == "-" { return ChordSymbol { name: name.clone(), root: 0, bass: 0, tones: 0 } }
     let parts = name.split("/")
     let base = parts[0]
     if parts.len() > 2 || base.len() == 0 || base.byte(0) < 'A' || base.byte(0) > 'G' { fail Invalid { why: "write a chord such as C or Dm/F" } }
@@ -70,5 +70,5 @@ fn chord_symbol(name: str) -> ChordSymbol fails { Invalid } {
             fail Invalid { why: "choose a bass for $name from ${class_names(tones)}" }
         }
     }
-    ChordSymbol { name: name, root: key%12, bass: bass%12, tones: tones }
+    ChordSymbol { name: name.clone(), root: key%12, bass: bass%12, tones: tones }
 }

@@ -44,7 +44,6 @@ fn ride_value(ride: [u64], pos: u64, field: u64, frame: u64) -> i64 {
     value + (next - value) * (frame - ride[pos]).to_i64() / (ride[pos + 3] - ride[pos]).to_i64()
 }
 
-@export("sumTrack")
 pub fn sum_track(mut out: [i32], samples: [i32], offset: u64, level: u64, pan: u64, master: u64, ride: [u64]) -> bool {
     if out.len() != samples.len() || samples.len() % 2 != 0 || !valid_ride(ride) { return false }
     if level > 200 || pan > 100 || master > 200 || offset > 86400000 { return false }

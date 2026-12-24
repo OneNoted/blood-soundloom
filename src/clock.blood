@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct Tempo {
+@derive(Copy)
+struct Tempo {
     tick: u64,
     bpm: u64,
     nanos: u64,

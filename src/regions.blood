@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct Region {
+@derive(Copy)
+struct Region {
     line: u64,
     track: u64,
     source: u64,
@@ -26,7 +27,7 @@ fn place_regions(mut timeline: Timeline, words: Vec<str>, line: u64) fails { Inv
     if words.len() < 4 { fail Invalid { why: "expected play TRACK SOURCE START" } }
     let clock = timeline.clock
     let start = mix_time(words[3], clock)?
-    let region = Region {
+    let area = Region {
         line: line, track: track_index(timeline, words[1])?,
         source: asset_index(timeline, words[2])?, at: 0,
     }
@@ -37,21 +38,21 @@ fn place_regions(mut timeline: Timeline, words: Vec<str>, line: u64) fails { Inv
     while i < words.len() {
         let option = words[i]
         if seen.contains(option) { fail Invalid { why: "duplicate $option" } }
-        seen.push(option)
+        seen.push(option.clone())
         i += 1
         if option == "gain" && i < words.len() {
-            region.gain = number(words[i], 0, 200)?
+            area.gain = number(words[i], 0, 200)?
             i += 1
             continue
         }
         if i + 2 > words.len() { fail Invalid { why: "incomplete $option" } }
         if option == "trim" {
-            region.first = mix_frame(words[i], clock)?
-            region.end = mix_frame(words[i + 1], clock)?
-            if region.end <= region.first { fail Invalid { why: "empty region" } }
+            area.first = mix_frame(words[i], clock)?
+            area.end = mix_frame(words[i + 1], clock)?
+            if area.end <= area.first { fail Invalid { why: "empty area" } }
         } else if option == "fade" {
-            region.attack = mix_frame(words[i], clock)?
-            region.release = mix_frame(words[i + 1], clock)?
+            area.attack = mix_frame(words[i], clock)?
+            area.release = mix_frame(words[i + 1], clock)?
         } else if option == "repeat" {
             count = number(words[i], 1, 2048)?
             spacing = mix_time(words[i + 1], clock)?
@@ -61,8 +62,8 @@ fn place_regions(mut timeline: Timeline, words: Vec<str>, line: u64) fails { Inv
     }
     if timeline.regions.len() + count > 2048 { fail Invalid { why: "more than 2048 clips" } }
     for n in 0..count {
-        region.at = repeat_frame(start, spacing, n, clock)?
-        timeline.regions.push(region)
+        area.at = repeat_frame(start, spacing, n, clock)?
+        timeline.regions.push(area)
     }
 }
 
@@ -95,7 +96,7 @@ pub fn parse_timeline(text: str) -> Timeline fails { Invalid } {
 
 fn resolve_timeline(source: Timeline, lengths: Vec<u64>) -> Timeline fails { Invalid } {
     if lengths.len() != source.sources.len() { fail Invalid { why: "missing source duration" } }
-    let result = source
+    let result = source.clone()
     let end = 0u64
     for i in 0..result.regions.len() {
         let r = result.regions[i]
@@ -103,7 +104,7 @@ fn resolve_timeline(source: Timeline, lengths: Vec<u64>) -> Timeline fails { Inv
         if r.end == 0 { r.end = available }
         if r.first >= r.end || r.end > available { fail Invalid { why: "line ${r.line}: trim exceeds source" } }
         let length = r.end - r.first
-        if r.attack > length || r.release > length { fail Invalid { why: "line ${r.line}: fade exceeds region" } }
+        if r.attack > length || r.release > length { fail Invalid { why: "line ${r.line}: fade exceeds area" } }
         if r.at + length > 86400000 || (source.length > 0 && r.at + length > source.length) {
             fail Invalid { why: "line ${r.line}: clip exceeds timeline" }
         }

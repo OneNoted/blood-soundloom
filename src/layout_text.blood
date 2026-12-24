@@ -73,7 +73,6 @@ fn emit_region(mut out: [u8], mut at: u64, data: [u64], names: [u8], r: Region) 
     emit_bytes(mut out, mut at, b"\n")
 }
 
-@export("writeLayout")
 pub fn write_layout(data: [u64], names: [u8], mut out: [u8]) -> u64 {
     if !valid_names(data, names) { return 0 }
     let at = 0u64

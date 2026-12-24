@@ -38,7 +38,7 @@ fn append_attack(mut bar: XmlBar, a: XmlAttack) fails { Invalid } {
         xml_tied_pitches(bar.events[n-1],a)?
         bar.events[n-1].duration += a.duration
         bar.events[n-1].start = a.start
-    } else { bar.events.push(a) }
+    } else { bar.events.push(a.clone()) }
     bar.ticks += a.duration
 }
 

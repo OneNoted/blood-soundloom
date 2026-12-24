@@ -79,10 +79,10 @@ fn xml_offset(doc: Vec<XmlNode>, node: u64, tick: u64, divisions: u64) -> u64 fa
 }
 
 fn xml_prelude(header: XmlHeader, pickup: u64) -> Vec<u8> fails { Invalid } {
-    let cues = header.speeds
+    let cues = header.speeds.clone()
     cues.sort()
     let initial = if cues.len() != 0 && cues[0] < 512 { cues[0] } else { 120u64 }
-    let out = std.text.to_bytes("tempo $initial\nrate 24000\n")
+    let out = std.bytes.of_str("tempo $initial\nrate 24000\n")
     let prior = initial
     for cue in cues {
         if cue == prior { continue }

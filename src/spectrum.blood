@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct Partial {
+@derive(Copy)
+struct Partial {
     hz: f64,
     level: f64,
 }
@@ -42,7 +43,7 @@ pub fn spectrum(samples: Vec<f64>, rate: u64, limit: u64) -> Vec<Partial> fails 
         re[i] *= w
     }
     while re.len() < n { re.push(0.0) }
-    let im = Vec.filled(n, 0.0)
+    let im = Vec.filled(n, 0.0f64)
     fft(mut re, mut im, false)?
     for i in 0..(n / 2 + 1) {
         let level = (re[i] * re[i] + im[i] * im[i]).sqrt() * 2.0 / weight

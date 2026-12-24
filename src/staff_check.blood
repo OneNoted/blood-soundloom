@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct WrittenRest {
+@derive(Copy)
+struct WrittenRest {
     site: ScoreSite,
     duration: u64,
 }
@@ -22,7 +23,7 @@ struct CheckedScore {
 }
 
 fn invalid_staff(report: StaffReport) -> str {
-    let bytes = std.text.to_bytes("${report.total} staff violations")
+    let bytes = std.bytes.of_str("${report.total} staff violations")
     for error in report.errors { bytes.push_str("\n$error") }
     if report.total > report.errors.len() { bytes.push_str("\nshowing first 32 diagnostics") }
     std.text.from_utf8_slice(bytes.view_of()) ?? "invalid staff"
@@ -38,7 +39,7 @@ fn check_bar(draft: StaffDraft, part: StaffPart, index: u64, mut out: Vec<u8>, m
     let site = ScoreSite { line: bar.line, column: marker+1, bar: index+1, tick: 0 }
     let pos = marker+1
     let line = bar.text.trim()
-    for token in line[1..line.len()].split(" ") {
+    for token in line[1..line.len()].clone().split(" ") {
         site.column = pos+1
         pos += token.len()+1
         if token == "" { continue }
@@ -76,7 +77,7 @@ fn compile_staff(text: str, mut report: StaffReport) -> CheckedScore fails { Inv
 
 fn rehearsal_draft(text: str, mut report: StaffReport) -> CheckedScore fails { Invalid } {
     let draft = read_staff(text)?
-    let out = draft.prelude
+    let out = draft.prelude.clone()
     let maps: Vec<PartMap> = []
     let count = draft.parts[0].bars.len()
     for part in draft.parts {

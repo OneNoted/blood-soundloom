@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct Sonority {
+@derive(Copy)
+struct Sonority {
     start: u64,
     end: u64,
     tones: u64,

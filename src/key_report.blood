@@ -8,11 +8,11 @@ fn projected_range(k: Scale, room: PitchRoom, shift: i64) -> str {
 }
 
 fn key_table(score: CheckedScore, policy: str) -> Vec<u8> fails { Invalid } {
-    if !["together","fit","up","down"].contains(policy) { fail Invalid { why: "choose together, up, down or fit" } }
+    if !any_of(["together","fit","up","down"], policy) { fail Invalid { why: "choose together, up, down or fit" } }
     let graph = register_graph(score)?
     let base = score.staff.k
     let fields = base.name.split(" ")
-    let out = std.text.to_bytes("source,mode,target,policy,part,lower,upper,played_low,played_high,shift,new_low,new_high,reason\n")
+    let out = std.bytes.of_str("source,mode,target,policy,part,lower,upper,played_low,played_high,shift,new_low,new_high,reason\n")
     for i in 0..12 {
         let target = if i == 0 { base } else { common_key(base,(i+base.tonic)%12)? }
         let name = target.name.split(" ")[0]
@@ -20,7 +20,7 @@ fn key_table(score: CheckedScore, policy: str) -> Vec<u8> fails { Invalid } {
         let plan = try { key_plan(score,graph,target,policy)? } catch {
             Invalid { why } => {
                 failure = why
-                KeyPlan { target: target, shifts: [] }
+                KeyPlan { target: target.clone(), shifts: [] }
             }
         }
         for j in 0..graph.rooms.len() {

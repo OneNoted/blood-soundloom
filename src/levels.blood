@@ -26,9 +26,10 @@ fn bounded_decimal(text: str, low: f64, high: f64) -> f64 fails { Invalid } {
     n
 }
 
-fn amplitude(db: f64) -> f64 { 10.0.pow(db / 20.0) }
+fn amplitude(db: f64) -> f64 { 10.0f64.pow(db / 20.0) }
 
-copy struct Fade {
+@derive(Copy)
+struct Fade {
     attack: u64,
     release: u64,
     curve: u8,

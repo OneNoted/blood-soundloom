@@ -26,7 +26,7 @@ fn xml_name(mut r: XmlInput) -> str fails { Invalid } {
         r.at += 1
     }
     if r.at == start || r.at-start > 128 { fail Invalid { why: "expected XML name at byte $start" } }
-    r.source[start..r.at]
+    r.source[start..r.at].clone()
 }
 
 fn xml_skip(mut r: XmlInput, terminator: str) fails { Invalid } {
@@ -53,14 +53,14 @@ fn xml_field(mut r: XmlInput) -> XmlField fails { Invalid } {
         r.at += 1
     }
     if r.at == r.source.len() { fail Invalid { why: "unterminated attribute $name" } }
-    let value = r.source[start..r.at]
+    let value = r.source[start..r.at].clone()
     r.at += 1
     XmlField { name: name, value: value }
 }
 
 fn read_partwise(source: str) -> Vec<XmlNode> fails { Invalid } {
     if source.len() > 16777216 { fail Invalid { why: "choose uncompressed MusicXML up to 16 MiB" } }
-    let r = XmlInput { source: source }
+    let r = XmlInput { source: source.clone() }
     if source.len() >= 3 && source.byte(0) == 239 && source.byte(1) == 187 && source.byte(2) == 191 { r.at = 3 }
     let stack: Vec<u64> = []
     let doc: Vec<XmlNode> = []
@@ -86,7 +86,7 @@ fn read_partwise(source: str) -> Vec<XmlNode> fails { Invalid } {
             let i = stack[stack.len()-1]
             if doc[i].tag != name { fail Invalid { why: "expected closing ${doc[i].tag} at byte ${r.at}" } }
             doc[i].after = doc.len()
-            stack.pop()
+            stack.truncate(stack.len()-1)
             continue
         }
         let name = xml_name(mut r)?

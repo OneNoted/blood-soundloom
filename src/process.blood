@@ -1,11 +1,13 @@
 namespace soundloom
 
-copy struct StageMemory {
+@derive(Copy)
+struct StageMemory {
     filter: StereoDelay = StereoDelay {},
     detector: Detector = Detector {},
 }
 
-copy struct LevelStats {
+@derive(Copy)
+struct LevelStats {
     peak: f64 = 0.0,
     energy: f64 = 0.0,
     count: u64 = 0,

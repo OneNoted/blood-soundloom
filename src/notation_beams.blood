@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct BeamGroup {
+@derive(Copy)
+struct BeamGroup {
     limit: u64,
     flags: u64 = 0,
     down: bool = false,

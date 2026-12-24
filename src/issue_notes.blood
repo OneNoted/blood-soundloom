@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct NoteRef {
+@derive(Copy)
+struct NoteRef {
     part: u64,
     note: u64,
 }

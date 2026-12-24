@@ -2,7 +2,8 @@ namespace soundloom
 
 struct Invalid { why: str }
 
-copy struct Note {
+@derive(Copy)
+struct Note {
     key: u64,
     velocity: u64 = 100,
     start: u64,
@@ -50,7 +51,7 @@ fn expand(line: str, patterns: Vec<Pattern>) -> Voice fails { Invalid } {
             continue
         }
         if token.starts_with("@") {
-            let ref = token[1..token.len()].split("^")
+            let ref = token[1..token.len()].clone().split("^")
             if ref.len() > 2 { fail Invalid { why: "bad interval in $token" } }
             let name = ref[0]
             let shift = if ref.len() == 2 { interval(ref[1])? } else { 0i64 }

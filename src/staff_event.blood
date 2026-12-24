@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct ScoreSite {
+@derive(Copy)
+struct ScoreSite {
     line: u64,
     column: u64,
     bar: u64,
@@ -30,13 +31,19 @@ struct StaffEvent {
     borrowed: Vec<u64> = [],
 }
 
+fn leading_pitch(token: str, start: u64) -> u64 {
+    let end = start
+    while end < token.len() && token.byte(end) != '+' && token.byte(end) != ':' && token.byte(end) != '!' { end += 1 }
+    pitch(token[start..end])
+}
+
 fn staff_event(token: str, patterns: Vec<Pattern>) -> StaffEvent fails { Invalid } {
     if token.starts_with("~") {
-        return StaffEvent { text: token, voice: Voice { ticks: continuation_ticks(token)? } }
+        return StaffEvent { text: token.clone(), voice: Voice { ticks: continuation_ticks(token)? } }
     }
     if token.starts_with("x") { fail Invalid { why: "put repeats inside a named pattern or write each bar" } }
     if token == "|" { fail Invalid { why: "start each bar on a separate line" } }
-    let text = token
+    let text = token.clone()
     let borrowed: Vec<u64> = []
     if token.contains("?") {
         if token.starts_with("@") || token.len() > 128 { fail Invalid { why: "authorize individual written pitches only" } }
@@ -45,7 +52,7 @@ fn staff_event(token: str, patterns: Vec<Pattern>) -> StaffEvent fails { Invalid
         for i in 0..token.len() {
             let c = token.byte(i)
             if c == '?' {
-                let key = pitch(token[i+1..token.len()].split("+")[0].split(":")[0].split("!")[0])
+                let key = leading_pitch(token,i+1)
                 if !prefix || key == 0 { fail Invalid { why: "place ? before a written pitch such as ?F#4" } }
                 borrowed.push(key)
             } else { clean.push(c) }
@@ -53,7 +60,7 @@ fn staff_event(token: str, patterns: Vec<Pattern>) -> StaffEvent fails { Invalid
         }
         text = std.text.from_utf8_slice(clean.view_of()) ?? fail Invalid { why: "invalid note text" }
     }
-    StaffEvent { text: text, voice: expand(text,patterns)?, borrowed: borrowed }
+    StaffEvent { text: text.clone(), voice: expand(text,patterns)?, borrowed: borrowed }
 }
 
 fn check_event(token: str, patterns: Vec<Pattern>, k: Scale, part: StaffPart, site: ScoreSite, mut report: StaffReport) -> StaffEvent fails { Invalid } {

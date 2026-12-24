@@ -25,7 +25,6 @@ fn memory_pcm(bytes: [u8], pcm: Pcm, frames: u64, mut taps: [f64], mut plane: [f
     true
 }
 
-@export("importSample")
 pub fn import_sample(source: [u8], kit: [u8], row: u64, key: u8, mut taps: [f64], mut plane: [f64], mut work: [i64], mut pcm: [u8], mut result: [u8]) -> u64 {
     let info = SampleFile {}
     let status = scan_sample(source, key, mut info)

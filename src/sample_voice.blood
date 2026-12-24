@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct SampleVoice {
+@derive(Copy)
+struct SampleVoice {
     offset: u64,
     first: u64,
     end: u64,
@@ -51,7 +52,6 @@ fn voice_index(voice: SampleVoice, index: u64) -> u64 {
     if voice.reverse { voice.end - 1 - frame } else { voice.first + frame }
 }
 
-@export("sampleCursor")
 pub fn sample_cursor(kit: [u8], row: u64, age: u64) -> u64 {
     let pos = sample_slot(kit, row)
     if pos == 0 { return 0 }
@@ -92,7 +92,6 @@ fn sample_hit(mut out: [i32], kit: [u8], voice: SampleVoice, shape: Shape, rate:
     }
 }
 
-@export("previewKit")
 pub fn preview_kit(data: [u8], kit: [u8], row: u64, key: u8, rate: u64, mut pcm: [i32]) -> bool {
     if kit.len() == 0 { return preview(data, row, key, rate, mut pcm) }
     if !valid_kit(kit) || row >= 8 { return false }

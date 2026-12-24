@@ -1,17 +1,13 @@
 namespace soundloom
 
-@export("size")
 pub fn project_size() -> u64 { 4192 }
 
-@export("lane")
 pub fn lane(row: u64) -> u64 { 32 + row * 8 }
 
-@export("cell")
 pub fn cell(pattern: u64, row: u64, step: u64) -> u64 {
     96 + (pattern * 128 + row * 16 + step) * 4
 }
 
-@export("reset")
 pub fn reset(mut data: [u8]) -> bool {
     if data.len() != project_size() { return false }
     for i in 0..data.len() { data[i] = 0 }
@@ -45,7 +41,6 @@ fn valid_key(kind: u8, key: u8) -> bool {
     key >= 12 && key <= 107
 }
 
-@export("valid")
 pub fn valid(data: [u8]) -> bool {
     if data.len() != project_size() { return false }
     if data[0] != 83 || data[1] != 76 || data[2] != 1 { return false }

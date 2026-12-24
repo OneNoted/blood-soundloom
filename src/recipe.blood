@@ -8,7 +8,8 @@ enum Processor {
     Dynamic { curve: Dynamics },
 }
 
-copy struct Target {
+@derive(Copy)
+struct Target {
     peak: f64 = 0.0,
     rms: f64 = 0.0,
 }
@@ -67,7 +68,7 @@ fn recipe_stage(w: Vec<str>, rate: u64, channels: u64, frames: u64) -> Processor
 fn recipe_line(mut recipe: Recipe, line: str, rate: u64, channels: u64, frames: u64) fails { Invalid } {
     if recipe.depth != 0 { fail Invalid { why: "output must be last" } }
     let words: Vec<str> = []
-    for token in line.split(" ") { if token != "" { words.push(token) } }
+    for token in line.split(" ") { if token != "" { words.push(token.clone()) } }
     if words.len() == 0 { return }
     let n = words.len()
     if words[0] == "output" && (n == 2 || n == 4) {

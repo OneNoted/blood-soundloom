@@ -1,6 +1,5 @@
 namespace soundloom
 
-@export("snapFrame")
 pub fn snap_frame(bpm: u64, frame: u64, ticks: u64) -> u64 {
     if bpm < 30 || bpm > 300 || ticks == 0 || ticks > 384 || frame > 86400000 { return frame }
     let units = ticks * 60000
@@ -8,7 +7,6 @@ pub fn snap_frame(bpm: u64, frame: u64, ticks: u64) -> u64 {
     if snapped > 86400000 { 86400000u64 } else { snapped }
 }
 
-@export("resizeMix")
 pub fn resize_mix(mut data: [u64], frames: u64) -> bool {
     if !valid_layout(data) || frames == 0 || frames > 86400000 { return false }
     let saved = data[4]
@@ -18,7 +16,6 @@ pub fn resize_mix(mut data: [u64], frames: u64) -> bool {
     false
 }
 
-@export("dragClip")
 pub fn drag_clip(mut data: [u64], index: u64, mode: u64, track: u64, frame: u64, ticks: u64) -> bool {
     if !valid_layout(data) || index >= data[7] || mode > 3 || frame > 86400000 || ticks > 384 { return false }
     let r = read_region(data, index)

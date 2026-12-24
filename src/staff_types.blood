@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct StaffMeter {
+@derive(Copy)
+struct StaffMeter {
     ticks: u64,
     pickup: u64,
     beats: u64 = 0,
@@ -56,7 +57,7 @@ fn staff_part(line: str, index: u64) -> StaffPart fails { Invalid } {
     let high = pitch(w[4])
     if low == 0 || high == 0 || low > high { fail Invalid { why: "write low and high pitches in ascending order, e.g. C3 G5" } }
     StaffPart {
-        name: w[1], line: index, low: low, high: high, polyphony: voices,
+        name: w[1].clone(), line: index, low: low, high: high, polyphony: voices,
         sound: "${w[5]} ${w[6]}",
     }
 }

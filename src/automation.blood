@@ -1,6 +1,7 @@
 namespace soundloom
 
-copy struct Point {
+@derive(Copy)
+struct Point {
     tick: u64,
     value: u64,
 }

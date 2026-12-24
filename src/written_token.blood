@@ -18,7 +18,7 @@ fn written_token(source: str, line: u64, column: u64) -> WrittenToken fails { In
     while end < row.len() && row.byte(end) > 32 { end += 1 }
     let offset = 0u64
     for i in 0..(line-1) { offset += rows[i].len()+1 }
-    WrittenToken { start: offset+start, end: offset+end, text: row[start..end] }
+    WrittenToken { start: offset+start, end: offset+end, text: row[start..end].clone() }
 }
 
 fn replace_token(source: str, selection: WrittenToken, replacement: str) -> str {

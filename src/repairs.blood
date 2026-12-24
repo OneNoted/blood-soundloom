@@ -16,7 +16,7 @@ fn offer(mut report: StaffReport, token: str, key: u64, action: str, value: str,
         report.repairs.push(Repair { issue: issue, key: key, action: "unfold", value: "", title: "Expand this call" })
         return
     }
-    report.repairs.push(Repair { issue: issue, key: key, action: action, value: value, title: title })
+    report.repairs.push(Repair { issue: issue, key: key, action: action.clone(), value: value.clone(), title: title.clone() })
 }
 
 fn offer_pitch(mut report: StaffReport, token: str, event: StaffEvent, key: u64, replacement: str) {

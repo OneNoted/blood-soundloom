@@ -61,5 +61,5 @@ fn voice_file(path: str, output: str) needs { std.sys.Fs, std.sys.Stdio } fails 
     if std.sys.Fs.stat(path)?.len > 1048576 { fail Invalid { why: "template exceeds 1 MiB" } }
     let result = voice_source(std.sys.Fs.read_text(path)?)?
     save(output,result.bytes)?
-    std.sys.Stdio.println("voiced ${result.changes} changes, cost ${result.cost}, ${result.links} candidate links")
+    say("voiced ${result.changes} changes, cost ${result.cost}, ${result.links} candidate links")
 }

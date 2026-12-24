@@ -15,24 +15,24 @@ struct MixEngine {
 
 fn prepare_source(clip: Clip) -> Prepared fails { Invalid } {
     match clip.source {
-        Source.Score { song } => Prepared.Score { song: song },
+        Source.Score { song } => Prepared.Score { song: song.clone() },
         Source.Studio { data } => Prepared.Samples { pcm: render_grid(data, clip.frames)? },
-        Source.Audio { rec } => Prepared.Stream { rec: rec, bank: filter_bank(sample_clock(rec.pcm.rate, 24000)?) },
+        Source.Audio { rec } => Prepared.Stream { rec: rec.clone(), bank: filter_bank(sample_clock(rec.pcm.rate, 24000)?) },
     }
 }
 
 fn mix_usage(plan: Timeline, selection: Bounce) -> Vec<u64> {
     let usage = Vec.filled(plan.sources.len(), 0u64)
-    for region in plan.regions {
-        if region.gain == 0 || plan.tracks[region.track].level == 0 || !audible(plan, region.track, selection.track) { continue }
-        let piece = intersection(region, selection.start, selection.end - selection.start)
-        usage[region.source] += piece.count
+    for area in plan.regions {
+        if area.gain == 0 || plan.tracks[area.track].level == 0 || !audible(plan, area.track, selection.track) { continue }
+        let piece = intersection(area, selection.start, selection.end - selection.start)
+        usage[area.source] += piece.count
     }
     usage
 }
 
 fn prepare_bounce(production: Production, selection: Bounce) -> MixEngine needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
-    let engine = MixEngine { timeline: production.timeline }
+    let engine = MixEngine { timeline: production.timeline.clone() }
     let usage = mix_usage(production.timeline, selection)
     let available = 1440000u64
     for i in 0..production.clips.len() {
@@ -56,8 +56,8 @@ fn prepare_bounce(production: Production, selection: Bounce) -> MixEngine needs 
     }
     for i in 0..engine.timeline.tracks.len() {
         let group: Vec<Region> = []
-        for region in engine.timeline.regions {
-            if region.track == i { group.push(region) }
+        for area in engine.timeline.regions {
+            if area.track == i { group.push(area) }
         }
         engine.groups.push(group)
     }
@@ -69,7 +69,7 @@ fn read_source(source: Prepared, at: u64, count: u64) -> Vec<i32> needs { std.sy
     let wide: Vec<i64> = []
     match source {
         Prepared.Off => fail Invalid { why: "inactive source" },
-        Prepared.Score { song } => { wide = section_pcm(Player.Synth { song: song }, at, count, 100)? },
+        Prepared.Score { song } => { wide = section_pcm(Player.Synth { song: song.clone() }, at, count, 100)? },
         Prepared.Samples { pcm } => {
             for i in 0..(2 * count) { samples.push(pcm[at * 2 + i]) }
             return samples
@@ -77,7 +77,7 @@ fn read_source(source: Prepared, at: u64, count: u64) -> Vec<i32> needs { std.sy
         Prepared.Stream { rec, bank } => {
             let input = std.sys.Fs.open(rec.path, .Read)?
             defer { let _ = try std.sys.Fs.close(move input) }
-            let tape = Player.Recording { rec: rec, bank: bank, input: input }
+            let tape = Player.Recording { rec: rec.clone(), bank: bank.clone(), input: input }
             wide = section_pcm(tape, at, count, 100)?
         },
     }

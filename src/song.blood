@@ -83,7 +83,7 @@ fn parse_line(mut song: Song, mut patterns: Vec<Pattern>, mut defs: Vec<Definiti
             if !identifier(pair.before) { fail Invalid { why: "invalid binding name" } }
             let body = pair.after.trim()
             if !body.starts_with("=") { fail Invalid { why: "expected let NAME = expression" } }
-            evaluate(body[1..body.len()], patterns, defs)?
+            evaluate(body[1..body.len()].clone(), patterns, defs)?
         } else {
             expand(pair.after, patterns)?
         }
@@ -126,5 +126,5 @@ fn parse_line(mut song: Song, mut patterns: Vec<Pattern>, mut defs: Vec<Definiti
     song.notes += voice.notes.len()
     budget(song.notes, song.ticks)?
     if song.tracks.len() >= 64 { fail Invalid { why: "more than 64 tracks" } }
-    song.tracks.push(Track { instrument: kind, shape: shape, program: program, gain: gain, pan: pan, voice: voice })
+    song.tracks.push(Track { instrument: kind.clone(), shape: shape, program: program, gain: gain, pan: pan, voice: voice })
 }

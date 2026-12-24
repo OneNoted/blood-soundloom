@@ -5,12 +5,14 @@ struct Label {
     name: str,
 }
 
-copy struct Position {
+@derive(Copy)
+struct Position {
     id: u64,
     frame: u64,
 }
 
-copy struct SampleLoop {
+@derive(Copy)
+struct SampleLoop {
     start: u64,
     end: u64,
     kind: u64,
@@ -98,9 +100,9 @@ fn named_cues(marks: Markers) -> Vec<Cue> {
                 break
             }
         }
-        cues.push(Cue { label: label, frame: point.frame })
+        cues.push(Cue { label: label.clone(), frame: point.frame.clone() })
     }
-    cues
+    cues.clone()
 }
 
 fn load_markers(rec: Recording) -> Markers needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {

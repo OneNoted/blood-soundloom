@@ -37,7 +37,7 @@ fn parse_edit(args: Vec<str>, frames: u64, rate: u64) -> Job fails { Invalid } {
         } else if word == "cue" && i + 2 <= args.len() {
             let label = args[i + 1]
             if !identifier(label) || label.len() > 64 { fail Invalid { why: "invalid cue label" } }
-            edit.cues.push(Cue { label: label, frame: time_value(args[i], rate)? })
+            edit.cues.push(Cue { label: label.clone(), frame: time_value(args[i], rate)? })
             i += 2
         } else if word == "loop" && i + 3 <= args.len() {
             edit.loops.push(SampleLoop {
@@ -55,10 +55,10 @@ fn parse_edit(args: Vec<str>, frames: u64, rate: u64) -> Job fails { Invalid } {
     for c in edit.cues {
         if c.frame >= length { fail Invalid { why: "new cue outside output" } }
     }
-    for region in edit.loops {
-        if region.start >= region.end || region.end > length { fail Invalid { why: "new loop outside output" } }
+    for area in edit.loops {
+        if area.start >= area.end || area.end > length { fail Invalid { why: "new loop outside output" } }
     }
-    edit
+    edit.clone()
 }
 
 fn reverse_frames(mut bytes: Vec<u8>, stride: u64) {
@@ -94,7 +94,7 @@ fn edited_header(rec: Recording, job: Job, frames: u64) -> Vec<u8> needs { std.s
     }
     let cues = relocate_cues(named_cues(markers), job.range)
     let loops = relocate_loops(markers.loops, job.range)
-    for cue in job.cues { cues.push(cue) }
+    for cue in job.cues { cues.push(cue.clone()) }
     for item in job.loops { loops.push(item) }
     if cues.len() > 4096 || loops.len() > 256 { fail Invalid { why: "too many markers" } }
     audio_header(rec.format, frames, cues, loops, markers.root, markers.fraction, markers.sampler)?
