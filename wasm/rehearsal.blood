@@ -73,7 +73,7 @@ pub fn Rehearsal.answer(mut page: Rehearsal, request: RehearsalRequest, file: [u
             let checked = page.opened()?.score
             Answer { file: midi.write(checked.song, checked.titles())? }
         },
-        .Musicxml { title, part } => Answer { file: std.bytes.of_str(musicxml.write(page.opened()?.score, title, part)?) },
+        .Musicxml { title, part } => Answer { file: std.text.into_bytes(musicxml.write(page.opened()?.score, title, part)?).into_vec() },
     }
 }
 

@@ -7,15 +7,15 @@ fn write_kit(path: str, target: Target) needs { std.sys.Fs, std.sys.Stdio } fail
     let title = engrave.title_of(path)
     let name = title.replace(" ", "-")
     let files: Vec<(str, Vec<u8>)> = [
-        ("$name.staff", std.bytes.of_str(text)),
-        ("$name.musicxml", std.bytes.of_str(musicxml.write(checked, title, .None)?)),
+        ("$name.staff", std.text.into_bytes(move text).into_vec()),
+        ("$name.musicxml", std.text.into_bytes(musicxml.write(checked, title, .None)?).into_vec()),
         ("$name.mid", midi.write(checked.song, checked.titles())?),
-        ("$name.html", std.bytes.of_str(engrave.sheet(checked, title, .None)?)),
+        ("$name.html", std.text.into_bytes(engrave.sheet(checked, title, .None)?).into_vec()),
         ("$name.wav", recorded(checked.song)?),
-        ("play.html", std.bytes.of_str(rehearsal_page(path, .None, true)?)),
+        ("play.html", std.text.into_bytes(rehearsal_page(path, .None, true)?).into_vec()),
     ]
     for part in checked.staff.parts {
-        files.push(("parts/${part.name}.html", std.bytes.of_str(engrave.sheet(checked, title, .Some(part.name.clone()))?)))
+        files.push(("parts/${part.name}.html", std.text.into_bytes(engrave.sheet(checked, title, .Some(part.name.clone()))?).into_vec()))
     }
     let archive = zip.Archive.new()
     try { for (file, bytes) in files { archive.put("$name/$file", bytes, .Deflated)? } } catch { _ => fail at(path, .Refused("the kit does not fit in a ZIP file")) }

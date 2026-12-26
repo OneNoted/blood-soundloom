@@ -101,7 +101,7 @@ fn Arranger.answer_for(mut page: Arranger, mut session: mix.Session, request: Ar
             return Answer { facts: std.json.encode(Bounce { peak: peaks.peak, clipped: peaks.clipped, start: first }), file: out }
         },
         .Save => return Answer { file: session.to_bytes()? },
-        .Text => return Answer { file: std.bytes.of_str(session.timeline.text()) },
+        .Text => return Answer { file: std.text.into_bytes(session.timeline.text()).into_vec() },
         .Open => {},
     }
     Answer {}

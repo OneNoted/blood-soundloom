@@ -105,7 +105,7 @@ pub fn Studio.answer(mut page: Studio, request: StudioRequest, file: [u8]) -> An
             page.project = page.history.redo(page.project.clone())
             page.look("")
         },
-        .Read => Answer { file: std.bytes.of_str(page.project.tracker()) },
+        .Read => Answer { file: std.text.into_bytes(page.project.tracker()).into_vec() },
         .Write { text } => {
             let changed = studio.Project.parse(text)?
             for i in 0..changed.lanes.len() { changed.lanes[i].sample = page.project.lanes[i].sample.clone() }
