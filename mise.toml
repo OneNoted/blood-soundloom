@@ -4,7 +4,7 @@ run = "blood check"
 
 [tasks.lint]
 description = "Lint every package, and see that the program carries the pages as they are in web/"
-run = ["blood lint engine cli wasm", "web/pack.sh --check"]
+run = ["blood lint", "web/pack.sh --check"]
 
 [tasks.test]
 description = "Run every test, and every command of the README and the guides"
