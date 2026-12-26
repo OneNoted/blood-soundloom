@@ -24,7 +24,7 @@ fn read_tag(token: xml.Token, buffer: [u8], after: u64) -> Node {
 
 fn scan(source: str) -> Vec<Node> fails { xml.Error, soundloom.Error } {
     let scanner = xml.Scanner.new()
-    scanner.push(std.bytes.of_str(source))
+    scanner.push(source)
     scanner.finish()
     let nodes: Vec<Node> = []
     let open: Vec<u64> = []

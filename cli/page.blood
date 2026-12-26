@@ -4,7 +4,7 @@ fn write_page(source: str, target: Target, part: Option<str>, player: bool) need
     let _ = expect(target.output, [.Html])?
     let kind = Kind.of(source)?
     if (part.is_some() || player) && !kind.is_staff() { fail .Refused("--part and --player work on a staff") }
-    target.save(std.bytes.of_str(match kind {
+    target.save(match kind {
         .Staff | .Choir | .Musicxml => rehearsal_page(source, part, player)?,
         .Loom | .Slt | .Slp | .Slb | .Mid => page(STUDIO, source, read_project(source)?.to_bytes()),
         .Mix => page(ARRANGER, source, frozen(source)?),
@@ -13,7 +13,7 @@ fn write_page(source: str, target: Target, part: Option<str>, player: bool) need
             page(ARRANGER, source, read(source, .Slx)?)
         },
         _ => fail at(source, .Refused("pages show scores, projects and mixes")),
-    }))?
+    })?
 }
 
 fn page(template: str, source: str, file: [u8]) -> str {
@@ -25,7 +25,7 @@ fn rehearsal_page(source: str, part: Option<str>, player: bool) -> str needs { s
     if player { let _ = about(source, try staff.check(text))? }
     if part is .Some(name) && !staff.Staff.read(text)?.parts.any({ known => known.name == name }) { fail .Unknown { what: "part", name: "$name" } }
     let template = REHEARSAL.replace("@SHEET@", engrave.STYLE).replace("@MODE@", if player { "player" } else { "editor" })
-    page(template.replace("@PART@", part ?? ""), source, std.bytes.of_str(text))
+    page(template.replace("@PART@", part ?? ""), source, text)
 }
 
 fn frozen(path: str) -> Vec<u8> needs { std.sys.Fs } fails { soundloom.Error, std.sys.IoError } {

@@ -138,7 +138,7 @@ fn Target.save(target: Target, bytes: [u8]) needs { std.sys.Fs, std.sys.Stdio } 
 
 fn Target.save_staff(target: Target, text: str) needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
     let _ = expect(target.output, [.Staff])?
-    target.save(std.bytes.of_str(text))?
+    target.save(text)?
 }
 
 fn Target.save_project(target: Target, project: studio.Project) needs { std.sys.Fs, std.sys.Stdio } fails { soundloom.Error, std.sys.IoError } {
